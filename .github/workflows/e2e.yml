@@ -72,8 +72,15 @@ jobs:
         working-directory: frontend
         run: npx playwright test
 
+      - name: Contexto das falhas
+        if: failure()
+        run: |
+          find frontend/test-results -name error-context.md -print -exec cat {} \; || true
+          tail -n 40 api.log || true
+
       - name: Relatório (em caso de falha)
         if: failure()
+        continue-on-error: true  # cota de artefatos do Actions pode estar cheia
         uses: actions/upload-artifact@v4
         with:
           name: e2e-relatorio
