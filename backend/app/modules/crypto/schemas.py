@@ -75,3 +75,62 @@ class SyncOut(BaseModel):
     ok: bool
     new_movements: int
     error: str | None
+
+
+class ChartPoint(BaseModel):
+    date: dt.date
+    close: float
+    sma50: float | None
+    sma200: float | None
+    wma200: float | None
+
+
+class ChartMarker(BaseModel):
+    date: dt.date
+    kind: str  # buy | sell | high | low | halving | pi_top
+    label: str
+
+
+class CyclePhase(BaseModel):
+    key: str
+    label: str
+    description: str
+    months_since_halving: float
+    last_halving: dt.date
+    next_halving_estimate: dt.date
+    days_to_next_halving: int
+
+
+class Zone(BaseModel):
+    key: str  # compra_forte | compra | neutra | atencao | venda
+    label: str
+    reasons: list[str]
+
+
+class Levels(BaseModel):
+    buy_mayer: float | None
+    sell_mayer: float | None
+    wma200: float | None
+
+
+class BtcAnalysisOut(BaseModel):
+    currency: str
+    range: str
+    as_of: dt.date
+    price: float
+    change_1d: float | None
+    ath: float
+    ath_date: dt.date
+    drawdown: float | None
+    sma50: float | None
+    sma200: float | None
+    wma200: float | None
+    mayer: float | None
+    pi_ratio: float | None
+    phase: CyclePhase
+    zone: Zone
+    levels: Levels
+    points: list[ChartPoint]
+    markers: list[ChartMarker]
+    disclaimer: str
+    source: str

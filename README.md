@@ -8,7 +8,7 @@ Gestão financeira pessoal, familiar e de investimentos — web responsiva (desk
 | `backend/` | FastAPI · SQLAlchemy 2 (async) · Alembic · Pydantic 2 | Render |
 | Banco | PostgreSQL 17 | Neon (ou Supabase) |
 
-## Estado atual: Fase 9
+## Estado atual: Fase 10
 
 - Cadastro e login (nome, e-mail, senha) com **Argon2id**.
 - **JWT de acesso** (15 min, em memória no navegador) + **refresh token opaco** em cookie `httpOnly`,
@@ -78,6 +78,13 @@ Gestão financeira pessoal, familiar e de investimentos — web responsiva (desk
   - Cotações e PTAX ficam em cache (`market_prices`, `fx_rates`) — reaproveitadas na Fase 10.
   - Sincronização só por interação: ao abrir a aba Cripto, as carteiras lidas há mais de 1 hora
     são atualizadas (`POST /crypto/sync-stale`); o botão "Sincronizar" força na hora.
+- **Fase 10:** análise gráfica do Bitcoin (`GET /crypto/analysis/btc?range=4y&currency=usd|brl`).
+  - Histórico diário desde 2015 (Coinbase), guardado em `market_prices`; só os dias novos são buscados.
+  - Médias de 50/200 dias e 200 semanas, Mayer Multiple, Pi Cycle Top, máxima histórica e queda,
+    topos/fundos locais (pivôs de ±90 dias), fase do ciclo pelo calendário do halving e zona
+    indicativa (compra forte/compra/neutra/atenção/venda) com os motivos.
+  - Gráfico com TradingView Lightweight Charts (escala log, marcadores e faixas de zona).
+  - Sempre acompanhado do aviso: ferramenta analítica, não recomendação financeira.
 
 ## Arquitetura de rede
 
@@ -190,5 +197,5 @@ Ao criar models num módulo novo, importe-os em `backend/app/models.py`.
 | ✅ 7 | Promessa de salário + simulador de compras |
 | ✅ 8 | Reserva de emergência + Ações (em breve) |
 | ✅ 9 | Cripto on-chain: BTC + EVM (Ethereum, Base, Arbitrum, Polygon, BNB Chain) |
-| 10 | Análise gráfica do Bitcoin |
+| ✅ 10 | Análise gráfica do Bitcoin |
 | 11 | Robustez: rate limit, E2E, PWA, observabilidade |

@@ -11,6 +11,7 @@ import { api, toQuery } from "./api";
 import { useAuth } from "./auth-context";
 import type {
   Account,
+  BtcAnalysis,
   CategorizationRule,
   CategorizationStats,
   CategorySuggestion,
@@ -491,4 +492,13 @@ export function useDeleteWallet() {
 /** Ao abrir a aba Cripto: atualiza só as carteiras lidas há mais de 1 hora. */
 export function useSyncStale() {
   return useCryptoMutation(() => api<{ synced: number }>("/crypto/sync-stale", { method: "POST" }));
+}
+
+export function useBtcAnalysis(range: string, currency: "usd" | "brl") {
+  return useQuery({
+    queryKey: ["btc-analysis", range, currency],
+    queryFn: () => api<BtcAnalysis>(`/crypto/analysis/btc${toQuery({ range, currency })}`),
+    staleTime: 15 * 60 * 1000,
+    placeholderData: keepPreviousData,
+  });
 }

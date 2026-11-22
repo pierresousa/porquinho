@@ -394,3 +394,34 @@ export interface SyncResult {
   new_movements: number;
   error: string | null;
 }
+
+export interface BtcAnalysis {
+  currency: "USD" | "BRL";
+  range: string;
+  as_of: string;
+  price: number;
+  change_1d: number | null;
+  ath: number;
+  ath_date: string;
+  drawdown: number | null;
+  sma50: number | null;
+  sma200: number | null;
+  wma200: number | null;
+  mayer: number | null;
+  pi_ratio: number | null;
+  phase: {
+    key: "alta" | "distribuicao" | "baixa" | "acumulacao";
+    label: string;
+    description: string;
+    months_since_halving: number;
+    last_halving: string;
+    next_halving_estimate: string;
+    days_to_next_halving: number;
+  };
+  zone: { key: "compra_forte" | "compra" | "neutra" | "atencao" | "venda"; label: string; reasons: string[] };
+  levels: { buy_mayer: number | null; sell_mayer: number | null; wma200: number | null };
+  points: { date: string; close: number; sma50: number | null; sma200: number | null; wma200: number | null }[];
+  markers: { date: string; kind: "buy" | "sell" | "high" | "low" | "halving" | "pi_top"; label: string }[];
+  disclaimer: string;
+  source: string;
+}
