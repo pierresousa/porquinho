@@ -1,10 +1,12 @@
 import uuid
+from typing import Literal
 
 from fastapi import APIRouter, Response, status
 
-from app.core.deps import CurrentWorkspace, DbSession
-from app.modules.crypto import service
-from app.modules.crypto.schemas import ChainOut, PortfolioOut, SyncOut, WalletIn, WalletUpdate
+from app.core.deps import CurrentUser, CurrentWorkspace, DbSession
+from app.modules.crypto import analysis, service
+from app.modules.crypto.schemas import BtcAnalysisOut, ChainOut, PortfolioOut, SyncOut, WalletIn, WalletUpdate
+from app.shared.errors import AppError
 
 router = APIRouter(prefix="/crypto", tags=["crypto"])
 
@@ -61,3 +63,35 @@ async def delete(wallet_id: uuid.UUID, ctx: CurrentWorkspace, session: DbSession
     await service.delete_wallet(session, wallet)
     await session.commit()
     return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+def _r(value: float | None) -> float | None:
+    return round(value, 2) if value is not None else None
+
+
+@router.get("/analysis/btc", response_model=BtcAnalysisOut, summary="Análise gráfica automatizada do Bitcoin")
+async def btc_analysis(
+    user: CurrentUser,
+    session: DbSession,
+    range: Literal["1y", "2y", "4y", "all"] = "4y",  # noqa: A002
+    currency: Literal["usd", "brl"] = "usd",
+) -> BtcAnalysisOut:
+    series = await analysis.ensure_history(session)
+    if currency == "brl":
+        series = await analysis.to_brl(session, series)
+    if len(series.days) < 400:
+        raise AppError("Ainda não há histórico suficiente do Bitcoin. Tente de novo em instantes.")
+    result = analysis.trim(analysis.compute(series, analysis.dt.date.today()), range)
+    result["points"] = [
+        {k: (_r(v) if isinstance(v, float) else v) for k, v in p.items()} for p in result["points"]
+    ]
+    for key in ("price", "ath", "sma50", "sma200", "wma200"):
+        result[key] = _r(result[key])
+    result["levels"] = {k: _r(v) for k, v in result["levels"].items()}
+    return BtcAnalysisOut(
+        **result,
+        currency=currency.upper(),
+        range=range,
+        disclaimer=analysis.DISCLAIMER,
+        source="Coinbase (BTC-USD, diário)" + (" × PTAX/BCB" if currency == "brl" else ""),
+    )
