@@ -19,24 +19,23 @@ test("cadastro, conta, lancamento e sair", async ({ page }, testInfo) => {
 
   // Lançamento
   await page.goto("/transacoes");
+  await expect(page.getByRole("heading", { name: "Transações" })).toBeVisible();
+  const wide = await page.evaluate(() => {
+    const limit = document.documentElement.clientWidth;
+    const out: string[] = [`docW=${document.documentElement.scrollWidth} vw=${limit} inner=${window.innerWidth}`];
+    for (const el of Array.from(document.querySelectorAll<HTMLElement>("body *"))) {
+      const r = el.getBoundingClientRect();
+      if (r.right > 413 && out.length < 25) {
+        out.push(`${el.tagName.toLowerCase()}.${String(el.className).slice(0, 90)} right=${r.right.toFixed(0)} w=${r.width.toFixed(0)}`);
+      }
+    }
+    return out;
+  });
+  console.log("WIDE", testInfo.project.name, JSON.stringify(wide, null, 1));
   await page.getByRole("button", { name: "Nova" }).click();
   await page.locator("#tx-amount").fill("12,50");
   await page.locator("#tx-description").fill("Café E2E");
   const submit = page.getByRole("button", { name: "Adicionar", exact: true });
-  // Diagnóstico temporário: posição do botão em quadros seguidos.
-  const boxes = await submit.evaluate(async (el) => {
-    const out: string[] = [];
-    for (let i = 0; i < 5; i++) {
-      const r = el.getBoundingClientRect();
-      out.push(`${r.x.toFixed(1)},${r.y.toFixed(1)},${r.width.toFixed(1)}x${r.height.toFixed(1)}`);
-      await new Promise((ok) => requestAnimationFrame(() => ok(null)));
-    }
-    const dlg = el.closest("[role=dialog]") as HTMLElement;
-    const d = dlg.getBoundingClientRect();
-    const sc = el.closest(".overflow-y-auto") as HTMLElement;
-    return { boxes: out, dialog: `${d.y.toFixed(1)} h=${d.height.toFixed(1)}`, scroll: `${sc.scrollTop}/${sc.scrollHeight}/${sc.clientHeight}`, vv: `${window.innerWidth}x${window.innerHeight} vv=${window.visualViewport?.width}x${window.visualViewport?.height} scale=${window.visualViewport?.scale}`, docW: document.documentElement.scrollWidth };
-  });
-  console.log("DIAG", testInfo.project.name, JSON.stringify(boxes));
   await submit.click({ timeout: 10_000 });
   await expect(page.locator("text=Café E2E >> visible=true").first()).toBeVisible();
 
