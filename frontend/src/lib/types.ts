@@ -317,3 +317,26 @@ export interface Simulation {
   first_negative_month: string | null;
   balance_after_purchase: string | null;
 }
+
+export interface ReserveMovement {
+  id: string;
+  date: string;
+  amount: string;
+  note: string | null;
+  created_by: string | null;
+}
+
+export interface Reserve {
+  target_months: number;
+  target_amount_override: string | null;
+  monthly_expense: string;
+  expense_months_used: number;
+  target_amount: string | null;
+  balance: string;
+  progress: string | null;
+  months_covered: string | null;
+  remaining: string | null;
+  status: "no_target" | "building" | "reached";
+  movements: ReserveMovement[];
+  history: { month: string; balance: string }[];
+}

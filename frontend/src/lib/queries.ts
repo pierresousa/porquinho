@@ -18,6 +18,7 @@ import type {
   Invite,
   InviteCreated,
   Member,
+  Reserve,
   SalaryPromise,
   SalaryPromiseInput,
   Simulation,
@@ -396,4 +397,45 @@ export function useSimulate() {
   return useMutation({
     mutationFn: (input: SimulationInput) => api<Simulation>("/simulator", { method: "POST", json: input }),
   });
+}
+
+// ------------------------------------------------------------ investimentos
+
+export function useReserve() {
+  const ws = useWorkspaceKey();
+  return useQuery({
+    queryKey: ["reserve", ws],
+    queryFn: () => api<Reserve>("/investments/reserve"),
+  });
+}
+
+function useReserveMutation<TInput>(fn: (input: TInput) => Promise<Reserve | void>) {
+  const ws = useWorkspaceKey();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: fn,
+    onSuccess: (data) => {
+      if (data) qc.setQueryData(["reserve", ws], data);
+      else qc.invalidateQueries({ queryKey: ["reserve", ws] });
+    },
+  });
+}
+
+export function useUpdateReserve() {
+  return useReserveMutation((input: { target_months: number; target_amount_override: string | null }) =>
+    api<Reserve>("/investments/reserve", { method: "PUT", json: input }),
+  );
+}
+
+export function useAddReserveMovement() {
+  return useReserveMutation(
+    (input: { kind: "deposit" | "withdraw"; amount: string; date: string | null; note: string | null }) =>
+      api<Reserve>("/investments/reserve/movements", { method: "POST", json: input }),
+  );
+}
+
+export function useDeleteReserveMovement() {
+  return useReserveMutation((id: string) =>
+    api<void>(`/investments/reserve/movements/${id}`, { method: "DELETE" }),
+  );
 }
