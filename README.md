@@ -8,7 +8,7 @@ Gestão financeira pessoal, familiar e de investimentos — web responsiva (desk
 | `backend/` | FastAPI · SQLAlchemy 2 (async) · Alembic · Pydantic 2 | Render |
 | Banco | PostgreSQL 17 | Neon (ou Supabase) |
 
-## Estado atual: Fase 5
+## Estado atual: Fase 6
 
 - Cadastro e login (nome, e-mail, senha) com **Argon2id**.
 - **JWT de acesso** (15 min, em memória no navegador) + **refresh token opaco** em cookie `httpOnly`,
@@ -49,6 +49,12 @@ Gestão financeira pessoal, familiar e de investimentos — web responsiva (desk
     sempre com ícone + texto, nunca só cor.
   - Gráficos com Recharts usando a paleta validada para daltonismo/contraste
     (tokens `--chart-*` em `globals.css`), tooltip em todos e tabela alternativa.
+- **Fase 6:** grupos compartilhados (ex.: Família).
+  - Criar grupo, convidar por link (`/convite/<token>`, uso único, 7 dias, opcionalmente
+    restrito a um e-mail; no banco fica só o hash do token), aceitar com login/cadastro.
+  - Papéis: dono (tudo, inclusive excluir o grupo e mudar papéis), admin (convida, remove
+    membros, meta e nome) e membro (lança e edita; pode sair).
+  - Cada lançamento mostra quem o criou; o espaço pessoal de cada um segue privado.
 
 ## Arquitetura de rede
 
@@ -155,7 +161,7 @@ Ao criar models num módulo novo, importe-os em `backend/app/models.py`.
 | ✅ 3 | Importação Nubank/Itaú (CSV, OFX, PDF) em memória + deduplicação |
 | ✅ 4 | Categorização com retroalimentação |
 | ✅ 5 | Dashboard + meta de economia |
-| 6 | Grupos e convites por link |
+| ✅ 6 | Grupos e convites por link |
 | 7 | Promessa de salário + simulador de compras |
 | 8 | Reserva de emergência + Ações (em breve) |
 | 9 | Cripto on-chain: BTC + EVM (Ethereum, Base, Arbitrum, Polygon, BNB Chain) |

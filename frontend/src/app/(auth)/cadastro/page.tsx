@@ -2,22 +2,25 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 import { Alert, Button, Field } from "@/components/ui";
 import { useSubmit } from "@/components/use-submit";
 import { useAuth } from "@/lib/auth-context";
+import { safeNext, withNext } from "@/lib/next-url";
 
 export default function RegisterPage() {
   const { register } = useAuth();
   const router = useRouter();
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
+  const [next, setNext] = useState<string | null>(null);
+  useEffect(() => setNext(safeNext()), []);
   const [password, setPassword] = useState("");
 
   const { submitting, error, slow, onSubmit } = useSubmit(async () => {
     await register(name, email, password);
-    router.replace("/dashboard");
+    router.replace(safeNext() ?? "/dashboard");
   });
 
   return (
@@ -64,7 +67,7 @@ export default function RegisterPage() {
       )}
       <p className="text-center text-sm text-zinc-500">
         Já tem conta?{" "}
-        <Link href="/login" className="font-medium text-brand-600 hover:text-brand-700">
+        <Link href={withNext("/login", next)} className="font-medium text-brand-600 hover:text-brand-700">
           Entrar
         </Link>
       </p>
