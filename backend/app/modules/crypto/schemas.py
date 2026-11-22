@@ -61,6 +61,36 @@ class AssetPosition(BaseModel):
     cost_complete: bool  # todas as entradas tinham cotação histórica
 
 
+class PeriodAsset(BaseModel):
+    asset: str
+    buys: int
+    bought_quantity: Decimal
+    bought_brl: Decimal | None
+    bought_usd: Decimal | None
+    average_brl: Decimal | None  # preço médio das compras do período
+    average_usd: Decimal | None
+    sold_quantity: Decimal
+    sold_brl: Decimal | None
+    complete: bool
+
+
+class PeriodOut(BaseModel):
+    date_from: dt.date
+    date_to: dt.date
+    assets: list[PeriodAsset]
+
+
+class CryptoWarning(BaseModel):
+    kind: str  # lookalike_address | fake_token
+    chain: str
+    tx_hash: str
+    date: dt.date
+    asset: str
+    counterparty: str | None
+    resembles: str | None
+    message: str
+
+
 class PortfolioOut(BaseModel):
     assets: list[AssetPosition]
     other_tokens: int  # tokens sem cotação (ex.: airdrops), escondidos dos totais
@@ -69,6 +99,28 @@ class PortfolioOut(BaseModel):
     cost_brl: Decimal
     pnl_brl: Decimal
     prices_available: bool
+    period: PeriodOut | None = None
+    warnings: list[CryptoWarning] = []
+
+
+class AddressIn(BaseModel):
+    address: Annotated[str, StringConstraints(strip_whitespace=True, min_length=10, max_length=100)]
+    label: Annotated[str, StringConstraints(strip_whitespace=True, max_length=60)] | None = None
+
+
+class ChainCheck(BaseModel):
+    chain: str
+    name: str
+    status: str  # found | empty | already | unavailable | error
+    error: str | None = None
+
+
+class AddressOut(BaseModel):
+    address: str
+    checks: list[ChainCheck]
+    added: list[str]  # redes cadastradas agora
+    sync_errors: dict[str, str]
+    new_movements: int
 
 
 class SyncOut(BaseModel):

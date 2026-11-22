@@ -54,6 +54,7 @@ class Settings(BaseSettings):
     etherscan_api_key: str | None = None  # Ethereum, Arbitrum, Polygon (plano grátis)
     routescan_api_key: str | None = None  # Base (funciona sem chave no plano grátis)
     coingecko_api_key: str | None = None  # opcional (Demo key) — cotação atual
+    brapi_token: str | None = None  # opcional: cotações da B3 pela brapi.dev (reserva se o Yahoo falhar)
 
     @model_validator(mode="after")
     def _check_production(self) -> "Settings":

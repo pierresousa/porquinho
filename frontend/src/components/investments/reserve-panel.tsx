@@ -15,8 +15,23 @@ import {
   parseAmount,
   todayISO,
 } from "@/lib/format";
-import { useAddReserveMovement, useDeleteReserveMovement, useReserve, useUpdateReserve } from "@/lib/queries";
-import type { Reserve } from "@/lib/types";
+import {
+  useAddReserveMovement,
+  useDeleteReserveMovement,
+  useLinkReserve,
+  useReserve,
+  useReserveCandidates,
+  useSetReserveBalance,
+  useUpdateReserve,
+} from "@/lib/queries";
+import type { Reserve, ReserveMovement } from "@/lib/types";
+
+const KIND_LABEL: Record<ReserveMovement["kind"], string> = {
+  opening: "Saldo inicial",
+  deposit: "Aporte",
+  withdraw: "Resgate",
+  yield: "Rendimento/ajuste",
+};
 
 const MONTH_OPTIONS = [3, 6, 9, 12];
 
@@ -89,9 +104,12 @@ function Settings({ reserve, onDone }: { reserve: Reserve; onDone: () => void })
   );
 }
 
-function MovementForm() {
+type Mode = "deposit" | "withdraw" | "balance";
+
+function MovementForm({ empty }: { empty: boolean }) {
   const add = useAddReserveMovement();
-  const [kind, setKind] = useState<"deposit" | "withdraw">("deposit");
+  const setBalance = useSetReserveBalance();
+  const [kind, setKind] = useState<Mode>(empty ? "balance" : "deposit");
   const [amount, setAmount] = useState("");
   const [date, setDate] = useState(todayISO());
   const [note, setNote] = useState("");
@@ -101,12 +119,13 @@ function MovementForm() {
     e.preventDefault();
     setError(null);
     const value = parseAmount(amount);
-    if (!value || value <= 0) {
+    if (value === null || value < 0 || (value === 0 && kind !== "balance")) {
       setError("Informe o valor.");
       return;
     }
     try {
-      await add.mutateAsync({ kind, amount: value.toFixed(2), date: date || null, note: note.trim() || null });
+      if (kind === "balance") await setBalance.mutateAsync({ balance: value.toFixed(2), date: date || null });
+      else await add.mutateAsync({ kind, amount: value.toFixed(2), date: date || null, note: note.trim() || null });
       setAmount("");
       setNote("");
     } catch (err) {
@@ -116,18 +135,26 @@ function MovementForm() {
 
   return (
     <Card>
-      <h2 className="text-base font-semibold">Registrar movimentação</h2>
+      <h2 className="text-base font-semibold">{empty ? "Quanto você já tem guardado?" : "Registrar movimentação"}</h2>
       <form onSubmit={onSubmit} className="mt-3 space-y-3" noValidate>
         {error && <Alert>{error}</Alert>}
-        <Segmented<"deposit" | "withdraw">
+        <Segmented<Mode>
           label="Tipo"
           value={kind}
           onChange={setKind}
           options={[
+            { value: "balance", label: empty ? "Saldo de hoje" : "Saldo atual" },
             { value: "deposit", label: "Aporte" },
             { value: "withdraw", label: "Resgate" },
           ]}
         />
+        {kind === "balance" && (
+          <p className="text-xs text-zinc-500">
+            {empty
+              ? "Informe quanto a reserva vale hoje. Depois, registre os aportes ou vincule-os do extrato."
+              : "Informe quanto a reserva vale agora (veja no app do banco). A diferença entra como rendimento."}
+          </p>
+        )}
         <div className="grid grid-cols-2 gap-3">
           <Field
             id="mv-amount"
@@ -143,22 +170,106 @@ function MovementForm() {
           />
           <Field id="mv-date" label="Data" type="date" max={todayISO()} value={date} onChange={(e) => setDate(e.target.value)} />
         </div>
-        <Field
+        {kind !== "balance" && <Field
           id="mv-note"
           label="Observação (opcional)"
           maxLength={200}
           placeholder={kind === "deposit" ? "Ex.: CDB liquidez diária" : "Ex.: conserto do carro"}
           value={note}
           onChange={(e) => setNote(e.target.value)}
-        />
-        <Button type="submit" loading={add.isPending} className="w-full sm:w-auto">
-          {kind === "deposit" ? "Registrar aporte" : "Registrar resgate"}
+        />}
+        <Button type="submit" loading={add.isPending || setBalance.isPending} className="w-full sm:w-auto">
+          {kind === "deposit" ? "Registrar aporte" : kind === "withdraw" ? "Registrar resgate" : "Salvar saldo"}
         </Button>
         <p className="text-xs text-zinc-500">
           Registre aqui o dinheiro que você separa para emergências (poupança, CDB de liquidez diária, caixinha…).
-          Isso não cria lançamentos no seu extrato.
+          Isso não cria lançamentos no seu extrato — se a aplicação já aparece no extrato, use “Vincular do extrato”.
         </p>
       </form>
+    </Card>
+  );
+}
+
+function LinkCard() {
+  const [open, setOpen] = useState(false);
+  const [all, setAll] = useState(false);
+  const [asTransfer, setAsTransfer] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const candidates = useReserveCandidates(open);
+  const link = useLinkReserve();
+  const list = candidates.data ?? [];
+  const shown = all ? list : list.slice(0, 8);
+
+  return (
+    <Card className="lg:col-span-2">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="min-w-0">
+          <h2 className="text-base font-semibold">Vincular do extrato</h2>
+          <p className="mt-0.5 text-sm text-zinc-500">
+            Use um lançamento já importado (ex.: “Aplicação RDB”, “Caixinha”) como aporte ou resgate.
+          </p>
+        </div>
+        {!open && (
+          <SecondaryButton type="button" onClick={() => setOpen(true)}>
+            Escolher lançamento
+          </SecondaryButton>
+        )}
+      </div>
+      {open && (
+        <div className="mt-3 space-y-3">
+          <label className="flex items-start gap-2 text-sm text-zinc-700">
+            <input type="checkbox" checked={asTransfer} onChange={(e) => setAsTransfer(e.target.checked)} className="mt-0.5 h-4 w-4 accent-brand-600" />
+            <span>
+              Tirar o lançamento das despesas e ganhos (vira transferência). Recomendado: guardar dinheiro não é gasto.
+            </span>
+          </label>
+          {error && <Alert>{error}</Alert>}
+          {candidates.isPending && <p className="text-sm text-zinc-500">Carregando lançamentos…</p>}
+          {candidates.isSuccess && list.length === 0 && (
+            <p className="text-sm text-zinc-500">Nenhum lançamento nos últimos 4 meses. Importe um extrato primeiro.</p>
+          )}
+          <ul className="divide-y divide-zinc-100">
+            {shown.map((c) => (
+              <li key={c.id} className="flex items-center gap-3 py-2">
+                <span className="w-12 shrink-0 text-xs text-zinc-500">{formatShortDate(c.date)}</span>
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-sm">
+                    {c.suggested && <span className="mr-1" title="Parece aplicação/resgate">✨</span>}
+                    {c.description}
+                  </span>
+                  <span className="block truncate text-xs text-zinc-500">{c.account}</span>
+                </span>
+                <span className="shrink-0 text-sm font-medium">{formatBRL(c.amount)}</span>
+                <button
+                  type="button"
+                  disabled={link.isPending}
+                  onClick={async () => {
+                    setError(null);
+                    try {
+                      await link.mutateAsync({ transaction_id: c.id, as_transfer: asTransfer });
+                    } catch (err) {
+                      setError(err instanceof ApiError ? err.message : "Não foi possível vincular.");
+                    }
+                  }}
+                  className="shrink-0 rounded-lg border border-zinc-200 px-2.5 py-1 text-xs font-medium text-brand-700 hover:border-brand-300"
+                >
+                  {c.direction === "deposit" ? "Aporte" : "Resgate"}
+                </button>
+              </li>
+            ))}
+          </ul>
+          <div className="flex gap-4 text-sm">
+            {list.length > 8 && (
+              <button type="button" className="font-medium text-brand-600" onClick={() => setAll(!all)}>
+                {all ? "Mostrar menos" : `Ver todos (${list.length})`}
+              </button>
+            )}
+            <button type="button" className="text-zinc-500" onClick={() => setOpen(false)}>
+              Fechar
+            </button>
+          </div>
+        </div>
+      )}
     </Card>
   );
 }
@@ -246,7 +357,7 @@ export function ReservePanel() {
         {editing && <Settings reserve={data} onDone={() => setEditing(false)} />}
       </Card>
 
-      <MovementForm />
+      <MovementForm empty={data.movements.length === 0} />
 
       <Card>
         <h2 className="text-base font-semibold">Evolução (12 meses)</h2>
@@ -277,9 +388,15 @@ export function ReservePanel() {
         )}
       </Card>
 
+      <LinkCard />
+
       {data.movements.length > 0 && (
         <Card className="lg:col-span-2">
           <h2 className="text-base font-semibold">Movimentações</h2>
+          <p className="mt-0.5 text-xs text-zinc-500">
+            Você guardou {formatBRL(data.total_deposited)}
+            {Number(data.total_yield) !== 0 && <> · rendimentos/ajustes {formatBRL(data.total_yield)}</>}
+          </p>
           {error && (
             <div className="mt-2">
               <Alert>{error}</Alert>
@@ -289,10 +406,17 @@ export function ReservePanel() {
             {data.movements.map((m) => (
               <li key={m.id} className="flex items-center gap-3 py-2.5">
                 <span className="w-12 shrink-0 text-xs text-zinc-500">{formatShortDate(m.date)}</span>
-                <span className="min-w-0 flex-1 truncate text-sm">
-                  {Number(m.amount) > 0 ? "Aporte" : "Resgate"}
-                  {m.note ? ` · ${m.note}` : ""}
-                  {m.created_by ? <span className="text-xs text-zinc-400"> · {m.created_by.split(" ")[0]}</span> : null}
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-sm">
+                    {KIND_LABEL[m.kind] ?? (Number(m.amount) > 0 ? "Aporte" : "Resgate")}
+                    {m.note && !m.transaction ? ` · ${m.note}` : ""}
+                    {m.created_by ? <span className="text-xs text-zinc-400"> · {m.created_by.split(" ")[0]}</span> : null}
+                  </span>
+                  {m.transaction && (
+                    <span className="block truncate text-xs text-zinc-500">
+                      🔗 {m.transaction.description} · {m.transaction.account}
+                    </span>
+                  )}
                 </span>
                 <span className={`text-sm font-semibold ${Number(m.amount) > 0 ? "text-emerald-700" : "text-zinc-900"}`}>
                   {formatBRL(m.amount)}

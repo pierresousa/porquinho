@@ -98,7 +98,7 @@ def handler(request: httpx.Request) -> httpx.Response:
             return httpx.Response(200, json={"chain_stats": {"funded_txo_sum": 1_590_000, "spent_txo_sum": 1_000_000}})
         return httpx.Response(200, json=[])
     if url.host == "api.etherscan.io":
-        data = EVM_DATA.get(params["address"], {})
+        data = EVM_DATA.get(params["address"], {}) if params.get("chainid", "1") == "1" else {}
         if params["action"] == "balance":
             return httpx.Response(200, json={"status": "1", "message": "OK", "result": data.get("balance", "0")})
         rows = data.get(params["action"], [])
@@ -224,3 +224,55 @@ async def test_sync_stale_only_refreshes_old_wallets(client, auth):
         )
         await session.commit()
     assert (await client.post(f"{API}/crypto/sync-stale", headers=auth)).json() == {"synced": 1}
+
+
+W3 = "0x3333333333333333333333333333333333333333"[:-1] + "9"  # carteira do teste de golpes
+FRIEND = "0x5555555555555555555555555555555555555555"
+POISON = "0x5555" + "ab" * 16 + "5555"
+FAKE_USDT = "0x" + "fa" * 20
+EVM_DATA[W3] = {
+    "txlist": [
+        _tx("g1", 300, DAY1, "0xexterno", W3, 10**18),
+        _tx("g2", 310, DAY2, W3, FRIEND, 2 * 10**17),
+        _tx("g3", 320, DAY2, POISON, W3, 10**13),  # "poeira" de um endereço parecido
+    ],
+    "txlistinternal": [],
+    "tokentx": [
+        {**_tx("g4", 330, DAY2, POISON, W3, 5 * 10**6), "contractAddress": FAKE_USDT, "tokenSymbol": "USDT",
+         "tokenDecimal": "6"},
+    ],
+    "balance": str(8 * 10**17 + 10**13),
+}
+
+
+async def test_address_discovery_scam_warnings_and_period(client, auth, monkeypatch):
+    monkeypatch.setattr(get_settings(), "etherscan_api_key", "chave-de-teste")
+    resp = await client.post(f"{API}/crypto/addresses", json={"address": W3, "label": "Principal"}, headers=auth)
+    assert resp.status_code == 201, resp.text
+    result = resp.json()
+    status = {c["chain"]: c["status"] for c in result["checks"]}
+    assert result["added"] == ["ethereum"] and status["ethereum"] == "found"
+    assert status["arbitrum"] == "empty"
+    assert status["base"] in ("empty", "error")  # Routescan fora do ar no teste: não trava o resto
+    assert result["new_movements"] > 0
+
+    again = (await client.post(f"{API}/crypto/addresses", json={"address": W3}, headers=auth)).json()
+    assert again["added"] == [] and {c["chain"]: c["status"] for c in again["checks"]}["ethereum"] == "already"
+
+    btc = (await client.post(f"{API}/crypto/addresses", json={"address": BTC}, headers=auth)).json()
+    assert btc["added"] == ["bitcoin"]
+    bad = await client.post(f"{API}/crypto/addresses", json={"address": "nao-e-um-endereco"}, headers=auth)
+    assert bad.status_code == 422
+
+    data = (await client.get(f"{API}/crypto/portfolio",
+                             params={"date_from": DAY1.date().isoformat(), "date_to": DAY1.date().isoformat()},
+                             headers=auth)).json()
+    kinds = {w["kind"] for w in data["warnings"]}
+    assert kinds == {"lookalike_address", "fake_token"}
+    poison = next(w for w in data["warnings"] if w["kind"] == "lookalike_address")
+    assert poison["counterparty"] == POISON and poison["resembles"] == FRIEND
+    eth = next(a for a in data["assets"] if a["asset"] == "ETH")
+    assert eth["average_cost_brl"] == "10000.00"  # a poeira do golpista não entra no preço médio
+    period = {a["asset"]: a for a in data["period"]["assets"]}
+    assert period["ETH"]["buys"] == 1 and D(period["ETH"]["bought_quantity"]) == 1
+    assert period["ETH"]["average_brl"] == "10000.00" and period["BTC"]["buys"] == 1

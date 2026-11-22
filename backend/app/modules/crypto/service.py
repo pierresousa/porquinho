@@ -17,13 +17,27 @@ from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.crypto import pricing
-from app.modules.crypto.chains import CHAINS, chain_status, validate_address
+from app.modules.crypto.chains import (
+    BTC_ADDRESS,
+    CHAINS,
+    EVM_ADDRESS,
+    IMITATED_SYMBOLS,
+    chain_status,
+    evm_sources,
+    validate_address,
+)
 from app.modules.crypto.http import ProviderError, new_client
 from app.modules.crypto.models import CryptoMovement, CryptoWallet
 from app.modules.crypto.providers import bitcoin, evm
 from app.modules.crypto.schemas import (
+    AddressIn,
+    AddressOut,
     AssetPosition,
+    ChainCheck,
     ChainOut,
+    CryptoWarning,
+    PeriodAsset,
+    PeriodOut,
     PortfolioOut,
     SyncOut,
     WalletBalance,
@@ -187,7 +201,22 @@ def _clean(qty: Decimal) -> Decimal:
     return normalized.quantize(Decimal(1)) if normalized.as_tuple().exponent > 0 else normalized
 
 
-async def portfolio(session: AsyncSession, workspace_id: uuid.UUID) -> PortfolioOut:
+def _lookalike(candidate: str, known: set[str]) -> str | None:
+    """Envenenamento de endereço: mesmo começo e fim de um endereço conhecido, mas diferente."""
+    if not candidate.startswith("0x") or candidate in known:
+        return None
+    for k in known:
+        if k != candidate and k[:6] == candidate[:6] and k[-4:] == candidate[-4:]:
+            return k
+    return None
+
+
+async def portfolio(
+    session: AsyncSession,
+    workspace_id: uuid.UUID,
+    date_from: dt.date | None = None,
+    date_to: dt.date | None = None,
+) -> PortfolioOut:
     wallets = list(
         await session.scalars(
             select(CryptoWallet).where(CryptoWallet.workspace_id == workspace_id).order_by(CryptoWallet.created_at)
@@ -209,6 +238,38 @@ async def portfolio(session: AsyncSession, workspace_id: uuid.UUID) -> Portfolio
             flows[(m.tx_hash, m.asset)][m.direction].add(m.wallet_id)
     internal = {k for k, v in flows.items() if v["in"] and v["out"] and (v["in"] | v["out"]) != v["in"] & v["out"]}
 
+    # Golpes: endereço "parecido" (address poisoning) e token com nome de moeda famosa mas contrato falso.
+    chain_of = {w.id: w.chain for w in wallets}
+    own = {w.address for w in wallets}
+    known: dict[uuid.UUID, set[str]] = defaultdict(set)
+    for m in movements:
+        # Endereços para onde VOCÊ enviou: são os que o golpista tenta imitar.
+        if m.direction == "out" and m.counterparty and m.price_symbol and m.quantity > 0:
+            known[m.wallet_id].add(m.counterparty)
+    suspicious: set[uuid.UUID] = set()
+    warnings: list[CryptoWarning] = []
+    seen_fake: set[tuple[str, str]] = set()
+    for m in movements:
+        if m.direction == "fee":
+            continue
+        trusted = (known[m.wallet_id] | own) - {m.counterparty}
+        resembles = _lookalike(m.counterparty or "", trusted) if m.counterparty else None
+        if resembles:
+            suspicious.add(m.id)
+            warnings.append(CryptoWarning(
+                kind="lookalike_address", chain=chain_of[m.wallet_id], tx_hash=m.tx_hash,
+                date=m.occurred_at.date(), asset=m.asset, counterparty=m.counterparty, resembles=resembles,
+                message="Endereço parecido com um que você usa (golpe de envenenamento de endereço). "
+                        "Nunca copie endereços do histórico.",
+            ))
+        if m.price_symbol is None and m.asset.upper() in IMITATED_SYMBOLS and (m.wallet_id, m.contract or "") not in seen_fake:
+            seen_fake.add((m.wallet_id, m.contract or ""))
+            warnings.append(CryptoWarning(
+                kind="fake_token", chain=chain_of[m.wallet_id], tx_hash=m.tx_hash, date=m.occurred_at.date(),
+                asset=m.asset, counterparty=m.contract, resembles=None,
+                message=f"Token “{m.asset}” com contrato desconhecido — provável falsificação. Não interaja com ele.",
+            ))
+
     # Saldos por carteira.
     per_wallet: dict[uuid.UUID, dict[str, Decimal]] = defaultdict(lambda: defaultdict(lambda: ZERO))
     priced_asset: dict[str, str | None] = {}
@@ -227,6 +288,8 @@ async def portfolio(session: AsyncSession, workspace_id: uuid.UUID) -> Portfolio
             continue
         s = state[m.asset]
         if m.direction in ("in", "out") and (m.tx_hash, m.asset) in internal:
+            continue
+        if m.id in suspicious:
             continue
         if m.direction == "in":
             s["qty"] += m.quantity
@@ -309,6 +372,56 @@ async def portfolio(session: AsyncSession, workspace_id: uuid.UUID) -> Portfolio
             )
         )
 
+    period = None
+    if date_from or date_to:
+        start = date_from or dt.date(2009, 1, 1)
+        end = date_to or dt.date.today()
+        stats: dict[str, dict] = defaultdict(
+            lambda: {"buys": 0, "qty": ZERO, "brl": ZERO, "usd": ZERO, "sold": ZERO, "sold_brl": ZERO, "complete": True}
+        )
+        for m in movements:
+            day = m.occurred_at.astimezone(dt.UTC).date()
+            if not (start <= day <= end) or priced_asset.get(m.asset) is None or m.id in suspicious:
+                continue
+            if m.direction not in ("in", "out") or (m.tx_hash, m.asset) in internal:
+                continue
+            st = stats[m.asset]
+            if m.direction == "in":
+                st["buys"] += 1
+                st["qty"] += m.quantity
+                if m.price_brl is not None and m.price_usd is not None:
+                    st["brl"] += m.quantity * m.price_brl
+                    st["usd"] += m.quantity * m.price_usd
+                else:
+                    st["complete"] = False
+            else:
+                st["sold"] += m.quantity
+                if m.price_brl is not None:
+                    st["sold_brl"] += m.quantity * m.price_brl
+        period = PeriodOut(
+            date_from=start,
+            date_to=end,
+            assets=sorted(
+                (
+                    PeriodAsset(
+                        asset=a,
+                        buys=st["buys"],
+                        bought_quantity=_clean(st["qty"]),
+                        bought_brl=_round(st["brl"]) if st["complete"] else None,
+                        bought_usd=_round(st["usd"]) if st["complete"] else None,
+                        average_brl=_round(st["brl"] / st["qty"]) if st["complete"] and st["qty"] > 0 else None,
+                        average_usd=_round(st["usd"] / st["qty"]) if st["complete"] and st["qty"] > 0 else None,
+                        sold_quantity=_clean(st["sold"]),
+                        sold_brl=_round(st["sold_brl"]),
+                        complete=st["complete"],
+                    )
+                    for a, st in stats.items()
+                ),
+                key=lambda p: p.bought_brl or ZERO,
+                reverse=True,
+            ),
+        )
+
     value_total = sum((a.value_brl or ZERO for a in assets), ZERO)
     cost_total = sum((a.cost_basis_brl or ZERO for a in assets if a.value_brl is not None), ZERO)
     return PortfolioOut(
@@ -319,6 +432,8 @@ async def portfolio(session: AsyncSession, workspace_id: uuid.UUID) -> Portfolio
         cost_brl=_round(cost_total),
         pnl_brl=_round(value_total - cost_total),
         prices_available=bool(quotes) or not symbols,
+        period=period,
+        warnings=sorted(warnings, key=lambda w: w.date, reverse=True)[:50],
     )
 
 
@@ -330,3 +445,73 @@ async def delete_wallet(session: AsyncSession, wallet: CryptoWallet) -> None:
 async def reset_cursor(session: AsyncSession, wallet: CryptoWallet) -> None:
     """Força reler todo o histórico na próxima sincronização."""
     await session.execute(update(CryptoWallet).where(CryptoWallet.id == wallet.id).values(sync_cursor=None))
+
+
+# ------------------------------------------------- endereço em todas as redes
+
+
+async def add_address(session: AsyncSession, workspace_id: uuid.UUID, user_id: uuid.UUID, data: AddressIn) -> tuple[AddressOut, list[CryptoWallet]]:
+    """Procura o endereço em todas as redes suportadas e cadastra onde houver movimentação."""
+    raw = data.address.strip()
+    registered = {
+        w.chain
+        for w in await session.scalars(
+            select(CryptoWallet).where(
+                CryptoWallet.workspace_id == workspace_id,
+                CryptoWallet.address.in_([raw, raw.lower()]),
+            )
+        )
+    }
+    checks: list[ChainCheck] = []
+    targets: list[str] = []
+    lowered = raw.lower()
+    if BTC_ADDRESS.match(lowered if lowered.startswith("bc1") else raw):
+        chain = CHAINS["bitcoin"]
+        address = validate_address(chain, raw)
+        if "bitcoin" in registered:
+            checks.append(ChainCheck(chain="bitcoin", name=chain.name, status="already"))
+        else:
+            checks.append(ChainCheck(chain="bitcoin", name=chain.name, status="found"))
+            targets.append("bitcoin")
+    elif EVM_ADDRESS.match(raw):
+        address = lowered
+        async with new_client() as client:
+            for chain in CHAINS.values():
+                if chain.kind != "evm":
+                    continue
+                if chain.key in registered:
+                    checks.append(ChainCheck(chain=chain.key, name=chain.name, status="already"))
+                    continue
+                if not evm_sources(chain):
+                    checks.append(ChainCheck(chain=chain.key, name=chain.name, status="unavailable",
+                                             error=chain_status(chain)[1]))
+                    continue
+                try:
+                    active = await evm.has_activity(client, chain, address)
+                except ProviderError as exc:
+                    checks.append(ChainCheck(chain=chain.key, name=chain.name, status="error", error=str(exc)[:200]))
+                    continue
+                checks.append(ChainCheck(chain=chain.key, name=chain.name, status="found" if active else "empty"))
+                if active:
+                    targets.append(chain.key)
+        if not targets and not registered:
+            # Endereço novo, sem movimentação: acompanha no Ethereum (se disponível) para não perder o cadastro.
+            fallback = next((c for c in ("ethereum", "base") if evm_sources(CHAINS[c])), None)
+            if fallback:
+                targets.append(fallback)
+    else:
+        raise InvalidInput(
+            "Endereço não reconhecido. Use um endereço Bitcoin (bc1…, 1…, 3…) ou EVM (0x… com 42 caracteres)."
+        )
+
+    created = []
+    for key in targets:
+        wallet = CryptoWallet(
+            workspace_id=workspace_id, chain=key, address=address, label=data.label or None, created_by=user_id,
+            created_at=dt.datetime.now(dt.UTC),
+        )
+        session.add(wallet)
+        created.append(wallet)
+    await session.flush()
+    out = AddressOut(address=address, checks=checks, added=[w.chain for w in created], sync_errors={}, new_movements=0)
+    return out, created

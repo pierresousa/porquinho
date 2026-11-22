@@ -6,7 +6,7 @@ from sqlalchemy import Date, DateTime, ForeignKey, Numeric, SmallInteger, String
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.core.db import Base
-from app.shared.models import TimestampMixin, UUIDPkMixin
+from app.shared.models import UUIDPkMixin
 
 
 class EmergencyReserve(Base):
@@ -35,19 +35,13 @@ class ReserveMovement(UUIDPkMixin, Base):
     )
     date: Mapped[dt.date] = mapped_column(Date)
     amount: Mapped[Decimal] = mapped_column(Numeric(14, 2))
+    # opening (saldo inicial) | deposit (aporte) | withdraw (resgate) | yield (rendimento/ajuste de saldo)
+    kind: Mapped[str] = mapped_column(String(10), default="deposit", server_default="deposit")
+    # Lançamento do extrato que corresponde a este aporte/resgate (um por lançamento).
+    transaction_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("transactions.id", ondelete="SET NULL"), unique=True
+    )
+    transaction_original_kind: Mapped[str | None] = mapped_column(String(20))  # para desfazer o vínculo
     note: Mapped[str | None] = mapped_column(String(200))
     created_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
     created_at: Mapped[dt.datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
-
-
-class StockPosition(UUIDPkMixin, TimestampMixin, Base):
-    """Provisionado para o módulo de ações (ainda sem telas nem cotações)."""
-
-    __tablename__ = "stock_positions"
-
-    workspace_id: Mapped[uuid.UUID] = mapped_column(
-        ForeignKey("workspaces.id", ondelete="CASCADE"), index=True
-    )
-    ticker: Mapped[str] = mapped_column(String(12))
-    quantity: Mapped[Decimal] = mapped_column(Numeric(20, 6))
-    average_price: Mapped[Decimal] = mapped_column(Numeric(14, 4))
