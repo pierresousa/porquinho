@@ -2,21 +2,24 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 import { Alert, Button, Field } from "@/components/ui";
 import { useSubmit } from "@/components/use-submit";
 import { useAuth } from "@/lib/auth-context";
+import { safeNext, withNext } from "@/lib/next-url";
 
 export default function LoginPage() {
   const { login } = useAuth();
   const router = useRouter();
   const [email, setEmail] = useState("");
+  const [next, setNext] = useState<string | null>(null);
+  useEffect(() => setNext(safeNext()), []);
   const [password, setPassword] = useState("");
 
   const { submitting, error, slow, onSubmit } = useSubmit(async () => {
     await login(email, password);
-    router.replace("/dashboard");
+    router.replace(safeNext() ?? "/dashboard");
   });
 
   return (
@@ -52,7 +55,7 @@ export default function LoginPage() {
       )}
       <p className="text-center text-sm text-zinc-500">
         Ainda não tem conta?{" "}
-        <Link href="/cadastro" className="font-medium text-brand-600 hover:text-brand-700">
+        <Link href={withNext("/cadastro", next)} className="font-medium text-brand-600 hover:text-brand-700">
           Criar conta
         </Link>
       </p>

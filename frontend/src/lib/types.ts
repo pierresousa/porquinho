@@ -217,3 +217,33 @@ export interface Dashboard {
   monthly: { month: string; income: string; expense: string; net: string; savings_rate: string | null }[];
   daily: { date: string; expense: string; cumulative: string }[];
 }
+
+export interface Member {
+  user_id: string;
+  name: string;
+  email: string;
+  role: MemberRole;
+  joined_at: string;
+  is_me: boolean;
+}
+
+export interface Invite {
+  id: string;
+  email: string | null;
+  role: "admin" | "member";
+  invited_by: string | null;
+  created_at: string;
+  expires_at: string;
+}
+
+export interface InviteCreated extends Invite {
+  token: string;
+}
+
+export interface InvitePublic {
+  workspace_name: string;
+  invited_by: string | null;
+  expires_at: string;
+  status: "valid" | "expired" | "used" | "revoked";
+  restricted_to_email: boolean;
+}

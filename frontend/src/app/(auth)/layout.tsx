@@ -6,13 +6,14 @@ import { useEffect, type ReactNode } from "react";
 import { PiggyLogo } from "@/components/icons";
 import { Splash } from "@/components/splash";
 import { useAuth } from "@/lib/auth-context";
+import { safeNext } from "@/lib/next-url";
 
 export default function AuthLayout({ children }: { children: ReactNode }) {
   const { status } = useAuth();
   const router = useRouter();
 
   useEffect(() => {
-    if (status === "authenticated") router.replace("/dashboard");
+    if (status === "authenticated") router.replace(safeNext() ?? "/dashboard");
   }, [status, router]);
 
   if (status !== "unauthenticated") return <Splash />;

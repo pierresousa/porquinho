@@ -15,6 +15,10 @@ import type {
   CategorizationStats,
   CategorySuggestion,
   Dashboard,
+  Invite,
+  InviteCreated,
+  Member,
+  Workspace,
   ImportBatch,
   ImportItem,
   ImportPreview,
@@ -269,4 +273,79 @@ export function useUpdateSavingsGoal() {
       qc.invalidateQueries({ queryKey: ["dashboard", ws] });
     },
   });
+}
+
+// ------------------------------------------------------------------ grupos
+
+export function useMembers(enabled: boolean) {
+  const ws = useWorkspaceKey();
+  return useQuery({
+    queryKey: ["members", ws],
+    queryFn: () => api<Member[]>("/workspaces/current/members"),
+    enabled,
+  });
+}
+
+export function useInvites(enabled: boolean) {
+  const ws = useWorkspaceKey();
+  return useQuery({
+    queryKey: ["invites", ws],
+    queryFn: () => api<Invite[]>("/workspaces/current/invites"),
+    enabled,
+  });
+}
+
+function useGroupMutation<TInput, TOutput>(fn: (input: TInput) => Promise<TOutput>, keys: string[]) {
+  const ws = useWorkspaceKey();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: fn,
+    onSuccess: () => keys.forEach((k) => qc.invalidateQueries({ queryKey: [k, ws] })),
+  });
+}
+
+export function useCreateInvite() {
+  return useGroupMutation(
+    (input: { email: string | null; role: "admin" | "member" }) =>
+      api<InviteCreated>("/workspaces/current/invites", { method: "POST", json: input }),
+    ["invites"],
+  );
+}
+
+export function useRevokeInvite() {
+  return useGroupMutation(
+    (id: string) => api<void>(`/workspaces/current/invites/${id}`, { method: "DELETE" }),
+    ["invites"],
+  );
+}
+
+export function useChangeRole() {
+  return useGroupMutation(
+    ({ userId, role }: { userId: string; role: "admin" | "member" }) =>
+      api<void>(`/workspaces/current/members/${userId}`, { method: "PATCH", json: { role } }),
+    ["members"],
+  );
+}
+
+export function useRemoveMember() {
+  return useGroupMutation(
+    (userId: string) => api<void>(`/workspaces/current/members/${userId}`, { method: "DELETE" }),
+    ["members"],
+  );
+}
+
+export function createGroup(name: string) {
+  return api<Workspace>("/workspaces", { method: "POST", json: { name } });
+}
+
+export function renameGroup(name: string) {
+  return api<Workspace>("/workspaces/current", { method: "PATCH", json: { name } });
+}
+
+export function deleteGroup(confirmName: string) {
+  return api<void>("/workspaces/current", { method: "DELETE", json: { confirm_name: confirmName } });
+}
+
+export function inviteLink(token: string): string {
+  return `${window.location.origin}/convite/${token}`;
 }

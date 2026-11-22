@@ -10,7 +10,7 @@ from app.modules.categories.models import Category
 from app.modules.categorization.models import CategorizationFeedback, CategorizationRule
 from app.modules.imports.models import ImportBatch
 from app.modules.transactions.models import Transaction
-from app.modules.workspaces.models import Workspace, WorkspaceMember
+from app.modules.workspaces.models import Workspace, WorkspaceInvite, WorkspaceMember
 
 __all__ = [
     "Base",
@@ -23,5 +23,6 @@ __all__ = [
     "Transaction",
     "User",
     "Workspace",
+    "WorkspaceInvite",
     "WorkspaceMember",
 ]
