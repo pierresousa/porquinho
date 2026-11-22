@@ -261,7 +261,7 @@ async def portfolio(
                 message="Endereço parecido com um que você usa (golpe de envenenamento de endereço). "
                         "Nunca copie endereços do histórico.",
             ))
-        elif m.price_symbol is None and m.asset.upper() in IMITATED_SYMBOLS and (m.wallet_id, m.contract or "") not in seen_fake:
+        if m.price_symbol is None and m.asset.upper() in IMITATED_SYMBOLS and (m.wallet_id, m.contract or "") not in seen_fake:
             seen_fake.add((m.wallet_id, m.contract or ""))
             warnings.append(CryptoWarning(
                 kind="fake_token", chain=chain_of[m.wallet_id], tx_hash=m.tx_hash, date=m.occurred_at.date(),
