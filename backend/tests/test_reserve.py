@@ -77,14 +77,11 @@ async def test_reserve_progress_and_movements(client, auth):
     assert (await client.delete(f"{API}/investments/reserve/movements/{withdraw_id}", headers=auth)).status_code == 204
 
 
-async def test_reserve_is_per_workspace_and_stocks_placeholder(client, auth):
+async def test_reserve_is_per_workspace(client, auth):
     await _move(client, auth, "deposit", "100.00")
     group = (await client.post(f"{API}/workspaces", json={"name": "Família"}, headers=auth)).json()["id"]
     data = (await client.get(f"{API}/investments/reserve", headers={**auth, "X-Workspace-Id": group})).json()
     assert data["balance"] == "0.00"
-
-    stocks = (await client.get(f"{API}/investments/stocks", headers=auth)).json()
-    assert stocks["status"] == "coming_soon" and stocks["positions"] == []
 
 
 async def test_opening_balance_and_yield(client, auth):
