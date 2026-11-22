@@ -15,6 +15,7 @@ from sqlalchemy import TIMESTAMP, case, cast, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.categories.models import Category
+from app.modules.salary.service import active_promises, promised_income
 from app.modules.dashboard.schemas import (
     CategorySlice,
     DashboardOut,
@@ -154,6 +155,16 @@ async def summary(
             daily.append(DayPoint(date=day, expense=spent_today, cumulative=running))
             day += dt.timedelta(days=1)
 
+    # Mês atual/futuro inteiro: se o salário prometido ainda não caiu, a meta usa a promessa.
+    expected = None
+    today = dt.date.today()
+    if (date_from, date_to) == month_bounds(date_from) and date_from >= today.replace(day=1):
+        expected = promised_income(await active_promises(session, workspace.id), date_from)
+    basis = expected if expected is not None and expected > income else income
+    goal = compute_goal(workspace.savings_goal_pct, basis, expense)
+    goal.expected_income = expected
+    goal.income_basis = "promised" if basis != income else "actual"
+
     return DashboardOut(
         date_from=date_from,
         date_to=date_to,
@@ -161,7 +172,7 @@ async def summary(
         expense=expense,
         net=income - expense,
         transactions=int(count or 0),
-        goal=compute_goal(workspace.savings_goal_pct, income, expense),
+        goal=goal,
         by_category=by_category,
         monthly=monthly,
         daily=daily,
