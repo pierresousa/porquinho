@@ -83,7 +83,6 @@ test("telas cheias de dados cabem no celular", async ({ page }, testInfo) => {
     await expect(page.getByRole("heading", { name: heading })).toBeVisible();
     await noHorizontalScroll(page, path);
   }
-  await page.screenshot({ path: `shots/${testInfo.project.name}-reserva.png`, fullPage: true });
   for (const tab of ["Ações", "Cripto"]) {
     await page.getByRole("tab", { name: tab }).click();
     await page.waitForTimeout(1500);
@@ -92,5 +91,6 @@ test("telas cheias de dados cabem no celular", async ({ page }, testInfo) => {
   }
   await page.getByRole("tab", { name: "Ações" }).click();
   await page.getByRole("radio", { name: "IR" }).click();
-  await page.screenshot({ path: `shots/${testInfo.project.name}-ir.png`, fullPage: true });
+  await expect(page.getByRole("heading", { name: "Imposto de renda mês a mês" })).toBeVisible();
+  await noHorizontalScroll(page, "Investimentos/Ações/IR");
 });

@@ -8,7 +8,21 @@ Gestão financeira pessoal, familiar e de investimentos — web responsiva (desk
 | `backend/` | FastAPI · SQLAlchemy 2 (async) · Alembic · Pydantic 2 | Render |
 | Banco | PostgreSQL 17 | Neon (ou Supabase) |
 
-## Estado atual: Fase 12
+## Estado atual: Fase 13
+
+**Fase 13 — investimentos e ajustes**
+- Layout: nenhuma tela fica mais larga que o celular (teste E2E com dados realistas).
+- **Reserva**: informe o saldo de hoje; a diferença em atualizações futuras vira rendimento.
+  Aportes e resgates podem ser **vinculados a lançamentos do extrato** (o lançamento vira
+  transferência e sai das despesas; desfazer o vínculo devolve o tipo original).
+- **Cripto**: cole o endereço e o app procura em todas as redes (Bitcoin; Ethereum, Arbitrum,
+  Polygon, Linea, Scroll e Gnosis via Etherscan grátis; Base, OP, Avalanche e BNB via Routescan).
+  Preço médio das compras por período. Alertas de golpe: endereço parecido (address poisoning)
+  e tokens falsos com nome de moeda famosa — ficam fora do preço médio.
+- **Ações/FIIs/ETFs/BDRs**: operações (compra, venda, desdobramento), preço médio com custos,
+  cotação (Yahoo Finance; `BRAPI_TOKEN` opcional como reserva), proventos e yield on cost,
+  controle da isenção de R$ 20 mil/mês e IR mensal estimado (prejuízos, IRRF, DARF 6015).
+
 
 **Fase 12 — relatórios e planejamento**
 - **Relatórios**: ano inteiro ou período escolhido — mês a mês, por categoria (com tabela
@@ -249,4 +263,5 @@ Ao criar models num módulo novo, importe-os em `backend/app/models.py`.
 | ✅ 10 | Análise gráfica do Bitcoin |
 | ✅ 11 | Robustez: limite de login, exportação, PWA, E2E, cabeçalhos de segurança |
 | ✅ 12 | Relatórios por ano/período, projeção, contas fixas e financiamentos |
+| ✅ 13 | Reserva ligada ao extrato, cripto multirrede com alertas de golpe, ações e IR |
 | 11 | Robustez: rate limit, E2E, PWA, observabilidade |
