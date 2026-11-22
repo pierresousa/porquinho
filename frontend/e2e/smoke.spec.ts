@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-test("cadastro → conta → lançamento → sair", async ({ page }, testInfo) => {
+test("cadastro, conta, lancamento e sair", async ({ page }, testInfo) => {
   const email = `e2e-${testInfo.project.name}-${Date.now()}@porquinho.com.br`;
 
   // Cadastro
@@ -22,7 +22,22 @@ test("cadastro → conta → lançamento → sair", async ({ page }, testInfo) =
   await page.getByRole("button", { name: "Nova" }).click();
   await page.locator("#tx-amount").fill("12,50");
   await page.locator("#tx-description").fill("Café E2E");
-  await page.getByRole("button", { name: "Adicionar", exact: true }).click();
+  const submit = page.getByRole("button", { name: "Adicionar", exact: true });
+  // Diagnóstico temporário: posição do botão em quadros seguidos.
+  const boxes = await submit.evaluate(async (el) => {
+    const out: string[] = [];
+    for (let i = 0; i < 5; i++) {
+      const r = el.getBoundingClientRect();
+      out.push(`${r.x.toFixed(1)},${r.y.toFixed(1)},${r.width.toFixed(1)}x${r.height.toFixed(1)}`);
+      await new Promise((ok) => requestAnimationFrame(() => ok(null)));
+    }
+    const dlg = el.closest("[role=dialog]") as HTMLElement;
+    const d = dlg.getBoundingClientRect();
+    const sc = el.closest(".overflow-y-auto") as HTMLElement;
+    return { boxes: out, dialog: `${d.y.toFixed(1)} h=${d.height.toFixed(1)}`, scroll: `${sc.scrollTop}/${sc.scrollHeight}/${sc.clientHeight}`, vv: `${window.innerWidth}x${window.innerHeight} vv=${window.visualViewport?.width}x${window.visualViewport?.height} scale=${window.visualViewport?.scale}`, docW: document.documentElement.scrollWidth };
+  });
+  console.log("DIAG", testInfo.project.name, JSON.stringify(boxes));
+  await submit.click({ timeout: 10_000 });
   await expect(page.locator("text=Café E2E >> visible=true").first()).toBeVisible();
 
   // Sair
@@ -31,7 +46,7 @@ test("cadastro → conta → lançamento → sair", async ({ page }, testInfo) =
   await expect(page).toHaveURL(/\/login/);
 });
 
-test("páginas públicas e cabeçalhos de segurança", async ({ page, request }) => {
+test("paginas publicas e cabecalhos de seguranca", async ({ page, request }) => {
   const res = await request.get("/login");
   expect(res.headers()["x-frame-options"]).toBe("DENY");
   expect(res.headers()["content-security-policy"]).toContain("frame-ancestors 'none'");
