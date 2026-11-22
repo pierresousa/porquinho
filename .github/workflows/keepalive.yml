@@ -1,0 +1,21 @@
+# OPCIONAL: evita que a API do Render free "durma" durante o dia.
+# Fica desligado até você criar a variável de repositório KEEPALIVE_URL
+# (Settings → Secrets and variables → Actions → Variables), por exemplo:
+#   https://porquinho-api.onrender.com/api/v1/health
+#
+# Atenção ao custo em repositório PRIVADO: cada execução conta como 1 minuto de
+# Actions. Este horário (07h–20h de Brasília, a cada 14 min) dá ~1.800 min/mês,
+# perto da cota gratuita de 2.000. Em repositório público, Actions não tem custo.
+name: Keepalive API
+
+on:
+  schedule:
+    - cron: "*/14 10-23 * * *" # UTC
+  workflow_dispatch:
+
+jobs:
+  ping:
+    if: ${{ vars.KEEPALIVE_URL != '' }}
+    runs-on: ubuntu-latest
+    steps:
+      - run: curl -fsS --max-time 90 "${{ vars.KEEPALIVE_URL }}" || true

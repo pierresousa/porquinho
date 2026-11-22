@@ -1,0 +1,132 @@
+import type { TokenResponse } from "./types";
+
+const API_PREFIX = "/api/v1";
+
+export class ApiError extends Error {
+  constructor(
+    public readonly status: number,
+    message: string,
+    public readonly detail?: unknown,
+  ) {
+    super(message);
+    this.name = "ApiError";
+  }
+}
+
+// O access token vive só em memória (nunca em localStorage): some ao fechar a aba
+// e é recuperado pelo cookie httpOnly de refresh.
+let accessToken: string | null = null;
+let workspaceId: string | null = null;
+let refreshInFlight: Promise<TokenResponse | null> | null = null;
+const expiredListeners = new Set<() => void>();
+
+export function setAccessToken(token: string | null) {
+  accessToken = token;
+}
+
+export function setWorkspaceId(id: string | null) {
+  workspaceId = id;
+}
+
+export function clearSession() {
+  accessToken = null;
+  workspaceId = null;
+}
+
+export function onSessionExpired(listener: () => void): () => void {
+  expiredListeners.add(listener);
+  return () => {
+    expiredListeners.delete(listener);
+  };
+}
+
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+async function doRefresh(): Promise<TokenResponse | null> {
+  // Duas tentativas: se outra aba acabou de renovar, o servidor responde 401
+  // sem apagar o cookie; na segunda tentativa o navegador já envia o cookie novo.
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const res = await fetch(`${API_PREFIX}/auth/refresh`, {
+      method: "POST",
+      credentials: "include",
+    });
+    if (res.ok) {
+      const data = (await res.json()) as TokenResponse;
+      accessToken = data.access_token;
+      return data;
+    }
+    if (res.status !== 401) break;
+    await sleep(400);
+  }
+  accessToken = null;
+  return null;
+}
+
+/** Renova a sessão. Chamadas simultâneas compartilham a mesma requisição. */
+export function refreshSession(): Promise<TokenResponse | null> {
+  if (!refreshInFlight) {
+    refreshInFlight = doRefresh().finally(() => {
+      refreshInFlight = null;
+    });
+  }
+  return refreshInFlight;
+}
+
+async function toApiError(res: Response): Promise<ApiError> {
+  let detail: unknown;
+  try {
+    detail = (await res.json())?.detail;
+  } catch {
+    detail = undefined;
+  }
+  let message: string;
+  if (typeof detail === "string") message = detail;
+  else if (res.status === 422) message = "Verifique os dados informados.";
+  else if (res.status >= 500) message = "O servidor teve um problema. Tente novamente em instantes.";
+  else message = "Não foi possível concluir a operação.";
+  return new ApiError(res.status, message, detail);
+}
+
+type ApiOptions = Omit<RequestInit, "body"> & {
+  json?: unknown;
+  body?: BodyInit;
+  /** false = não envia token nem workspace e não tenta renovar a sessão. */
+  auth?: boolean;
+};
+
+export async function api<T>(path: string, options: ApiOptions = {}): Promise<T> {
+  const { json, auth = true, headers, body, ...rest } = options;
+
+  const send = () => {
+    const h = new Headers(headers);
+    if (json !== undefined) h.set("Content-Type", "application/json");
+    if (auth && accessToken) h.set("Authorization", `Bearer ${accessToken}`);
+    if (auth && workspaceId) h.set("X-Workspace-Id", workspaceId);
+    return fetch(`${API_PREFIX}${path}`, {
+      ...rest,
+      headers: h,
+      body: json !== undefined ? JSON.stringify(json) : body,
+      credentials: "include",
+    });
+  };
+
+  let res: Response;
+  try {
+    res = await send();
+  } catch {
+    throw new ApiError(0, "Sem conexão com o servidor. Verifique sua internet.");
+  }
+
+  if (res.status === 401 && auth) {
+    const renewed = await refreshSession();
+    if (!renewed) {
+      expiredListeners.forEach((listener) => listener());
+      throw new ApiError(401, "Sua sessão expirou. Entre novamente.");
+    }
+    res = await send();
+  }
+
+  if (!res.ok) throw await toApiError(res);
+  if (res.status === 204) return undefined as T;
+  return (await res.json()) as T;
+}

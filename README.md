@@ -1,0 +1,133 @@
+# 🐷 Porquinho
+
+Gestão financeira pessoal, familiar e de investimentos — web responsiva (desktop e celular).
+
+| Camada | Stack | Hospedagem (free) |
+|---|---|---|
+| `frontend/` | Next.js 16 (App Router) · React 19 · TypeScript · Tailwind CSS 4 | Vercel |
+| `backend/` | FastAPI · SQLAlchemy 2 (async) · Alembic · Pydantic 2 | Render |
+| Banco | PostgreSQL 16 | Neon (ou Supabase) |
+
+## Estado atual: Fase 1
+
+- Cadastro e login (nome, e-mail, senha) com **Argon2id**.
+- **JWT de acesso** (15 min, em memória no navegador) + **refresh token opaco** em cookie `httpOnly`,
+  com rotação e detecção de reuso (token roubado derruba a família inteira de sessões).
+- **Workspaces**: cada usuário ganha um workspace *Pessoal* no cadastro. Grupos (ex.: "Família")
+  são workspaces do tipo `group` (convites na Fase 6). O contexto ativo vai no header
+  `X-Workspace-Id`; sem header, a API usa o pessoal.
+- Layout responsivo: sidebar no desktop, barra superior + navegação inferior no celular,
+  seletor de contexto Pessoal ↔ Grupo.
+- CI no GitHub Actions (lint, migrações ida-e-volta, testes, build do frontend).
+
+## Arquitetura de rede
+
+```
+Navegador ──► https://porquinho.vercel.app/api/*  ──(rewrite do Next.js)──►  Render /api/*
+                 └─ cookie de refresh é do domínio da Vercel (first-party)
+```
+
+O navegador nunca chama o Render diretamente. Assim o cookie de refresh é *first-party*
+e funciona no Safari/iOS (que bloqueia cookies de terceiros). Não é preciso configurar
+CORS com credenciais entre domínios diferentes.
+
+## Rodando localmente
+
+Pré-requisitos: Docker, Node 20.9+ (recomendado 22) e, opcionalmente, Python 3.12.
+
+```bash
+# 1. Banco + API (http://localhost:8000/api/docs)
+docker compose up --build
+
+# 2. Frontend (http://localhost:3000)
+cd frontend
+cp .env.example .env.local
+npm install
+npm run dev
+```
+
+### Testes do backend
+
+```bash
+docker compose up -d db          # o container já cria o banco porquinho_test
+cd backend
+python -m venv .venv && source .venv/bin/activate
+pip install -r requirements-dev.txt
+pytest -q                        # usa porquinho_test em localhost:5432
+ruff check .
+```
+
+### Nova migração
+
+```bash
+cd backend
+alembic revision --autogenerate -m "descricao"   # revise o arquivo gerado!
+alembic upgrade head
+```
+
+Ao criar models num módulo novo, importe-os em `backend/app/models.py`.
+
+## Deploy (tudo gratuito, a partir do GitHub)
+
+### 1. Banco — Neon
+1. Crie um projeto em <https://neon.tech> na região **AWS US East (N. Virginia)**.
+2. Copie a *connection string* **direta** (host **sem** `-pooler`). Ela vem como
+   `postgresql://usuario:senha@ep-xxx.us-east-1.aws.neon.tech/neondb?sslmode=require`.
+   A API converte para `asyncpg` e trata o `sslmode` sozinha.
+
+> Por que a direta? O pooler do Neon (PgBouncer em modo transação) não combina com os
+> *prepared statements* do asyncpg. Para o volume de um app pessoal, a conexão direta basta.
+
+### 2. API — Render
+1. Em <https://render.com>: **New → Blueprint** e selecione o repositório (usa `render.yaml`).
+2. Preencha as variáveis pedidas:
+   - `DATABASE_URL` = string do Neon;
+   - `CORS_ORIGINS` = URL da Vercel (pode ajustar depois do passo 3).
+3. `JWT_SECRET` é gerado automaticamente. As migrações rodam a cada deploy.
+4. Teste: `https://<seu-servico>.onrender.com/api/v1/health` → `{"status":"ok"}`.
+
+### 3. Frontend — Vercel
+1. Em <https://vercel.com>: **Add New → Project**, importe o repositório.
+2. **Root Directory**: `frontend` (o framework Next.js é detectado sozinho).
+3. Variável de ambiente: `API_INTERNAL_URL` = `https://<seu-servico>.onrender.com`.
+4. Deploy. Cada push na `main` publica de novo; cada PR ganha uma URL de preview.
+
+### Variáveis de ambiente
+
+| Onde | Variável | Exemplo / descrição |
+|---|---|---|
+| Render | `ENVIRONMENT` | `production` (exige `JWT_SECRET` forte e `COOKIE_SECURE=true`) |
+| Render | `DATABASE_URL` | connection string direta do Neon |
+| Render | `JWT_SECRET` | gerado pelo Render (≥ 32 caracteres) |
+| Render | `CORS_ORIGINS` | `https://porquinho.vercel.app` (separe várias por vírgula) |
+| Render | `COOKIE_SECURE` | `true` |
+| Vercel | `API_INTERNAL_URL` | `https://porquinho-api.onrender.com` |
+| GitHub (opcional) | `KEEPALIVE_URL` (variável de repositório) | ativa o ping em `keepalive.yml` |
+
+### Limitações do plano gratuito
+- **Render free** dorme após ~15 min sem uso; o primeiro acesso pode levar até ~1 min
+  (o app mostra "Acordando o servidor…"). O `keepalive.yml` é opcional; leia o
+  comentário dele sobre a cota de minutos do Actions.
+- O Render free não tem disco persistente nem cron. Isso não atrapalha: extratos nunca vão
+  para o disco, e tarefas agendadas (sincronizar cripto) rodam via GitHub Actions.
+
+## Privacidade
+- Extratos são processados **somente em memória** e descartados após a leitura (Fase 3).
+- `.gitignore` bloqueia `*.ofx` e pastas `extratos/`. **Nunca** faça commit de extratos
+  reais; fixtures de teste devem ser anonimizadas.
+
+## Roadmap
+
+| Fase | Entrega |
+|---|---|
+| ✅ 1 | Fundação, auth, workspaces, layout responsivo, CI/CD |
+| 2 | Contas, categorias, transações manuais |
+| 3 | Importação Nubank/Itaú (CSV, OFX, PDF) em memória + deduplicação |
+| 4 | Categorização com retroalimentação |
+| 5 | Dashboard + meta de economia |
+| 6 | Grupos e convites por link |
+| 7 | Promessa de salário + simulador de compras |
+| 8 | Reserva de emergência + Ações (em breve) |
+| 9 | Cripto on-chain: BTC + EVM (Ethereum, Base, Arbitrum, Polygon, BNB Chain) |
+| 10 | Análise gráfica do Bitcoin |
+| 11 | Robustez: rate limit, E2E, PWA, observabilidade |

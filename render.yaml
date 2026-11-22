@@ -1,0 +1,23 @@
+# Blueprint do Render: New → Blueprint → selecione este repositório.
+# Plano free: o serviço "dorme" após ~15 min sem tráfego (1ª requisição demora).
+services:
+  - type: web
+    name: porquinho-api
+    runtime: docker
+    plan: free
+    region: virginia # mesma região do Neon (AWS us-east-1) = menor latência API↔banco
+    rootDir: backend
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /api/v1/health
+    autoDeploy: true
+    envVars:
+      - key: ENVIRONMENT
+        value: production
+      - key: DATABASE_URL
+        sync: false # cole a connection string DIRETA do Neon no painel
+      - key: JWT_SECRET
+        generateValue: true
+      - key: CORS_ORIGINS
+        sync: false # ex.: https://porquinho.vercel.app
+      - key: COOKIE_SECURE
+        value: "true"

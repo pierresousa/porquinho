@@ -1,0 +1,31 @@
+# Dependências e builds
+node_modules/
+.next/
+out/
+*.tsbuildinfo
+next-env.d.ts
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+
+# Segredos
+.env
+.env.*
+!.env.example
+
+# NUNCA versionar extratos reais. Fixtures de teste devem ser anonimizadas.
+*.ofx
+*.OFX
+extratos/
+backend/tests/fixtures/statements/real/
+
+# Sistema
+.DS_Store
+Thumbs.db
+.vercel
