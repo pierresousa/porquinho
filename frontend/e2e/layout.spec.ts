@@ -87,7 +87,6 @@ test("telas cheias de dados cabem no celular", async ({ page }, testInfo) => {
     await page.getByRole("tab", { name: tab }).click();
     await page.waitForTimeout(1500);
     await noHorizontalScroll(page, `Investimentos/${tab}`);
-    await page.screenshot({ path: `shots/${testInfo.project.name}-${tab === "Ações" ? "acoes" : "cripto"}.png`, fullPage: true });
   }
   await page.getByRole("tab", { name: "Ações" }).click();
   await page.getByRole("radio", { name: "IR" }).click();
