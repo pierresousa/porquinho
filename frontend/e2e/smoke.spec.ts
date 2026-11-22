@@ -1,5 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 
+import { sicoobPdf } from "./sicoob-pdf";
+
 /** No celular, nada pode alargar a página (senão o painel inferior sai da tela). */
 async function expectNoHorizontalScroll(page: Page) {
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
@@ -41,6 +43,31 @@ test("cadastro, conta, lancamento e sair", async ({ page }, testInfo) => {
     await expect(page.locator("main h1").first()).toBeVisible();
     await expectNoHorizontalScroll(page);
   }
+
+  // Planejamento: conta fixa entra na projeção
+  await page.goto("/planejamento?aba=contas");
+  await page.getByRole("button", { name: "+ Internet" }).click();
+  await page.locator("#bill-amount").fill("120,00");
+  await page.getByRole("button", { name: "Salvar", exact: true }).click();
+  await expect(page.locator("main").getByText("Total ativo por mês: R$ 120,00")).toBeVisible();
+  await page.getByRole("tab", { name: "Projeção" }).click();
+  await expect(page.getByText("R$ 120,00/mês")).toBeVisible();
+
+  // Financiamento importado do PDF (sintético)
+  await page.getByRole("tab", { name: "Financiamentos" }).click();
+  await page.getByRole("button", { name: "Importar extrato (PDF)" }).click();
+  await page.locator('input[type="file"]').setInputFiles({ name: "sicoob.pdf", mimeType: "application/pdf", buffer: sicoobPdf() });
+  await expect(page.getByText("2 pagas")).toBeVisible();
+  await page.getByRole("button", { name: "Salvar financiamento" }).click();
+  await expect(page.getByRole("heading", { name: "Financiamento imobiliário" })).toBeVisible();
+  await expectNoHorizontalScroll(page);
+  await page.locator("#extra-amount").fill("5000");
+  await page.getByRole("button", { name: "Simular" }).click();
+  await expect(page.getByText("Economia total")).toBeVisible();
+
+  // Relatórios
+  await page.goto("/relatorios");
+  await expect(page.getByRole("heading", { name: "Gastos por categoria" })).toBeVisible();
 
   // Sair
   await page.goto("/configuracoes");
