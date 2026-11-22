@@ -60,6 +60,24 @@ export const TrendingIcon = (p: IconProps) => (
   </Icon>
 );
 
+export const ChartBarIcon = (p: IconProps) => (
+  <Icon {...p}>
+    <path d="M4 20h16" />
+    <path d="M7 16v-5" />
+    <path d="M12 16V7" />
+    <path d="M17 16v-8" />
+  </Icon>
+);
+
+export const CalendarIcon = (p: IconProps) => (
+  <Icon {...p}>
+    <rect x="3.5" y="5" width="17" height="15.5" rx="2.5" />
+    <path d="M3.5 10h17" />
+    <path d="M8 3v4M16 3v4" />
+    <path d="M8 14h3M8 17h6" />
+  </Icon>
+);
+
 export const SlidersIcon = (p: IconProps) => (
   <Icon {...p}>
     <path d="M4 6h9M17 6h3M4 12h3M11 12h9M4 18h11M19 18h1" />

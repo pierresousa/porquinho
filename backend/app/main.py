@@ -19,6 +19,9 @@ from app.modules.categorization.router import router as categorization_router
 from app.modules.crypto.router import router as crypto_router
 from app.modules.dashboard.router import router as dashboard_router
 from app.modules.export.router import router as export_router
+from app.modules.financing.router import router as financing_router
+from app.modules.planning.router import router as planning_router
+from app.modules.reports.router import router as reports_router
 from app.modules.imports.router import router as imports_router
 from app.modules.investments.router import router as investments_router
 from app.modules.salary.router import router as salary_router
@@ -106,5 +109,8 @@ api.include_router(salary_router)
 api.include_router(investments_router)
 api.include_router(crypto_router)
 api.include_router(export_router)
+api.include_router(financing_router)
+api.include_router(planning_router)
+api.include_router(reports_router)
 
 app.include_router(api)

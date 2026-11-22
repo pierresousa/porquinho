@@ -37,6 +37,12 @@ def _parse_pdf(data: bytes, password: str | None) -> ParsedStatement:
             return itau.parse_card_pdf(pages[0], column_blocks(pdf))
         if itau.is_checking_pdf(full):
             return itau.parse_checking_pdf(pages)
+        from app.modules.financing.sicoob import is_sicoob_financing  # import tardio: evita ciclo
+
+        if is_sicoob_financing("\n".join(pages)):
+            raise StatementError(
+                "Este é o extrato de um financiamento. Importe-o em Planejar → Financiamentos."
+            )
         raise StatementError(f"Não reconheci este PDF. {SUPPORTED_HINT}")
 
     return with_pdf(data, password, read)

@@ -28,6 +28,9 @@ body {
 :root {
   --chart-series-1: #2a78d6; /* ganhos / série única */
   --chart-series-2: #eb6834; /* despesas */
+  --chart-series-3: #1baf7a;
+  --chart-series-4: #eda100;
+  --chart-ink: #3f3f46; /* linha de referência (ganhos na projeção) */
   --chart-neutral: #a8a29e; /* referência (ritmo ideal) */
   --chart-grid: #e7e5e4;
   --chart-axis: #78716c;

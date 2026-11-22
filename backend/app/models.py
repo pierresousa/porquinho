@@ -9,8 +9,10 @@ from app.modules.auth.models import RefreshToken, User
 from app.modules.categories.models import Category
 from app.modules.categorization.models import CategorizationFeedback, CategorizationRule
 from app.modules.crypto.models import CryptoMovement, CryptoWallet, FxRate, MarketPrice
+from app.modules.financing.models import Financing, FinancingEntry
 from app.modules.imports.models import ImportBatch
 from app.modules.investments.models import EmergencyReserve, ReserveMovement, StockPosition
+from app.modules.planning.models import RecurringBill
 from app.modules.salary.models import SalaryPromise
 from app.modules.transactions.models import Transaction
 from app.modules.workspaces.models import Workspace, WorkspaceInvite, WorkspaceMember
@@ -24,9 +26,12 @@ __all__ = [
     "CryptoWallet",
     "EmergencyReserve",
     "FinancialAccount",
+    "Financing",
+    "FinancingEntry",
     "FxRate",
     "ImportBatch",
     "MarketPrice",
+    "RecurringBill",
     "RefreshToken",
     "ReserveMovement",
     "SalaryPromise",

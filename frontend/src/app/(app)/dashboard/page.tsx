@@ -96,6 +96,14 @@ export default function DashboardPage() {
           <PaceChart data={data} />
           <MonthlyChart data={data} />
           <CategoryBreakdown data={data} />
+          <div className="flex flex-wrap gap-x-5 gap-y-2 text-sm lg:col-span-2">
+            <Link href="/relatorios" className="font-medium text-brand-600">
+              Ver o ano inteiro em Relatórios →
+            </Link>
+            <Link href="/planejamento" className="font-medium text-brand-600">
+              Projeção dos próximos meses →
+            </Link>
+          </div>
         </div>
       )}
     </>

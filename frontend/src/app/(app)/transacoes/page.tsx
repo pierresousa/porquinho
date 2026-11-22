@@ -58,10 +58,18 @@ export default function TransactionsPage() {
     <>
       <div className="flex items-start justify-between gap-3">
         <PageHeader title="Transações" />
-        <Button onClick={() => setCreating(true)} className="shrink-0">
-          <span aria-hidden="true" className="text-lg leading-none">+</span>
-          Nova
-        </Button>
+        <div className="flex shrink-0 gap-2">
+          <Link
+            href="/importar"
+            className="inline-flex items-center rounded-xl border border-zinc-200 bg-white px-3.5 py-2.5 text-sm font-medium text-zinc-700 shadow-sm transition hover:border-brand-300"
+          >
+            Importar
+          </Link>
+          <Button onClick={() => setCreating(true)} className="shrink-0">
+            <span aria-hidden="true" className="text-lg leading-none">+</span>
+            Nova
+          </Button>
+        </div>
       </div>
 
       {noAccounts && (

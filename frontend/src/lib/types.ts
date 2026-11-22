@@ -425,3 +425,206 @@ export interface BtcAnalysis {
   disclaimer: string;
   source: string;
 }
+
+// ------------------------------------------------------------- Fase 12
+
+export type CatRef = (Ref & { icon: string | null; color: string | null }) | null;
+
+export interface ReportMonth {
+  month: string;
+  income: string;
+  expense: string;
+  net: string;
+  savings_rate: string | null;
+}
+
+export interface ReportCategoryRow {
+  category: CatRef;
+  total: string;
+  share: string;
+  monthly_average: string;
+  by_month: string[];
+  count: number;
+}
+
+export interface Report {
+  date_from: string;
+  date_to: string;
+  months: ReportMonth[];
+  income: string;
+  expense: string;
+  net: string;
+  savings_rate: string | null;
+  monthly_income_avg: string;
+  monthly_expense_avg: string;
+  transactions: number;
+  best_month: string | null;
+  worst_month: string | null;
+  expense_by_category: ReportCategoryRow[];
+  income_by_category: ReportCategoryRow[];
+  top_merchants: { name: string; total: string; count: number }[];
+  top_expenses: { date: string; description: string; amount: string; category: CatRef }[];
+  previous: { date_from: string; date_to: string; income: string; expense: string; net: string };
+}
+
+export interface Bill {
+  id: string;
+  description: string;
+  amount: string;
+  day_of_month: number;
+  category: CatRef;
+  start_month: string;
+  end_month: string | null;
+  is_active: boolean;
+}
+
+export interface BillInput {
+  description: string;
+  amount: string;
+  day_of_month: number;
+  category_id: string | null;
+  start_month: string | null;
+  end_month: string | null;
+}
+
+export interface ProjectionMonth {
+  month: string;
+  income: string;
+  income_source: "promises" | "average" | "none";
+  bills: string;
+  installments: string;
+  financing: string;
+  variable: string;
+  expense: string;
+  net: string;
+  cumulative: string;
+  savings_rate: string | null;
+  meets_goal: boolean | null;
+}
+
+export interface Projection {
+  baseline: {
+    average_expense: string;
+    average_income: string;
+    months_used: number;
+    bills_monthly: string;
+    financing_monthly: string;
+    variable_estimate: string;
+    variable_source: "auto" | "manual";
+    goal_pct: string | null;
+  };
+  months: ProjectionMonth[];
+  total_income: string;
+  total_expense: string;
+  total_net: string;
+  first_negative_month: string | null;
+}
+
+export type AmortizationSystem = "price" | "sac";
+export type ExtraMode = "term" | "payment";
+
+export interface ScheduleRow {
+  kind: "installment" | "grace" | "extra";
+  status: "paid" | "estimated" | "projected";
+  number: number | null;
+  due_date: string;
+  amortization: string;
+  interest: string;
+  correction: string;
+  fees: string;
+  total: string;
+  balance_after: string | null;
+  paid_on: string | null;
+  paid_amount: string | null;
+  entry_id: string | null;
+  removable: boolean;
+}
+
+export interface FinancingSummary {
+  id: string;
+  name: string;
+  lender: string | null;
+  system: AmortizationSystem;
+  principal: string;
+  annual_rate: string;
+  term_months: number;
+  first_due: string;
+  signed_on: string | null;
+  index_name: string | null;
+  index_monthly_pct: string;
+  monthly_fees: string;
+  property_value: string | null;
+  cet_pct: string | null;
+  source: "manual" | "import";
+  notes: string | null;
+  is_active: boolean;
+  current_balance: string;
+  balance_estimated: boolean;
+  last_statement_date: string | null;
+  paid_installments: number;
+  remaining_installments: number;
+  next_due: string | null;
+  next_payment: string | null;
+  end_date: string | null;
+  amortized_pct: string;
+  paid_so_far: string;
+  interest_remaining: string;
+  total_remaining: string;
+}
+
+export interface FinancingDetail extends FinancingSummary {
+  history: ScheduleRow[];
+  projection: ScheduleRow[];
+}
+
+export interface FinancingInput {
+  name: string;
+  lender: string | null;
+  system: AmortizationSystem;
+  principal: string;
+  annual_rate: string;
+  term_months: number;
+  first_due: string;
+  index_name: string | null;
+  index_monthly_pct: string;
+  monthly_fees: string;
+}
+
+export interface ExtraSimulation {
+  amount: string;
+  mode: ExtraMode;
+  base_end: string | null;
+  new_end: string | null;
+  months_saved: number;
+  base_payment: string | null;
+  new_payment: string | null;
+  interest_saved: string;
+  total_saved: string;
+}
+
+export interface FinancingContract {
+  lender: string | null;
+  system: AmortizationSystem;
+  principal: string;
+  annual_rate: string;
+  term_months: number;
+  signed_on: string | null;
+  first_due: string | null;
+  index_name: string | null;
+  property_value: string | null;
+  cet_pct: string | null;
+  entries: unknown[];
+}
+
+export interface FinancingImportPreview {
+  contract: FinancingContract;
+  suggested_name: string;
+  index_monthly_pct: string;
+  monthly_fees: string;
+  current_balance: string | null;
+  installments_found: number;
+  paid_found: number;
+  extras_found: number;
+  match_id: string | null;
+  match_name: string | null;
+}

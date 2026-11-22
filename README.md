@@ -8,7 +8,21 @@ Gestão financeira pessoal, familiar e de investimentos — web responsiva (desk
 | `backend/` | FastAPI · SQLAlchemy 2 (async) · Alembic · Pydantic 2 | Render |
 | Banco | PostgreSQL 17 | Neon (ou Supabase) |
 
-## Estado atual: Fase 11 (roadmap completo)
+## Estado atual: Fase 12
+
+**Fase 12 — relatórios e planejamento**
+- **Relatórios**: ano inteiro ou período escolhido — mês a mês, por categoria (com tabela
+  mês × categoria), onde mais gastou, maiores gastos e comparação com o período anterior.
+  No ano atual, os meses que faltam podem aparecer com a projeção.
+- **Planejamento → Projeção**: próximos 6/12/24 meses = renda (promessas de salário) −
+  contas fixas − parcelas já assumidas − financiamentos − gastos do dia a dia (média dos
+  últimos meses menos fixas e financiamentos, ou um valor informado).
+- **Contas fixas** (aluguel, luz, internet…).
+- **Financiamentos**: cadastro manual (Price/SAC, TR, seguros) ou importação do PDF
+  “Evolução do saldo devedor” do Sicoob, lido só em memória (nome/CPF/endereço não são
+  guardados). Saldo devedor, prestações futuras, quitação prevista, amortizações extras e
+  simulador “e se eu amortizar?”.
+
 
 **Fase 11 — robustez**
 - **Limite de tentativas**: 5 senhas erradas para o mesmo e-mail bloqueiam o login por 15 min
@@ -234,4 +248,5 @@ Ao criar models num módulo novo, importe-os em `backend/app/models.py`.
 | ✅ 9 | Cripto on-chain: BTC + EVM (Ethereum, Base, Arbitrum, Polygon, BNB Chain) |
 | ✅ 10 | Análise gráfica do Bitcoin |
 | ✅ 11 | Robustez: limite de login, exportação, PWA, E2E, cabeçalhos de segurança |
+| ✅ 12 | Relatórios por ano/período, projeção, contas fixas e financiamentos |
 | 11 | Robustez: rate limit, E2E, PWA, observabilidade |
