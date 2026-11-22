@@ -1,4 +1,10 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
+
+/** No celular, nada pode alargar a página (senão o painel inferior sai da tela). */
+async function expectNoHorizontalScroll(page: Page) {
+  const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+  expect(overflow).toBeLessThanOrEqual(0);
+}
 
 test("cadastro, conta, lancamento e sair", async ({ page }, testInfo) => {
   const email = `e2e-${testInfo.project.name}-${Date.now()}@porquinho.com.br`;
@@ -10,34 +16,31 @@ test("cadastro, conta, lancamento e sair", async ({ page }, testInfo) => {
   await page.getByLabel("Senha").fill("senha-forte-123");
   await page.getByRole("button", { name: "Criar conta" }).click();
   await expect(page.getByRole("heading", { name: "Olá, E2E" })).toBeVisible();
+  await expectNoHorizontalScroll(page);
 
   // Conta (recarregar a página testa a renovação da sessão pelo cookie)
   await page.goto("/configuracoes");
   await page.locator("#account-name").fill("Conta E2E");
   await page.getByRole("button", { name: "Adicionar conta" }).click();
   await expect(page.locator("main").getByText("Conta E2E", { exact: true })).toBeVisible();
+  await expectNoHorizontalScroll(page);
 
   // Lançamento
   await page.goto("/transacoes");
   await expect(page.getByRole("heading", { name: "Transações" })).toBeVisible();
-  const wide = await page.evaluate(() => {
-    const limit = document.documentElement.clientWidth;
-    const out: string[] = [`docW=${document.documentElement.scrollWidth} vw=${limit} inner=${window.innerWidth}`];
-    for (const el of Array.from(document.querySelectorAll<HTMLElement>("body *"))) {
-      const r = el.getBoundingClientRect();
-      if (r.right > 413 && out.length < 25) {
-        out.push(`${el.tagName.toLowerCase()}.${String(el.className).slice(0, 90)} right=${r.right.toFixed(0)} w=${r.width.toFixed(0)}`);
-      }
-    }
-    return out;
-  });
-  console.log("WIDE", testInfo.project.name, JSON.stringify(wide, null, 1));
+  await expectNoHorizontalScroll(page);
   await page.getByRole("button", { name: "Nova" }).click();
   await page.locator("#tx-amount").fill("12,50");
   await page.locator("#tx-description").fill("Café E2E");
-  const submit = page.getByRole("button", { name: "Adicionar", exact: true });
-  await submit.click({ timeout: 10_000 });
+  await page.getByRole("button", { name: "Adicionar", exact: true }).click();
   await expect(page.locator("text=Café E2E >> visible=true").first()).toBeVisible();
+
+  // Outras telas cheias de tabelas/abas também não podem vazar na largura
+  for (const path of ["/investimentos", "/simulador", "/importar"]) {
+    await page.goto(path);
+    await expect(page.locator("main h1").first()).toBeVisible();
+    await expectNoHorizontalScroll(page);
+  }
 
   // Sair
   await page.goto("/configuracoes");

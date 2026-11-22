@@ -108,7 +108,7 @@ function AssetsCard({ assets, otherTokens }: { assets: CryptoAsset[]; otherToken
   return (
     <Card className="lg:col-span-2">
       <h2 className="text-base font-semibold">Posições</h2>
-      <div className="mt-3 overflow-x-auto">
+      <div className="relative mt-3 overflow-x-auto">
         <table className="w-full min-w-[560px] text-sm">
           <thead className="text-left text-xs text-zinc-500">
             <tr>

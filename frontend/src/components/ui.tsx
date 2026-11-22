@@ -33,7 +33,7 @@ export function FilterSelect({
   ...props
 }: SelectHTMLAttributes<HTMLSelectElement> & { label: string }) {
   return (
-    <label className="shrink-0">
+    <label className="relative shrink-0">
       <span className="sr-only">{label}</span>
       <select
         {...props}

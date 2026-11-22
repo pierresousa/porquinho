@@ -23,7 +23,7 @@ export default function InvestmentsPage() {
     <>
       <PageHeader title="Investimentos" />
 
-      <div role="tablist" aria-label="Investimentos" className="mb-4 flex gap-1 overflow-x-auto rounded-xl bg-zinc-100 p-1 sm:w-fit">
+      <div role="tablist" aria-label="Investimentos" className="relative mb-4 flex gap-1 overflow-x-auto rounded-xl bg-zinc-100 p-1 sm:w-fit">
         {TABS.map((t) => (
           <button
             key={t.id}
