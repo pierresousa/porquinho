@@ -1,0 +1,60 @@
+"""Detecta banco/formato do arquivo e chama o leitor certo."""
+
+from app.modules.imports.parsing import itau, nubank, ofx
+from app.modules.imports.parsing.pdf import column_blocks, page_texts, with_pdf
+from app.modules.imports.parsing.text import normalize
+from app.modules.imports.parsing.types import ParsedStatement, StatementError
+
+SUPPORTED_HINT = (
+    "Hoje aceitamos: Nubank (CSV e PDF da conta e da fatura), Itaú (PDF do extrato e da "
+    "fatura) e arquivos OFX de qualquer banco."
+)
+
+
+def decode_text(data: bytes) -> str:
+    for encoding in ("utf-8-sig", "cp1252"):
+        try:
+            return data.decode(encoding)
+        except UnicodeDecodeError:
+            continue
+    return data.decode("latin-1")
+
+
+def _parse_pdf(data: bytes, password: str | None) -> ParsedStatement:
+    def read(pdf) -> ParsedStatement:
+        pages = page_texts(pdf)
+        if not any(p.strip() for p in pages):
+            raise StatementError(
+                "Este PDF não tem texto (parece uma imagem escaneada). Baixe o extrato "
+                "direto do app ou internet banking."
+            )
+        full = normalize("\n".join(pages))
+        if nubank.is_card_pdf(full):
+            return nubank.parse_card_pdf(pages)
+        if nubank.is_checking_pdf(full):
+            return nubank.parse_checking_pdf(pages)
+        if itau.is_card_pdf(full):
+            return itau.parse_card_pdf(pages[0], column_blocks(pdf))
+        if itau.is_checking_pdf(full):
+            return itau.parse_checking_pdf(pages)
+        raise StatementError(f"Não reconheci este PDF. {SUPPORTED_HINT}")
+
+    return with_pdf(data, password, read)
+
+
+def parse_statement(data: bytes, password: str | None = None) -> ParsedStatement:
+    if not data:
+        raise StatementError("O arquivo está vazio.")
+    if data[:1024].lstrip().startswith(b"%PDF") or b"%PDF-" in data[:1024]:
+        return _parse_pdf(data, password)
+
+    text = decode_text(data)
+    if ofx.is_ofx(text):
+        return ofx.parse_ofx(text)
+
+    first_line = text.lstrip("﻿").lstrip().splitlines()[0] if text.strip() else ""
+    if nubank.is_card_csv(first_line):
+        return nubank.parse_card_csv(text.lstrip("﻿"))
+    if nubank.is_checking_csv(first_line):
+        return nubank.parse_checking_csv(text.lstrip("﻿"))
+    raise StatementError(f"Não reconheci este arquivo. {SUPPORTED_HINT}")

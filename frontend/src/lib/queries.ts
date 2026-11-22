@@ -11,6 +11,9 @@ import { api, toQuery } from "./api";
 import { useAuth } from "./auth-context";
 import type {
   Account,
+  ImportBatch,
+  ImportItem,
+  ImportPreview,
   AccountType,
   Category,
   CategoryKind,
@@ -114,5 +117,64 @@ export function useDeleteTransaction() {
   return useMutation({
     mutationFn: (id: string) => api<void>(`/transactions/${id}`, { method: "DELETE" }),
     onSuccess: () => qc.invalidateQueries({ queryKey: ["transactions", ws] }),
+  });
+}
+
+// --------------------------------------------------------------- importação
+
+export function previewImport(accountId: string, file: File, password?: string) {
+  const headers: Record<string, string> = { "Content-Type": "application/octet-stream" };
+  if (password) headers["X-File-Password"] = encodeURIComponent(password);
+  return api<ImportPreview>(`/imports/preview${toQuery({ account_id: accountId })}`, {
+    method: "POST",
+    body: file,
+    headers,
+  });
+}
+
+export function useImports() {
+  const ws = useWorkspaceKey();
+  return useQuery({
+    queryKey: ["imports", ws],
+    queryFn: () => api<ImportBatch[]>("/imports"),
+  });
+}
+
+export interface ImportCommitInput {
+  account_id: string;
+  institution: string;
+  statement_kind: string;
+  file_format: string;
+  file_sha256: string;
+  period_start: string | null;
+  period_end: string | null;
+  items: ImportItem[];
+}
+
+export function useCommitImport() {
+  const ws = useWorkspaceKey();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (input: ImportCommitInput) =>
+      api<{ batch_id: string; imported: number; skipped: number }>("/imports/commit", {
+        method: "POST",
+        json: input,
+      }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["transactions", ws] });
+      qc.invalidateQueries({ queryKey: ["imports", ws] });
+    },
+  });
+}
+
+export function useRevertImport() {
+  const ws = useWorkspaceKey();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => api<{ removed: number }>(`/imports/${id}`, { method: "DELETE" }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["transactions", ws] });
+      qc.invalidateQueries({ queryKey: ["imports", ws] });
+    },
   });
 }

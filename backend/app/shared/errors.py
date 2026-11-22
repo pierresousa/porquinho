@@ -23,3 +23,13 @@ class Forbidden(AppError):
 
 class InvalidInput(AppError):
     status_code = 422
+
+
+class PayloadTooLarge(AppError):
+    status_code = 413
+
+
+class PasswordRequiredError(AppError):
+    """PDF protegido: o frontend pede a senha ao usuário (HTTP 423)."""
+
+    status_code = 423
