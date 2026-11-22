@@ -1,0 +1,246 @@
+import datetime as dt
+import uuid
+from dataclasses import dataclass
+from decimal import Decimal
+
+from sqlalchemy import case, func, select
+from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import selectinload
+
+from app.modules.accounts.service import get_account
+from app.modules.categories.service import get_visible_category
+from app.modules.transactions.models import Transaction
+from app.modules.transactions.schemas import (
+    CategoryRef,
+    Ref,
+    Totals,
+    TransactionIn,
+    TransactionOut,
+    TransactionUpdate,
+    check_consistency,
+)
+from app.shared.errors import InvalidInput, NotFound
+
+ZERO = Decimal("0.00")
+
+
+@dataclass(frozen=True)
+class TransactionFilters:
+    date_from: dt.date | None = None
+    date_to: dt.date | None = None
+    account_id: uuid.UUID | None = None
+    category_id: uuid.UUID | None = None
+    kind: str | None = None
+    q: str | None = None
+    uncategorized: bool = False
+
+
+def to_out(t: Transaction) -> TransactionOut:
+    return TransactionOut(
+        id=t.id,
+        date=t.date,
+        description=t.description,
+        amount=t.amount,
+        kind=t.kind,
+        account=Ref(id=t.account.id, name=t.account.name),
+        category=(
+            CategoryRef(
+                id=t.category.id, name=t.category.name, icon=t.category.icon, color=t.category.color
+            )
+            if t.category
+            else None
+        ),
+        notes=t.notes,
+        installment_no=t.installment_no,
+        installment_total=t.installment_total,
+        categorization_source=t.categorization_source,
+        created_by=Ref(id=t.creator.id, name=t.creator.name) if t.creator else None,
+        created_at=t.created_at,
+    )
+
+
+def _escape_like(value: str) -> str:
+    return value.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+
+
+def _conditions(workspace_id: uuid.UUID, f: TransactionFilters) -> list:
+    conds = [Transaction.workspace_id == workspace_id, Transaction.deleted_at.is_(None)]
+    if f.date_from:
+        conds.append(Transaction.date >= f.date_from)
+    if f.date_to:
+        conds.append(Transaction.date <= f.date_to)
+    if f.account_id:
+        conds.append(Transaction.account_id == f.account_id)
+    if f.category_id:
+        conds.append(Transaction.category_id == f.category_id)
+    if f.kind:
+        conds.append(Transaction.kind == f.kind)
+    if f.q and f.q.strip():
+        conds.append(Transaction.description.ilike(f"%{_escape_like(f.q.strip())}%", escape="\\"))
+    if f.uncategorized:
+        conds.append(Transaction.category_id.is_(None))
+        conds.append(Transaction.kind.in_(["income", "expense", "refund"]))
+    return conds
+
+
+def _with_relations(stmt):
+    return stmt.options(
+        selectinload(Transaction.account),
+        selectinload(Transaction.category),
+        selectinload(Transaction.creator),
+    )
+
+
+async def list_transactions(
+    session: AsyncSession,
+    workspace_id: uuid.UUID,
+    filters: TransactionFilters,
+    limit: int,
+    offset: int,
+) -> tuple[list[Transaction], int, Totals]:
+    conds = _conditions(workspace_id, filters)
+
+    total = await session.scalar(select(func.count()).select_from(Transaction).where(*conds))
+
+    income_sum = func.coalesce(
+        func.sum(case((Transaction.kind == "income", Transaction.amount), else_=0)), 0
+    )
+    expense_sum = func.coalesce(
+        func.sum(
+            case((Transaction.kind.in_(["expense", "refund"]), -Transaction.amount), else_=0)
+        ),
+        0,
+    )
+    income, expense = (await session.execute(select(income_sum, expense_sum).where(*conds))).one()
+    income = Decimal(income).quantize(ZERO)
+    expense = Decimal(expense).quantize(ZERO)
+
+    stmt = (
+        _with_relations(select(Transaction).where(*conds))
+        .order_by(Transaction.date.desc(), Transaction.created_at.desc(), Transaction.id)
+        .limit(limit)
+        .offset(offset)
+    )
+    items = list(await session.scalars(stmt))
+    return items, int(total or 0), Totals(income=income, expense=expense, net=income - expense)
+
+
+async def get_transaction(
+    session: AsyncSession, workspace_id: uuid.UUID, transaction_id: uuid.UUID
+) -> Transaction:
+    stmt = _with_relations(
+        select(Transaction).where(
+            Transaction.id == transaction_id,
+            Transaction.workspace_id == workspace_id,
+            Transaction.deleted_at.is_(None),
+        )
+    ).execution_options(populate_existing=True)
+    transaction = await session.scalar(stmt)
+    if transaction is None:
+        raise NotFound("Transação não encontrada.")
+    return transaction
+
+
+async def _validate_refs(
+    session: AsyncSession,
+    workspace_id: uuid.UUID,
+    account_id: uuid.UUID,
+    category_id: uuid.UUID | None,
+    kind: str,
+    require_active_account: bool,
+) -> None:
+    account = await get_account(session, workspace_id, account_id)
+    if require_active_account and account.archived_at is not None:
+        raise InvalidInput("Esta conta está arquivada.")
+    if category_id is not None:
+        category = await get_visible_category(session, workspace_id, category_id)
+        expected = "income" if kind == "income" else "expense"
+        if category.kind != expected:
+            raise InvalidInput("A categoria não combina com o tipo do lançamento.")
+
+
+async def create_transaction(
+    session: AsyncSession, workspace_id: uuid.UUID, user_id: uuid.UUID, data: TransactionIn
+) -> Transaction:
+    await _validate_refs(
+        session, workspace_id, data.account_id, data.category_id, data.kind, True
+    )
+    transaction = Transaction(
+        workspace_id=workspace_id,
+        account_id=data.account_id,
+        category_id=data.category_id,
+        created_by=user_id,
+        date=data.date,
+        amount=data.amount,
+        kind=data.kind,
+        description=data.description,
+        notes=data.notes or None,
+        installment_no=data.installment_no,
+        installment_total=data.installment_total,
+        categorization_source="manual" if data.category_id else "none",
+    )
+    session.add(transaction)
+    await session.flush()
+    return await get_transaction(session, workspace_id, transaction.id)
+
+
+async def update_transaction(
+    session: AsyncSession,
+    workspace_id: uuid.UUID,
+    transaction: Transaction,
+    data: TransactionUpdate,
+) -> Transaction:
+    changes = data.model_dump(exclude_unset=True)
+    # Campos obrigatórios não podem ser "limpos".
+    for required in ("account_id", "date", "description", "amount", "kind"):
+        if required in changes and changes[required] is None:
+            raise InvalidInput("Preencha todos os campos obrigatórios.")
+
+    merged = {
+        "account_id": transaction.account_id,
+        "category_id": transaction.category_id,
+        "kind": transaction.kind,
+        "amount": transaction.amount,
+        "installment_no": transaction.installment_no,
+        "installment_total": transaction.installment_total,
+        **changes,
+    }
+    # Ao virar transferência/pagamento de fatura, a categoria sai automaticamente.
+    if merged["kind"] in {"transfer", "card_payment"} and "category_id" not in changes:
+        merged["category_id"] = None
+        changes["category_id"] = None
+
+    try:
+        check_consistency(
+            merged["kind"],
+            merged["amount"],
+            merged["category_id"],
+            merged["installment_no"],
+            merged["installment_total"],
+        )
+    except ValueError as exc:
+        raise InvalidInput(str(exc)) from None
+
+    await _validate_refs(
+        session,
+        workspace_id,
+        merged["account_id"],
+        merged["category_id"],
+        merged["kind"],
+        require_active_account="account_id" in changes,
+    )
+
+    for field, value in changes.items():
+        if field == "notes":
+            value = value or None
+        setattr(transaction, field, value)
+    if "category_id" in changes:
+        transaction.categorization_source = "manual" if changes["category_id"] else "none"
+
+    await session.flush()
+    return await get_transaction(session, workspace_id, transaction.id)
+
+
+async def delete_transaction(session: AsyncSession, transaction: Transaction) -> None:
+    transaction.deleted_at = dt.datetime.now(dt.UTC)
+    await session.flush()

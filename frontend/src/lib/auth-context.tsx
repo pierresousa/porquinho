@@ -1,5 +1,6 @@
 "use client";
 
+import { useQueryClient } from "@tanstack/react-query";
 import {
   createContext,
   useCallback,
@@ -58,6 +59,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [status, setStatus] = useState<Status>("loading");
   const [me, setMe] = useState<Me | null>(null);
   const [activeId, setActiveId] = useState<string | null>(null);
+  const queryClient = useQueryClient();
 
   const applyMe = useCallback((data: Me) => {
     const stored = readStoredWorkspace();
@@ -75,10 +77,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const resetToLoggedOut = useCallback(() => {
     clearSession();
+    queryClient.clear(); // não deixa dados de um usuário para o próximo
     setMe(null);
     setActiveId(null);
     setStatus("unauthenticated");
-  }, []);
+  }, [queryClient]);
 
   // Ao abrir o app: tenta recuperar a sessão pelo cookie de refresh.
   useEffect(() => {
