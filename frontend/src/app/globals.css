@@ -23,3 +23,15 @@ html {
 body {
   font-feature-settings: "tnum" 1; /* números tabulares: valores alinhados */
 }
+
+/* Tokens de gráfico (paleta de referência validada para daltonismo e contraste) */
+:root {
+  --chart-series-1: #2a78d6; /* ganhos / série única */
+  --chart-series-2: #eb6834; /* despesas */
+  --chart-neutral: #a8a29e; /* referência (ritmo ideal) */
+  --chart-grid: #e7e5e4;
+  --chart-axis: #78716c;
+  --status-good: #0ca30c;
+  --status-warning: #fab219;
+  --status-critical: #d03b3b;
+}

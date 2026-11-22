@@ -3,12 +3,13 @@
 import Link from "next/link";
 import { useCallback, useMemo, useState } from "react";
 
+import { MonthPicker } from "@/components/month-picker";
 import { Sheet } from "@/components/sheet";
 import { TransactionForm } from "@/components/transactions/transaction-form";
 import { TransactionList } from "@/components/transactions/transaction-list";
 import { Button, Card, FilterSelect, PageHeader, SecondaryButton } from "@/components/ui";
 import { useAuth } from "@/lib/auth-context";
-import { addMonths, formatBRL, formatMonth, monthRange } from "@/lib/format";
+import { addMonths, formatBRL, monthRange } from "@/lib/format";
 import { KIND_LABEL } from "@/lib/labels";
 import { useAccounts, useCategories, useTransactions } from "@/lib/queries";
 import type { Transaction, TransactionKind } from "@/lib/types";
@@ -48,11 +49,6 @@ export default function TransactionsPage() {
   const showAuthor = activeWorkspace?.type === "group";
   const noAccounts = accounts.isSuccess && accounts.data.length === 0;
 
-  function changeMonth(delta: number) {
-    setMonth((m) => addMonths(m, delta));
-    setLimit(PAGE_SIZE);
-  }
-
   const closeSheet = useCallback(() => {
     setEditing(null);
     setCreating(false);
@@ -81,24 +77,14 @@ export default function TransactionsPage() {
       )}
 
       {/* Mês */}
-      <div className="mb-3 flex items-center justify-between gap-2 rounded-2xl border border-zinc-200 bg-white p-1.5 shadow-sm sm:w-80">
-        <button
-          type="button"
-          onClick={() => changeMonth(-1)}
-          aria-label="Mês anterior"
-          className="rounded-xl px-3 py-1.5 text-lg text-zinc-500 transition hover:bg-zinc-100"
-        >
-          ‹
-        </button>
-        <span className="text-sm font-semibold">{formatMonth(month)}</span>
-        <button
-          type="button"
-          onClick={() => changeMonth(1)}
-          aria-label="Próximo mês"
-          className="rounded-xl px-3 py-1.5 text-lg text-zinc-500 transition hover:bg-zinc-100"
-        >
-          ›
-        </button>
+      <div className="mb-3">
+        <MonthPicker
+          month={month}
+          onChange={(m) => {
+            setMonth(m);
+            setLimit(PAGE_SIZE);
+          }}
+        />
       </div>
 
       {/* Filtros */}

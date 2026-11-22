@@ -190,3 +190,30 @@ export interface CategorizationStats {
   uncategorized: number;
   days: number;
 }
+
+export type GoalStatus = "no_goal" | "no_income" | "on_track" | "at_risk" | "over";
+
+export interface Dashboard {
+  date_from: string;
+  date_to: string;
+  income: string;
+  expense: string;
+  net: string;
+  transactions: number;
+  goal: {
+    pct: string | null;
+    status: GoalStatus;
+    savings_rate: string | null;
+    spending_limit: string | null;
+    remaining: string | null;
+    used_pct: string | null;
+  };
+  by_category: {
+    category: (Ref & { icon: string | null; color: string | null }) | null;
+    amount: string;
+    share: string;
+    count: number;
+  }[];
+  monthly: { month: string; income: string; expense: string; net: string; savings_rate: string | null }[];
+  daily: { date: string; expense: string; cumulative: string }[];
+}

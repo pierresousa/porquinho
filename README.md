@@ -8,7 +8,7 @@ Gestão financeira pessoal, familiar e de investimentos — web responsiva (desk
 | `backend/` | FastAPI · SQLAlchemy 2 (async) · Alembic · Pydantic 2 | Render |
 | Banco | PostgreSQL 17 | Neon (ou Supabase) |
 
-## Estado atual: Fase 4
+## Estado atual: Fase 5
 
 - Cadastro e login (nome, e-mail, senha) com **Argon2id**.
 - **JWT de acesso** (15 min, em memória no navegador) + **refresh token opaco** em cookie `httpOnly`,
@@ -41,6 +41,14 @@ Gestão financeira pessoal, familiar e de investimentos — web responsiva (desk
   - Cada evento vai para `categorization_feedback`, que alimenta a taxa de acerto em Configurações.
   - Sugestão ao digitar a descrição, selo "aprendido" na importação e botão para aplicar as
     regras às transações sem categoria.
+- **Fase 5:** dashboard (`GET /dashboard`) e meta de economia (`PATCH /workspaces/current`).
+  - Ganhos, despesas, saldo e taxa de economia do mês; evolução dos últimos 12 meses;
+    gastos por categoria; ritmo diário de gastos × ritmo que mantém a meta.
+  - Meta = % mínima da renda que não deve ser gasta. Limite = ganhos × (1 − meta).
+    Status: no caminho (< 85% do limite), atenção (85–100%), ultrapassada (> 100%) —
+    sempre com ícone + texto, nunca só cor.
+  - Gráficos com Recharts usando a paleta validada para daltonismo/contraste
+    (tokens `--chart-*` em `globals.css`), tooltip em todos e tabela alternativa.
 
 ## Arquitetura de rede
 
@@ -146,7 +154,7 @@ Ao criar models num módulo novo, importe-os em `backend/app/models.py`.
 | ✅ 2 | Contas, categorias, transações manuais |
 | ✅ 3 | Importação Nubank/Itaú (CSV, OFX, PDF) em memória + deduplicação |
 | ✅ 4 | Categorização com retroalimentação |
-| 5 | Dashboard + meta de economia |
+| ✅ 5 | Dashboard + meta de economia |
 | 6 | Grupos e convites por link |
 | 7 | Promessa de salário + simulador de compras |
 | 8 | Reserva de emergência + Ações (em breve) |
