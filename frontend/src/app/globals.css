@@ -38,3 +38,13 @@ body {
   --status-warning: #fab219;
   --status-critical: #d03b3b;
 }
+
+/*
+ * Nada pode alargar a página no celular. Itens de grid/flex têm largura mínima "automática"
+ * (= conteúdo): um texto com "truncate" ou uma tabela larga empurrava a coluna para fora da
+ * tela. Com min-width: 0 eles encolhem e o conteúdo largo rola dentro do próprio cartão.
+ */
+.grid > *,
+main {
+  min-width: 0;
+}
