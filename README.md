@@ -8,7 +8,34 @@ Gestão financeira pessoal, familiar e de investimentos — web responsiva (desk
 | `backend/` | FastAPI · SQLAlchemy 2 (async) · Alembic · Pydantic 2 | Render |
 | Banco | PostgreSQL 17 | Neon (ou Supabase) |
 
-## Estado atual: Fase 13
+## Estado atual: Fase 14
+
+**Fase 14 — acesso e observabilidade**
+- **Entrar com Google** (OAuth 2.0 + PKCE). Mesma conta se o e-mail for igual; quem entra só
+  pelo Google pode criar uma senha em Configurações.
+- **Esqueci minha senha**: link por e-mail (30 min, uso único, encerra as outras sessões).
+  E-mail enviado pela API HTTP da Brevo — o Render grátis bloqueia SMTP.
+- **Cripto em R$ ou US$** (a escolha fica salva no aparelho).
+- **Observabilidade**: código de erro em toda resposta, requisições lentas (> 1,5 s) e erros
+  500 como aviso no log, erros das telas enviados ao servidor, e Sentry opcional (`SENTRY_DSN`).
+
+### Configurar o login com Google (grátis)
+1. [console.cloud.google.com](https://console.cloud.google.com) → crie um projeto → **APIs e serviços → Tela de consentimento OAuth**:
+   tipo *Externo*, nome “Porquinho”, seu e-mail; escopos padrão (email, profile, openid); publique o app.
+2. **Credenciais → Criar credenciais → ID do cliente OAuth → Aplicativo da Web**.
+   *URI de redirecionamento autorizado*: `https://SEU-APP.vercel.app/api/v1/auth/google/callback`.
+3. No Render (porquinho-api) → Environment: `GOOGLE_CLIENT_ID` e `GOOGLE_CLIENT_SECRET`
+   (o endereço do app vem de `CORS_ORIGINS`; use `PUBLIC_APP_URL` se for outro).
+
+### Configurar o e-mail de recuperação (grátis, 300 e-mails/dia)
+1. Crie uma conta em [brevo.com](https://www.brevo.com) → **Senders** → adicione e confirme o
+   e-mail remetente (pode ser seu Gmail).
+2. **SMTP & API → API Keys** → gere uma chave.
+3. No Render: `BREVO_API_KEY` e `EMAIL_FROM` (o remetente confirmado).
+
+Sem isso, a tela “Esqueci minha senha” avisa que o e-mail não está configurado e sugere
+entrar com o Google.
+
 
 **Fase 13 — investimentos e ajustes**
 - Layout: nenhuma tela fica mais larga que o celular (teste E2E com dados realistas).
@@ -220,6 +247,11 @@ Ao criar models num módulo novo, importe-os em `backend/app/models.py`.
 | GitHub (opcional) | `KEEPALIVE_URL` (variável de repositório) | ativa o ping em `keepalive.yml` |
 | Render (opcional) | `ETHERSCAN_API_KEY` | ativa Ethereum, Arbitrum e Polygon |
 | Render (opcional) | `COINGECKO_API_KEY` | Demo key; melhora o limite da cotação atual |
+| Render (opcional) | `PUBLIC_APP_URL` | endereço do app (padrão: a 1ª origem de `CORS_ORIGINS`) |
+| Render (opcional) | `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` | ativa “Continuar com Google” |
+| Render (opcional) | `BREVO_API_KEY` / `EMAIL_FROM` | ativa o e-mail de “Esqueci minha senha” |
+| Render (opcional) | `SENTRY_DSN` | monitoramento de erros (sem dados pessoais) |
+| Render (opcional) | `BRAPI_TOKEN` | cotação reserva da B3 |
 
 ### Limitações do plano gratuito
 - **Render free** dorme após ~15 min sem uso; o primeiro acesso pode levar até ~1 min
@@ -264,4 +296,4 @@ Ao criar models num módulo novo, importe-os em `backend/app/models.py`.
 | ✅ 11 | Robustez: limite de login, exportação, PWA, E2E, cabeçalhos de segurança |
 | ✅ 12 | Relatórios por ano/período, projeção, contas fixas e financiamentos |
 | ✅ 13 | Reserva ligada ao extrato, cripto multirrede com alertas de golpe, ações e IR |
-| 11 | Robustez: rate limit, E2E, PWA, observabilidade |
+| ✅ 14 | Login com Google, recuperação de senha, cripto em R$/US$, observabilidade (Sentry opcional) |

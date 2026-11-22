@@ -1,19 +1,31 @@
 from typing import Annotated
 
 from fastapi import APIRouter, Cookie, Depends, HTTPException, Request, Response, status
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, RedirectResponse
 
 from app.core.config import get_settings
+from app.core import mailer
 from app.core.ratelimit import (
     check_login_allowed,
     clear_login_failures,
     limit_by_ip,
+    limiter,
     record_login_failure,
 )
 from app.core.deps import CurrentUser, DbSession
-from app.modules.auth import service
+from app.modules.auth import google, service
 from app.modules.auth.models import User
-from app.modules.auth.schemas import ChangePasswordIn, LoginIn, MeOut, RegisterIn, TokenOut, UserOut
+from app.modules.auth.schemas import (
+    ChangePasswordIn,
+    ForgotPasswordIn,
+    LoginIn,
+    MeOut,
+    ProvidersOut,
+    RegisterIn,
+    ResetPasswordIn,
+    TokenOut,
+    UserOut,
+)
 from app.modules.workspaces.schemas import WorkspaceOut
 from app.modules.workspaces.service import list_user_workspaces
 
@@ -166,3 +178,115 @@ async def change_password(
     await session.commit()
     _set_refresh_cookie(response, tokens)
     return _token_out(user, tokens)
+
+
+# ----------------------------------------------------------- provedores
+
+
+@router.get("/providers", response_model=ProvidersOut, summary="Quais formas de entrar estão ativas")
+async def providers() -> ProvidersOut:
+    return ProvidersOut(google=google.enabled(), password_reset_email=mailer.configured())
+
+
+# ------------------------------------------------------ esqueci a senha
+
+FORGOT_MESSAGE = "Se existir uma conta com esse e-mail, enviamos um link para criar uma nova senha."
+
+
+def _reset_email(name: str, link: str) -> tuple[str, str]:
+    first = name.split(" ")[0]
+    text = (
+        f"Olá, {first}!\n\nRecebemos um pedido para redefinir a senha do Porquinho.\n"
+        f"Crie uma nova senha por este link (vale 30 minutos e uma única vez):\n{link}\n\n"
+        "Se não foi você, ignore este e-mail — sua senha continua a mesma."
+    )
+    html = (
+        f"<p>Olá, {first}!</p><p>Recebemos um pedido para redefinir a senha do <strong>Porquinho</strong>.</p>"
+        f'<p><a href="{link}" style="background:#d42a63;color:#fff;padding:10px 16px;border-radius:10px;'
+        f'text-decoration:none;font-weight:600">Criar nova senha</a></p>'
+        "<p>O link vale 30 minutos e funciona uma única vez.</p>"
+        "<p style=\"color:#71717a\">Se não foi você, ignore este e-mail — sua senha continua a mesma.</p>"
+    )
+    return text, html
+
+
+@router.post("/forgot-password", dependencies=[Depends(limit_by_ip("forgot"))],
+             summary="Envia o link de redefinição (sempre responde igual, exista ou não a conta)")
+async def forgot_password(payload: ForgotPasswordIn, session: DbSession) -> dict[str, str]:
+    email = service.normalize_email(payload.email)
+    # Até 3 links por e-mail a cada 15 minutos; acima disso ignora em silêncio.
+    if limiter.hit(f"reset:{email}", 3, 15 * 60.0) is None:
+        found = await service.create_reset_token(session, email)
+        if found is not None:
+            user, raw = found
+            await session.commit()
+            link = f"{get_settings().app_url}/redefinir-senha?token={raw}"
+            text, html = _reset_email(user.name, link)
+            await mailer.send(user.email, user.name, "Redefinir sua senha do Porquinho", text, html)
+    return {"message": FORGOT_MESSAGE}
+
+
+@router.post("/reset-password", response_model=TokenOut, dependencies=[Depends(limit_by_ip("reset"))],
+             summary="Cria a nova senha a partir do link e já entra")
+async def reset_password(
+    payload: ResetPasswordIn, request: Request, response: Response, session: DbSession
+) -> TokenOut:
+    try:
+        user = await service.reset_password(session, payload.token, payload.new_password)
+    except service.InvalidResetToken:
+        raise HTTPException(
+            status.HTTP_400_BAD_REQUEST, "Link inválido ou expirado. Peça um novo em “Esqueci minha senha”."
+        ) from None
+    clear_login_failures(user.email)
+    tokens = await service.issue_tokens(session, user, _user_agent(request))
+    await session.commit()
+    _set_refresh_cookie(response, tokens)
+    return _token_out(user, tokens)
+
+
+# ---------------------------------------------------------------- Google
+
+
+def _app_redirect(path: str) -> RedirectResponse:
+    response = RedirectResponse(f"{get_settings().app_url}{path}", status_code=302)
+    response.delete_cookie(google.STATE_COOKIE, path=google.STATE_COOKIE_PATH)
+    return response
+
+
+@router.get("/google/start", dependencies=[Depends(limit_by_ip("google"))], summary="Inicia o login com Google")
+async def google_start(next: str | None = None) -> RedirectResponse:  # noqa: A002
+    if not google.enabled():
+        return _app_redirect("/login?erro=google-desativado")
+    url, state_cookie = google.start(next)
+    response = RedirectResponse(url, status_code=302)
+    response.set_cookie(
+        google.STATE_COOKIE, state_cookie, max_age=600, httponly=True, secure=get_settings().cookie_secure,
+        samesite="lax", path=google.STATE_COOKIE_PATH,
+    )
+    return response
+
+
+@router.get("/google/callback", summary="Retorno do Google")
+async def google_callback(
+    request: Request,
+    session: DbSession,
+    code: str | None = None,
+    state: str | None = None,
+    error: str | None = None,
+    oauth_cookie: Annotated[str | None, Cookie(alias=google.STATE_COOKIE)] = None,
+) -> RedirectResponse:
+    if error or not code:
+        return _app_redirect("/login?erro=google-cancelado")
+    try:
+        verifier, next_path = google.read_state(oauth_cookie, state)
+        identity = await google.exchange(code, verifier)
+        user = await service.login_with_google(
+            session, identity.sub, identity.email, identity.name, identity.email_verified
+        )
+    except (google.GoogleError, service.GoogleAccountError):
+        return _app_redirect("/login?erro=google")
+    tokens = await service.issue_tokens(session, user, _user_agent(request))
+    await session.commit()
+    response = _app_redirect(next_path)
+    _set_refresh_cookie(response, tokens)
+    return response

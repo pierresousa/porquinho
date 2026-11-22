@@ -1,10 +1,10 @@
 "use client";
 
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { createContext, useContext, useEffect, useRef, useState, type FormEvent } from "react";
 
-import { Alert, Button, Card, Field, SecondaryButton, SelectField } from "@/components/ui";
+import { Alert, Button, Card, Field, SecondaryButton, Segmented, SelectField } from "@/components/ui";
 import { ApiError } from "@/lib/api";
-import { formatBRL, formatPercent, formatShortDate, todayISO } from "@/lib/format";
+import { formatMoney, formatPercent, formatShortDate, todayISO, type Currency } from "@/lib/format";
 import {
   useAddAddress,
   useAddWallet,
@@ -16,6 +16,18 @@ import {
 } from "@/lib/queries";
 import type { AddressResult, CryptoAsset, CryptoPortfolio, CryptoWallet } from "@/lib/types";
 
+const CurrencyContext = createContext<Currency>("brl");
+const CURRENCY_KEY = "porquinho:crypto-currency";
+
+function useMoney() {
+  const currency = useContext(CurrencyContext);
+  return {
+    currency,
+    fmt: (value: string | number) => formatMoney(value, currency),
+    pick: <T,>(brl: T, usd: T) => (currency === "usd" ? usd : brl),
+  };
+}
+
 function formatQty(value: string) {
   const n = Number(value);
   return n.toLocaleString("pt-BR", { maximumFractionDigits: n < 1 ? 8 : 4 });
@@ -26,6 +38,7 @@ function shortAddress(address: string) {
 }
 
 function Pnl({ value, pct }: { value: string | null; pct?: string | null }) {
+  const { fmt } = useMoney();
   if (value === null) return <span className="text-zinc-400">—</span>;
   const n = Number(value);
   const up = n >= 0;
@@ -35,7 +48,7 @@ function Pnl({ value, pct }: { value: string | null; pct?: string | null }) {
         {up ? "▲" : "▼"}
       </span>{" "}
       <span className="sr-only">{up ? "lucro de" : "prejuízo de"}</span>
-      {formatBRL(Math.abs(n))}
+      {fmt(Math.abs(n))}
       {pct !== undefined && pct !== null && <span className="ml-1 text-xs text-zinc-500">({formatPercent(Math.abs(Number(pct)), 1)})</span>}
     </span>
   );
@@ -133,6 +146,7 @@ function AddWallet() {
 }
 
 function AssetsCard({ assets, otherTokens }: { assets: CryptoAsset[]; otherTokens: number }) {
+  const { fmt, pick } = useMoney();
   if (assets.length === 0) return null;
   return (
     <Card className="lg:col-span-2">
@@ -155,12 +169,16 @@ function AssetsCard({ assets, otherTokens }: { assets: CryptoAsset[]; otherToken
                 <td className="py-2.5 pr-3 font-semibold">{a.asset}</td>
                 <td className="py-2.5 pr-3 text-right">{formatQty(a.quantity)}</td>
                 <td className="py-2.5 pr-3 text-right">
-                  {a.average_cost_brl ? formatBRL(a.average_cost_brl) : <span className="text-xs text-zinc-400">sem histórico</span>}
+                  {pick(a.average_cost_brl, a.average_cost_usd) ? (
+                    fmt(pick(a.average_cost_brl, a.average_cost_usd)!)
+                  ) : (
+                    <span className="text-xs text-zinc-400">sem histórico</span>
+                  )}
                 </td>
-                <td className="py-2.5 pr-3 text-right">{a.price_brl ? formatBRL(a.price_brl) : "—"}</td>
-                <td className="py-2.5 pr-3 text-right font-medium">{a.value_brl ? formatBRL(a.value_brl) : "—"}</td>
+                <td className="py-2.5 pr-3 text-right">{pick(a.price_brl, a.price_usd) ? fmt(pick(a.price_brl, a.price_usd)!) : "—"}</td>
+                <td className="py-2.5 pr-3 text-right font-medium">{pick(a.value_brl, a.value_usd) ? fmt(pick(a.value_brl, a.value_usd)!) : "—"}</td>
                 <td className="py-2.5 text-right">
-                  <Pnl value={a.pnl_brl} pct={a.pnl_pct} />
+                  <Pnl value={pick(a.pnl_brl, a.pnl_usd)} pct={pick(a.pnl_pct, a.pnl_pct_usd)} />
                 </td>
               </tr>
             ))}
@@ -204,6 +222,7 @@ function PeriodCard() {
           : { date_from: from, date_to: to };
   const portfolio = useCryptoPortfolio(range);
   const period = portfolio.data?.period;
+  const { fmt, pick, currency } = useMoney();
 
   return (
     <Card className="lg:col-span-2">
@@ -265,10 +284,19 @@ function PeriodCard() {
                   <td className="py-2 pr-3 font-semibold">{a.asset}</td>
                   <td className="py-2 pr-3 text-right">{a.buys}</td>
                   <td className="py-2 pr-3 text-right">{formatQty(a.bought_quantity)}</td>
-                  <td className="py-2 pr-3 text-right">{a.bought_brl ? formatBRL(a.bought_brl) : "—"}</td>
+                  <td className="py-2 pr-3 text-right">{pick(a.bought_brl, a.bought_usd) ? fmt(pick(a.bought_brl, a.bought_usd)!) : "—"}</td>
                   <td className="py-2 pr-3 text-right font-medium">
-                    {a.average_brl ? formatBRL(a.average_brl) : <span className="text-xs text-zinc-400">sem cotação</span>}
-                    {a.average_usd && <span className="block text-xs font-normal text-zinc-500">US$ {Number(a.average_usd).toLocaleString("pt-BR", { maximumFractionDigits: 2 })}</span>}
+                    {pick(a.average_brl, a.average_usd) ? (
+                      fmt(pick(a.average_brl, a.average_usd)!)
+                    ) : (
+                      <span className="text-xs text-zinc-400">sem cotação</span>
+                    )}
+                    {currency === "brl" && a.average_usd && (
+                      <span className="block text-xs font-normal text-zinc-500">{formatMoney(a.average_usd, "usd")}</span>
+                    )}
+                    {currency === "usd" && a.average_brl && (
+                      <span className="block text-xs font-normal text-zinc-500">{formatMoney(a.average_brl, "brl")}</span>
+                    )}
                   </td>
                   <td className="py-2 text-right">{Number(a.sold_quantity) > 0 ? formatQty(a.sold_quantity) : "—"}</td>
                 </tr>
@@ -321,6 +349,7 @@ function WarningsCard({ data }: { data: CryptoPortfolio }) {
 }
 
 function WalletRow({ wallet }: { wallet: CryptoWallet }) {
+  const { fmt, pick } = useMoney();
   const sync = useSyncWallet();
   const remove = useDeleteWallet();
   const [confirm, setConfirm] = useState(false);
@@ -353,7 +382,9 @@ function WalletRow({ wallet }: { wallet: CryptoWallet }) {
             </a>
           </p>
         </div>
-        <span className="text-sm font-semibold">{wallet.value_brl ? formatBRL(wallet.value_brl) : "—"}</span>
+        <span className="text-sm font-semibold">
+          {pick(wallet.value_brl, wallet.value_usd) ? fmt(pick(wallet.value_brl, wallet.value_usd)!) : "—"}
+        </span>
       </div>
       {visible.length > 0 && (
         <p className="mt-1 text-xs text-zinc-600">
@@ -396,7 +427,8 @@ function WalletRow({ wallet }: { wallet: CryptoWallet }) {
 function AddressGroup({ address, wallets }: { address: string; wallets: CryptoWallet[] }) {
   const discover = useAddAddress();
   const [message, setMessage] = useState<string | null>(null);
-  const total = wallets.reduce((sum, w) => sum + Number(w.value_brl ?? 0), 0);
+  const { fmt, pick } = useMoney();
+  const total = wallets.reduce((sum, w) => sum + Number(pick(w.value_brl, w.value_usd) ?? 0), 0);
   const label = wallets.find((w) => w.label)?.label;
   return (
     <div className="rounded-xl border border-zinc-100 p-3">
@@ -405,7 +437,7 @@ function AddressGroup({ address, wallets }: { address: string; wallets: CryptoWa
           <p className="truncate text-sm font-semibold">{label ?? shortAddress(address)}</p>
           <p className="truncate font-mono text-xs text-zinc-500">{shortAddress(address)} · {wallets.length} rede(s)</p>
         </div>
-        <span className="shrink-0 text-sm font-semibold">{formatBRL(total)}</span>
+        <span className="shrink-0 text-sm font-semibold">{fmt(total)}</span>
       </div>
       <ul className="divide-y divide-zinc-100">
         {wallets.map((w) => (
@@ -437,6 +469,31 @@ function AddressGroup({ address, wallets }: { address: string; wallets: CryptoWa
 }
 
 export function CryptoPanel() {
+  const [currency, setCurrency] = useState<Currency>("brl");
+  useEffect(() => {
+    try {
+      const saved = localStorage.getItem(CURRENCY_KEY);
+      if (saved === "usd" || saved === "brl") setCurrency(saved);
+    } catch {
+      /* armazenamento indisponível */
+    }
+  }, []);
+  function chooseCurrency(next: Currency) {
+    setCurrency(next);
+    try {
+      localStorage.setItem(CURRENCY_KEY, next);
+    } catch {
+      /* ignora */
+    }
+  }
+  return (
+    <CurrencyContext.Provider value={currency}>
+      <CryptoContent currency={currency} onCurrency={chooseCurrency} />
+    </CurrencyContext.Provider>
+  );
+}
+
+function CryptoContent({ currency, onCurrency }: { currency: Currency; onCurrency: (c: Currency) => void }) {
   const portfolio = useCryptoPortfolio();
   const syncStale = useSyncStale();
   const started = useRef(false);
@@ -454,14 +511,33 @@ export function CryptoPanel() {
     <div className="grid gap-4 lg:grid-cols-2">
       {data && data.wallets.length > 0 && (
         <Card className="lg:col-span-2">
-          <p className="flex items-center justify-between text-xs font-medium text-zinc-500">
-            Total em cripto
-            {syncStale.isPending && <span className="text-brand-700">Atualizando carteiras…</span>}
+          <div className="flex items-start justify-between gap-3">
+            <p className="text-xs font-medium text-zinc-500">
+              Total em cripto
+              {syncStale.isPending && <span className="ml-2 text-brand-700">Atualizando carteiras…</span>}
+            </p>
+            <div className="w-28 shrink-0">
+              <Segmented<Currency>
+                label="Moeda"
+                value={currency}
+                onChange={onCurrency}
+                options={[
+                  { value: "brl", label: "R$" },
+                  { value: "usd", label: "US$" },
+                ]}
+              />
+            </div>
+          </div>
+          <p className="mt-1 text-3xl font-semibold tracking-tight">
+            {formatMoney(currency === "usd" ? data.value_usd : data.value_brl, currency)}
           </p>
-          <p className="mt-1 text-3xl font-semibold tracking-tight">{formatBRL(data.value_brl)}</p>
           <p className="mt-1 text-sm text-zinc-600">
-            Custo {formatBRL(data.cost_brl)} · resultado <Pnl value={data.pnl_brl} />
+            Custo {formatMoney(currency === "usd" ? data.cost_usd : data.cost_brl, currency)} · resultado{" "}
+            <Pnl value={currency === "usd" ? data.pnl_usd : data.pnl_brl} />
           </p>
+          {currency === "usd" && (
+            <p className="mt-1 text-xs text-zinc-500">Em dólar, o custo usa a cotação em US$ do dia de cada compra.</p>
+          )}
           {!data.prices_available && (
             <p className="mt-2 text-xs text-amber-700">! Cotação atual indisponível no momento — tente de novo em instantes.</p>
           )}
@@ -495,7 +571,7 @@ export function CryptoPanel() {
           <p className="mt-3 text-sm text-zinc-500">Nenhuma carteira ainda. Adicione um endereço público ao lado.</p>
         )}
         <p className="mt-4 text-xs leading-relaxed text-zinc-500">
-          Preço médio = custo médio ponderado em reais (cotação do dia × PTAX). Transferências entre carteiras
+          Preço médio = custo médio ponderado (cotação do dia em US$; em reais, × dólar PTAX do dia). Transferências entre carteiras
           cadastradas aqui não contam como compra/venda; pontes entre redes e corretoras contam. As carteiras são
           atualizadas quando você abre esta aba (se a última leitura tiver mais de 1 hora) ou ao tocar em Sincronizar.
         </p>

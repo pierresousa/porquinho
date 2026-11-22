@@ -3,14 +3,16 @@ from contextlib import asynccontextmanager
 
 import logging
 
-from fastapi import APIRouter, FastAPI, Request
+from fastapi import APIRouter, Depends, FastAPI, Request
+from pydantic import BaseModel, Field
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
 from app.core.config import get_settings
 from app.core.db import SessionLocal
 from app.core.deps import DbSession
-from app.core.observability import RequestContextMiddleware, configure_logging
+from app.core.observability import RequestContextMiddleware, capture_message, configure_logging, init_sentry
+from app.core.ratelimit import limit_by_ip
 from app.modules.accounts.router import router as accounts_router
 from app.modules.auth.router import router as auth_router
 from app.modules.categories.router import router as categories_router
@@ -34,6 +36,7 @@ from app.shared.errors import AppError
 settings = get_settings()
 configure_logging()
 logger = logging.getLogger("porquinho")
+init_sentry(settings.sentry_dsn, settings.environment)
 
 
 @asynccontextmanager
@@ -95,6 +98,22 @@ async def health_db(session: DbSession) -> dict[str, str]:
 
     await session.execute(text("SELECT 1"))
     return {"status": "ok", "database": "ok"}
+
+
+class ClientErrorIn(BaseModel):
+    message: str = Field(max_length=500)
+    digest: str | None = Field(default=None, max_length=100)
+    path: str | None = Field(default=None, max_length=200)
+    stack: str | None = Field(default=None, max_length=4000)
+
+
+@api.post("/client-errors", status_code=204, tags=["infra"], dependencies=[Depends(limit_by_ip("client-error"))],
+          summary="Recebe erros da tela (sem dados pessoais) para aparecerem no log/Sentry")
+async def client_error(payload: ClientErrorIn, request: Request) -> None:
+    rid = getattr(request.state, "request_id", "-")
+    logger.warning("erro no navegador path=%s digest=%s rid=%s: %s", payload.path, payload.digest, rid,
+                   payload.message[:300])
+    capture_message(f"[frontend] {payload.message[:300]} (path={payload.path}, digest={payload.digest})")
 
 
 api.include_router(auth_router)

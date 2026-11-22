@@ -31,6 +31,8 @@ interface AuthContextValue {
   setActiveWorkspace: (id: string) => void;
   login: (email: string, password: string) => Promise<void>;
   register: (name: string, email: string, password: string) => Promise<void>;
+  /** Entra com tokens já emitidos (ex.: após redefinir a senha). */
+  signInWithToken: (accessToken: string) => Promise<void>;
   logout: () => Promise<void>;
   reload: () => Promise<void>;
 }
@@ -133,6 +135,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     [reload],
   );
 
+  const signInWithToken = useCallback(
+    async (accessToken: string) => {
+      setAccessToken(accessToken);
+      await reload();
+    },
+    [reload],
+  );
+
   const logout = useCallback(async () => {
     try {
       await api<void>("/auth/logout", { method: "POST", auth: false });
@@ -158,10 +168,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setActiveWorkspace,
       login,
       register,
+      signInWithToken,
       logout,
       reload,
     };
-  }, [status, me, activeId, setActiveWorkspace, login, register, logout, reload]);
+  }, [status, me, activeId, setActiveWorkspace, login, register, signInWithToken, logout, reload]);
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }

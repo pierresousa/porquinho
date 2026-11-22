@@ -16,7 +16,7 @@ from app.core.security import (
     password_needs_rehash,
     verify_password,
 )
-from app.modules.auth.models import RefreshToken, User
+from app.modules.auth.models import PasswordResetToken, RefreshToken, User
 from app.modules.workspaces.service import create_personal_workspace
 
 
@@ -29,6 +29,10 @@ class InvalidCredentials(Exception):
 
 
 class InvalidRefreshToken(Exception):
+    pass
+
+
+class InvalidResetToken(Exception):
     pass
 
 
@@ -73,6 +77,9 @@ async def authenticate(session: AsyncSession, email: str, password: str) -> User
     user = await session.scalar(select(User).where(User.email == normalize_email(email)))
     if user is None:
         verify_password(DUMMY_PASSWORD_HASH, password)  # tempo de resposta constante
+        raise InvalidCredentials
+    if user.password_hash is None:  # conta criada pelo Google, sem senha
+        verify_password(DUMMY_PASSWORD_HASH, password)
         raise InvalidCredentials
     if not verify_password(user.password_hash, password):
         raise InvalidCredentials
@@ -153,14 +160,84 @@ async def revoke_refresh_token(session: AsyncSession, raw_token: str) -> None:
     )
 
 
-async def change_password(session: AsyncSession, user: User, current: str, new: str) -> None:
-    """Troca a senha e encerra todas as outras sessões (refresh tokens)."""
-    if not verify_password(user.password_hash, current):
-        raise InvalidCredentials
-    user.password_hash = hash_password(new)
+async def _revoke_all(session: AsyncSession, user_id: uuid.UUID) -> None:
     await session.execute(
         update(RefreshToken)
-        .where(RefreshToken.user_id == user.id, RefreshToken.revoked_at.is_(None))
+        .where(RefreshToken.user_id == user_id, RefreshToken.revoked_at.is_(None))
         .values(revoked_at=datetime.now(UTC))
     )
+
+
+async def change_password(session: AsyncSession, user: User, current: str | None, new: str) -> None:
+    """Troca (ou define, se a conta veio do Google) a senha e encerra as outras sessões."""
+    if user.password_hash is not None and not verify_password(user.password_hash, current or ""):
+        raise InvalidCredentials
+    user.password_hash = hash_password(new)
+    await _revoke_all(session, user.id)
     await session.flush()
+
+
+# ------------------------------------------------------ recuperação de senha
+
+RESET_TTL = timedelta(minutes=30)
+
+
+async def create_reset_token(session: AsyncSession, email: str) -> tuple[User, str] | None:
+    user = await session.scalar(select(User).where(User.email == normalize_email(email)))
+    if user is None:
+        return None
+    raw = new_refresh_token()  # 256 bits aleatórios, URL-safe
+    session.add(
+        PasswordResetToken(user_id=user.id, token_hash=hash_token(raw), expires_at=datetime.now(UTC) + RESET_TTL)
+    )
+    await session.flush()
+    return user, raw
+
+
+async def reset_password(session: AsyncSession, raw_token: str, new_password: str) -> User:
+    now = datetime.now(UTC)
+    token = await session.scalar(
+        select(PasswordResetToken).where(PasswordResetToken.token_hash == hash_token(raw_token)).with_for_update()
+    )
+    if token is None or token.used_at is not None or token.expires_at <= now:
+        raise InvalidResetToken
+    user = await session.get(User, token.user_id)
+    if user is None:
+        raise InvalidResetToken
+    token.used_at = now
+    # Invalida outros links pendentes do mesmo usuário.
+    await session.execute(
+        update(PasswordResetToken)
+        .where(PasswordResetToken.user_id == user.id, PasswordResetToken.used_at.is_(None))
+        .values(used_at=now)
+    )
+    user.password_hash = hash_password(new_password)
+    await _revoke_all(session, user.id)
+    await session.flush()
+    return user
+
+
+# ------------------------------------------------------------- Google
+
+
+class GoogleAccountError(Exception):
+    pass
+
+
+async def login_with_google(session: AsyncSession, sub: str, email: str, name: str, email_verified: bool) -> User:
+    user = await session.scalar(select(User).where(User.google_sub == sub))
+    if user is not None:
+        return user
+    if not email_verified:
+        raise GoogleAccountError("O Google não confirmou este e-mail.")
+    email = normalize_email(email)
+    user = await session.scalar(select(User).where(User.email == email))
+    if user is not None:
+        user.google_sub = sub  # mesmo e-mail, verificado pelo Google: liga as contas
+        await session.flush()
+        return user
+    user = User(name=(name or email.split("@")[0]).strip()[:120], email=email, password_hash=None, google_sub=sub)
+    session.add(user)
+    await session.flush()
+    await create_personal_workspace(session, user.id)
+    return user

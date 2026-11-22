@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 
+import { GoogleButton, useLoginErrorFromUrl } from "@/components/auth/google-button";
 import { Alert, Button, Field } from "@/components/ui";
 import { useSubmit } from "@/components/use-submit";
 import { useAuth } from "@/lib/auth-context";
@@ -16,6 +17,7 @@ export default function LoginPage() {
   const [next, setNext] = useState<string | null>(null);
   useEffect(() => setNext(safeNext()), []);
   const [password, setPassword] = useState("");
+  const urlError = useLoginErrorFromUrl();
 
   const { submitting, error, slow, onSubmit } = useSubmit(async () => {
     await login(email, password);
@@ -25,7 +27,8 @@ export default function LoginPage() {
   return (
     <form onSubmit={onSubmit} className="space-y-4" noValidate>
       <h1 className="text-lg font-semibold">Entrar</h1>
-      {error && <Alert>{error}</Alert>}
+      {(error ?? urlError) && <Alert>{error ?? urlError}</Alert>}
+      <GoogleButton />
       <Field
         id="email"
         label="E-mail"
@@ -45,6 +48,11 @@ export default function LoginPage() {
         value={password}
         onChange={(e) => setPassword(e.target.value)}
       />
+      <div className="-mt-2 text-right">
+        <Link href="/esqueci-senha" className="text-xs font-medium text-brand-600 hover:text-brand-700">
+          Esqueci minha senha
+        </Link>
+      </div>
       <Button type="submit" loading={submitting} className="w-full">
         Entrar
       </Button>

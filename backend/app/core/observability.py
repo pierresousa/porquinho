@@ -13,6 +13,7 @@ from starlette.datastructures import MutableHeaders
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 logger = logging.getLogger("porquinho.access")
+SLOW_MS = 1500  # requisições mais lentas que isso aparecem como aviso no log
 _SAFE_ID = re.compile(r"^[A-Za-z0-9_-]{6,64}$")
 
 
@@ -54,4 +55,37 @@ class RequestContextMiddleware:
         finally:
             elapsed = (time.perf_counter() - started) * 1000
             # Só método, caminho e status — nunca corpo, query string ou cabeçalhos.
-            logger.info("%s %s %s %.0fms rid=%s", scope.get("method"), path, status, elapsed, request_id)
+            level = logging.WARNING if elapsed > SLOW_MS or status >= 500 else logging.INFO
+            logger.log(level, "%s %s %s %.0fms rid=%s", scope.get("method"), path, status, elapsed, request_id)
+
+
+def init_sentry(dsn: str | None, environment: str) -> bool:
+    """Liga o Sentry (opcional). Não envia dados pessoais nem corpo das requisições."""
+    if not dsn:
+        return False
+    try:
+        import sentry_sdk
+    except ImportError:  # pragma: no cover
+        logging.getLogger("porquinho").warning("sentry-sdk não instalado; monitoramento desligado.")
+        return False
+
+    def scrub(event, _hint):
+        request = event.get("request") or {}
+        for key in ("cookies", "data", "headers", "query_string"):
+            request.pop(key, None)
+        event.pop("user", None)
+        return event
+
+    sentry_sdk.init(dsn=dsn, environment=environment, send_default_pii=False, traces_sample_rate=0.0,
+                    before_send=scrub)
+    return True
+
+
+def capture_message(message: str) -> None:
+    try:
+        import sentry_sdk
+
+        if sentry_sdk.is_initialized():
+            sentry_sdk.capture_message(message, level="error")
+    except ImportError:  # pragma: no cover
+        pass

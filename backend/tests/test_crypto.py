@@ -154,6 +154,8 @@ async def test_bitcoin_average_cost(client, auth):
     assert btc["cost_basis_brl"] == "1475.00"
     assert btc["value_brl"] == "1770.00"
     assert btc["pnl_brl"] == "295.00"
+    assert btc["value_usd"] == "354.00" and btc["cost_basis_usd"] == "295.00" and btc["pnl_usd"] == "59.00"
+    assert data["value_usd"] == "354.00"
     wallet = data["wallets"][0]
     assert wallet["native_mismatch"] is False and wallet["label"] == "Cold wallet"
 

@@ -760,3 +760,14 @@ export function lookupTicker(ticker: string) {
     `/stocks/quote/${encodeURIComponent(ticker)}`,
   );
 }
+
+// ------------------------------------------------------------- login
+
+export function useAuthProviders() {
+  return useQuery({
+    queryKey: ["auth-providers"],
+    queryFn: () => api<{ google: boolean; password_reset_email: boolean }>("/auth/providers", { auth: false }),
+    staleTime: 10 * 60 * 1000,
+    retry: 1,
+  });
+}

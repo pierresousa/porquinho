@@ -50,7 +50,7 @@ class SlidingWindow:
 limiter = SlidingWindow()
 
 IP_LIMIT, IP_WINDOW = 20, 60.0
-IP_LIMITS = {"refresh": 60}  # renovar sessão acontece a cada página aberta
+IP_LIMITS = {"refresh": 60, "forgot": 5, "reset": 10, "google": 20, "client-error": 30}  # refresh: a cada página aberta
 LOGIN_FAILURES, LOGIN_WINDOW = 5, 15 * 60.0
 
 

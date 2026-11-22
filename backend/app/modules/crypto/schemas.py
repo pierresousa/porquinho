@@ -28,10 +28,12 @@ class WalletBalance(BaseModel):
     asset: str
     quantity: Decimal
     value_brl: Decimal | None
+    value_usd: Decimal | None = None
     priced: bool
 
 
 class WalletOut(BaseModel):
+    value_usd: Decimal | None = None
     id: uuid.UUID
     chain: str
     chain_name: str
@@ -58,7 +60,11 @@ class AssetPosition(BaseModel):
     value_brl: Decimal | None
     pnl_brl: Decimal | None
     pnl_pct: Decimal | None
-    cost_complete: bool  # todas as entradas tinham cotação histórica
+    cost_complete: bool
+    cost_basis_usd: Decimal | None = None
+    value_usd: Decimal | None = None
+    pnl_usd: Decimal | None = None
+    pnl_pct_usd: Decimal | None = None  # todas as entradas tinham cotação histórica
 
 
 class PeriodAsset(BaseModel):
@@ -71,6 +77,7 @@ class PeriodAsset(BaseModel):
     average_usd: Decimal | None
     sold_quantity: Decimal
     sold_brl: Decimal | None
+    sold_usd: Decimal | None = None
     complete: bool
 
 
@@ -98,6 +105,9 @@ class PortfolioOut(BaseModel):
     value_brl: Decimal
     cost_brl: Decimal
     pnl_brl: Decimal
+    value_usd: Decimal = Decimal("0")
+    cost_usd: Decimal = Decimal("0")
+    pnl_usd: Decimal = Decimal("0")
     prices_available: bool
     period: PeriodOut | None = None
     warnings: list[CryptoWarning] = []
