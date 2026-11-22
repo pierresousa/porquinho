@@ -1,0 +1,383 @@
+"""Importação de extratos: pré-visualização (sem gravar nada) e confirmação.
+
+Privacidade: o arquivo chega como bytes na memória, é lido e descartado ao fim
+da requisição de preview. A confirmação recebe só o JSON já revisado.
+Guardamos apenas o SHA-256 do arquivo, para avisar sobre reimportação.
+"""
+
+import datetime as dt
+import hashlib
+import uuid
+from collections import Counter
+from collections.abc import Sequence
+from decimal import Decimal
+
+from fastapi import Request
+from sqlalchemy import or_, select, update
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.ext.asyncio import AsyncSession
+from starlette.concurrency import run_in_threadpool
+
+from app.core.deps import WorkspaceContext
+from app.modules.accounts.models import FinancialAccount
+from app.modules.accounts.service import get_account
+from app.modules.auth.models import User
+from app.modules.categories.models import Category
+from app.modules.categories.seed import SYSTEM_CATEGORIES, system_category_id
+from app.modules.imports.models import ImportBatch
+from app.modules.imports.parsing import (
+    ParsedTransaction,
+    PasswordRequired,
+    StatementError,
+    parse_statement,
+)
+from app.modules.imports.parsing.enrich import enrich
+from app.modules.imports.schemas import (
+    ImportBatchOut,
+    ImportCommitIn,
+    ImportCommitOut,
+    ImportPreviewOut,
+    PreviewCounts,
+    PreviewItem,
+)
+from app.modules.transactions.models import Transaction
+from app.modules.transactions.schemas import Ref, check_consistency
+from app.shared.errors import (
+    Conflict,
+    InvalidInput,
+    NotFound,
+    PasswordRequiredError,
+    PayloadTooLarge,
+)
+
+MAX_UPLOAD_BYTES = 5 * 1024 * 1024
+CENT = Decimal("0.01")
+INSTITUTION_LABEL = {"nubank": "Nubank", "itau": "Itaú", "other": "outro banco"}
+_SYSTEM_SLUGS = {(kind, slug) for kind, slug, *_ in SYSTEM_CATEGORIES}
+
+
+# ------------------------------------------------------------------ upload
+
+
+async def read_upload(request: Request) -> bytes:
+    """Lê o corpo cru da requisição para a memória, com limite de tamanho.
+
+    Não usamos multipart/UploadFile de propósito: ele grava em arquivo temporário
+    em disco acima de ~1 MB, o que violaria a regra de privacidade.
+    """
+    declared = request.headers.get("content-length")
+    if declared and declared.isdigit() and int(declared) > MAX_UPLOAD_BYTES:
+        raise PayloadTooLarge("Arquivo muito grande (máximo 5 MB).")
+    buffer = bytearray()
+    async for chunk in request.stream():
+        buffer.extend(chunk)
+        if len(buffer) > MAX_UPLOAD_BYTES:
+            raise PayloadTooLarge("Arquivo muito grande (máximo 5 MB).")
+    if not buffer:
+        raise InvalidInput("Nenhum arquivo foi enviado.")
+    return bytes(buffer)
+
+
+# ----------------------------------------------------------------- helpers
+
+
+def dedup_hashes(account_id: uuid.UUID, txs: Sequence[ParsedTransaction]) -> list[str]:
+    """Hash por (conta, data, valor, n-ésima ocorrência desse par no arquivo).
+
+    Não usa a descrição: o mesmo lançamento vem escrito diferente no CSV, no PDF e
+    no OFX. A ocorrência diferencia compras legítimas iguais no mesmo dia.
+    """
+    seen: Counter[tuple[str, str]] = Counter()
+    result = []
+    for tx in txs:
+        key = (tx.date.isoformat(), f"{tx.amount:.2f}")
+        occurrence = seen[key]
+        seen[key] += 1
+        raw = f"{account_id}|{key[0]}|{key[1]}|{occurrence}"
+        result.append(hashlib.sha256(raw.encode()).hexdigest())
+    return result
+
+
+def _category_for_hint(tx: ParsedTransaction) -> uuid.UUID | None:
+    if not tx.category_hint or tx.kind not in {"income", "expense", "refund"}:
+        return None
+    kind = "income" if tx.kind == "income" else "expense"
+    if (kind, tx.category_hint) not in _SYSTEM_SLUGS:
+        return None
+    return system_category_id(kind, tx.category_hint)
+
+
+async def _active_hashes(session: AsyncSession, workspace_id: uuid.UUID, hashes: list[str]) -> set[str]:
+    if not hashes:
+        return set()
+    rows = await session.scalars(
+        select(Transaction.dedup_hash).where(
+            Transaction.workspace_id == workspace_id,
+            Transaction.dedup_hash.in_(hashes),
+            Transaction.deleted_at.is_(None),
+        )
+    )
+    return {h for h in rows if h}
+
+
+async def _usable_account(session: AsyncSession, workspace_id: uuid.UUID, account_id: uuid.UUID):
+    account = await get_account(session, workspace_id, account_id)
+    if account.archived_at is not None:
+        raise InvalidInput("Esta conta está arquivada.")
+    return account
+
+
+# ----------------------------------------------------------------- preview
+
+
+async def preview(
+    session: AsyncSession,
+    ctx: WorkspaceContext,
+    account_id: uuid.UUID,
+    data: bytes,
+    password: str | None,
+) -> ImportPreviewOut:
+    account = await _usable_account(session, ctx.workspace.id, account_id)
+    file_sha256 = hashlib.sha256(data).hexdigest()
+
+    try:
+        statement = await run_in_threadpool(parse_statement, data, password)
+    except PasswordRequired as exc:
+        raise PasswordRequiredError(str(exc)) from None
+    except StatementError as exc:
+        raise InvalidInput(str(exc)) from None
+    finally:
+        del data  # o arquivo não é mais necessário
+
+    enrich(statement, ctx.user.name)
+    txs = statement.transactions
+    for tx in txs:
+        tx.amount = tx.amount.quantize(CENT)
+    warnings = list(statement.warnings)
+
+    if statement.statement_kind == "credit_card" and account.type != "credit_card":
+        warnings.append("Este arquivo é de cartão de crédito, mas a conta escolhida não é um cartão.")
+    if statement.statement_kind == "checking" and account.type == "credit_card":
+        warnings.append("Este arquivo é de conta corrente, mas a conta escolhida é um cartão.")
+    if statement.institution != "other" and account.institution not in {"other", statement.institution}:
+        warnings.append(
+            f"O arquivo parece ser do {INSTITUTION_LABEL[statement.institution]}, "
+            f"mas a conta escolhida é do {INSTITUTION_LABEL.get(account.institution, account.institution)}."
+        )
+    previous = await session.scalar(
+        select(ImportBatch)
+        .where(
+            ImportBatch.workspace_id == ctx.workspace.id,
+            ImportBatch.file_sha256 == file_sha256,
+            ImportBatch.reverted_at.is_(None),
+        )
+        .order_by(ImportBatch.created_at.desc())
+        .limit(1)
+    )
+    if previous is not None:
+        warnings.append(f"Este arquivo já foi importado em {previous.created_at:%d/%m/%Y}.")
+    if not txs:
+        warnings.append("Nenhum lançamento encontrado no arquivo.")
+
+    hashes = dedup_hashes(account.id, txs)
+    existing = await _active_hashes(session, ctx.workspace.id, hashes)
+
+    # Lançamentos manuais (sem hash) na mesma conta, data e valor: possível duplicata.
+    manual: Counter[tuple[dt.date, Decimal]] = Counter()
+    if txs:
+        rows = await session.execute(
+            select(Transaction.date, Transaction.amount).where(
+                Transaction.account_id == account.id,
+                Transaction.deleted_at.is_(None),
+                Transaction.dedup_hash.is_(None),
+                Transaction.date >= min(t.date for t in txs),
+                Transaction.date <= max(t.date for t in txs),
+            )
+        )
+        for day, amount in rows:
+            manual[(day, amount)] += 1
+
+    items: list[PreviewItem] = []
+    for tx, dedup_hash in zip(txs, hashes, strict=True):
+        if dedup_hash in existing:
+            status = "duplicate"
+        elif manual[(tx.date, tx.amount)] > 0:
+            manual[(tx.date, tx.amount)] -= 1
+            status = "possible_duplicate"
+        else:
+            status = "new"
+        items.append(
+            PreviewItem(
+                dedup_hash=dedup_hash,
+                date=tx.date,
+                description=(tx.description or "Lançamento")[:500],
+                amount=tx.amount,
+                kind=tx.kind,
+                category_id=_category_for_hint(tx),
+                installment_no=tx.installment_no,
+                installment_total=tx.installment_total,
+                external_id=tx.external_id,
+                notes=tx.notes,
+                status=status,
+            )
+        )
+
+    counts = Counter(item.status for item in items)
+    return ImportPreviewOut(
+        account_id=account.id,
+        institution=statement.institution,
+        statement_kind=statement.statement_kind,
+        file_format=statement.file_format,
+        file_sha256=file_sha256,
+        period_start=statement.period_start or min((t.date for t in txs), default=None),
+        period_end=statement.period_end or max((t.date for t in txs), default=None),
+        warnings=warnings,
+        counts=PreviewCounts(
+            total=len(items),
+            new=counts["new"],
+            duplicate=counts["duplicate"],
+            possible_duplicate=counts["possible_duplicate"],
+        ),
+        items=items,
+    )
+
+
+# ------------------------------------------------------------------ commit
+
+
+async def commit(
+    session: AsyncSession, ctx: WorkspaceContext, payload: ImportCommitIn
+) -> ImportCommitOut:
+    workspace_id = ctx.workspace.id
+    account = await _usable_account(session, workspace_id, payload.account_id)
+
+    hashes = [item.dedup_hash for item in payload.items]
+    if len(set(hashes)) != len(hashes):
+        raise InvalidInput("A importação contém lançamentos repetidos.")
+
+    for index, item in enumerate(payload.items, start=1):
+        try:
+            check_consistency(
+                item.kind, item.amount, item.category_id, item.installment_no, item.installment_total
+            )
+        except ValueError as exc:
+            raise InvalidInput(f"Lançamento {index} ({item.description}): {exc}") from None
+
+    category_ids = {item.category_id for item in payload.items if item.category_id}
+    if category_ids:
+        found = await session.scalars(
+            select(Category).where(
+                Category.id.in_(category_ids),
+                or_(Category.workspace_id == workspace_id, Category.workspace_id.is_(None)),
+            )
+        )
+        categories = {c.id: c for c in found}
+        for item in payload.items:
+            if item.category_id is None:
+                continue
+            category = categories.get(item.category_id)
+            if category is None:
+                raise NotFound("Categoria não encontrada.")
+            expected = "income" if item.kind == "income" else "expense"
+            if category.kind != expected:
+                raise InvalidInput(f"A categoria de “{item.description}” não combina com o tipo.")
+
+    existing = await _active_hashes(session, workspace_id, hashes)
+    to_insert = [item for item in payload.items if item.dedup_hash not in existing]
+
+    batch = ImportBatch(
+        workspace_id=workspace_id,
+        account_id=account.id,
+        created_by=ctx.user.id,
+        institution=payload.institution,
+        file_format=payload.file_format,
+        statement_kind=payload.statement_kind,
+        file_sha256=payload.file_sha256,
+        period_start=payload.period_start,
+        period_end=payload.period_end,
+        rows_total=len(payload.items),
+        rows_imported=len(to_insert),
+        rows_skipped=len(payload.items) - len(to_insert),
+    )
+    session.add(batch)
+    await session.flush()
+
+    session.add_all(
+        Transaction(
+            workspace_id=workspace_id,
+            account_id=account.id,
+            category_id=item.category_id,
+            created_by=ctx.user.id,
+            import_batch_id=batch.id,
+            date=item.date,
+            amount=item.amount,
+            kind=item.kind,
+            description=item.description,
+            notes=item.notes or None,
+            installment_no=item.installment_no,
+            installment_total=item.installment_total,
+            categorization_source="import" if item.category_id else "none",
+            dedup_hash=item.dedup_hash,
+            external_id=item.external_id,
+        )
+        for item in to_insert
+    )
+    try:
+        await session.flush()
+    except IntegrityError:
+        await session.rollback()
+        raise Conflict("Estes lançamentos acabaram de ser importados. Atualize a página.") from None
+
+    return ImportCommitOut(batch_id=batch.id, imported=len(to_insert), skipped=batch.rows_skipped)
+
+
+# ---------------------------------------------------------- histórico/undo
+
+
+async def list_batches(session: AsyncSession, workspace_id: uuid.UUID, limit: int = 20) -> list[ImportBatchOut]:
+    rows = await session.execute(
+        select(ImportBatch, FinancialAccount.name, User.id, User.name)
+        .join(FinancialAccount, FinancialAccount.id == ImportBatch.account_id)
+        .outerjoin(User, User.id == ImportBatch.created_by)
+        .where(ImportBatch.workspace_id == workspace_id)
+        .order_by(ImportBatch.created_at.desc())
+        .limit(limit)
+    )
+    return [
+        ImportBatchOut(
+            id=batch.id,
+            account=Ref(id=batch.account_id, name=account_name),
+            institution=batch.institution,
+            file_format=batch.file_format,
+            statement_kind=batch.statement_kind,
+            period_start=batch.period_start,
+            period_end=batch.period_end,
+            rows_total=batch.rows_total,
+            rows_imported=batch.rows_imported,
+            rows_skipped=batch.rows_skipped,
+            created_by=Ref(id=user_id, name=user_name) if user_id else None,
+            created_at=batch.created_at,
+            reverted_at=batch.reverted_at,
+        )
+        for batch, account_name, user_id, user_name in rows
+    ]
+
+
+async def revert_batch(session: AsyncSession, workspace_id: uuid.UUID, batch_id: uuid.UUID) -> int:
+    """Desfaz uma importação: exclui (soft delete) os lançamentos que ela criou."""
+    batch = await session.scalar(
+        select(ImportBatch).where(ImportBatch.id == batch_id, ImportBatch.workspace_id == workspace_id)
+    )
+    if batch is None:
+        raise NotFound("Importação não encontrada.")
+    if batch.reverted_at is not None:
+        raise Conflict("Esta importação já foi desfeita.")
+    now = dt.datetime.now(dt.UTC)
+    batch.reverted_at = now
+    result = await session.execute(
+        update(Transaction)
+        .where(Transaction.import_batch_id == batch.id, Transaction.deleted_at.is_(None))
+        .values(deleted_at=now)
+    )
+    await session.flush()
+    return result.rowcount or 0

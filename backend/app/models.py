@@ -7,6 +7,7 @@ from app.core.db import Base
 from app.modules.accounts.models import FinancialAccount
 from app.modules.auth.models import RefreshToken, User
 from app.modules.categories.models import Category
+from app.modules.imports.models import ImportBatch
 from app.modules.transactions.models import Transaction
 from app.modules.workspaces.models import Workspace, WorkspaceMember
 
@@ -14,6 +15,7 @@ __all__ = [
     "Base",
     "Category",
     "FinancialAccount",
+    "ImportBatch",
     "RefreshToken",
     "Transaction",
     "User",

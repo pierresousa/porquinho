@@ -111,3 +111,51 @@ export interface TransactionFilters {
   limit?: number;
   offset?: number;
 }
+
+export type ImportItemStatus = "new" | "duplicate" | "possible_duplicate";
+
+export interface ImportItem {
+  dedup_hash: string;
+  date: string;
+  description: string;
+  amount: string;
+  kind: TransactionKind;
+  category_id: string | null;
+  installment_no: number | null;
+  installment_total: number | null;
+  external_id: string | null;
+  notes: string | null;
+}
+
+export interface ImportPreviewItem extends ImportItem {
+  status: ImportItemStatus;
+}
+
+export interface ImportPreview {
+  account_id: string;
+  institution: string;
+  statement_kind: "checking" | "credit_card";
+  file_format: "csv" | "ofx" | "pdf";
+  file_sha256: string;
+  period_start: string | null;
+  period_end: string | null;
+  warnings: string[];
+  counts: { total: number; new: number; duplicate: number; possible_duplicate: number };
+  items: ImportPreviewItem[];
+}
+
+export interface ImportBatch {
+  id: string;
+  account: Ref;
+  institution: string;
+  file_format: string;
+  statement_kind: string;
+  period_start: string | null;
+  period_end: string | null;
+  rows_total: number;
+  rows_imported: number;
+  rows_skipped: number;
+  created_by: Ref | null;
+  created_at: string;
+  reverted_at: string | null;
+}

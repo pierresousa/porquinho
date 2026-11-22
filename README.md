@@ -8,7 +8,7 @@ Gestão financeira pessoal, familiar e de investimentos — web responsiva (desk
 | `backend/` | FastAPI · SQLAlchemy 2 (async) · Alembic · Pydantic 2 | Render |
 | Banco | PostgreSQL 17 | Neon (ou Supabase) |
 
-## Estado atual: Fase 2
+## Estado atual: Fase 3
 
 - Cadastro e login (nome, e-mail, senha) com **Argon2id**.
 - **JWT de acesso** (15 min, em memória no navegador) + **refresh token opaco** em cookie `httpOnly`,
@@ -22,6 +22,15 @@ Gestão financeira pessoal, familiar e de investimentos — web responsiva (desk
 - **Fase 2:** contas (corrente, cartão, dinheiro), categorias padrão + personalizadas e
   transações manuais com filtros por mês, conta, categoria, tipo e busca. Valores têm sinal
   (negativo = saída); transferências e pagamentos de fatura ficam fora dos totais.
+- **Fase 3:** importação de extratos com revisão antes de salvar.
+  - Nubank: CSV e PDF da conta e da fatura · Itaú: PDF do extrato e da fatura · OFX de qualquer banco.
+  - Leitura 100% em memória (corpo cru da requisição, sem multipart → nada vai para o disco).
+  - Deduplicação por (conta, data, valor, ocorrência) — independe da descrição, então
+    importar o CSV e o PDF do mesmo mês não duplica.
+  - Pix para o próprio titular vira transferência; categorias sugeridas por palavras-chave e,
+    na fatura Itaú, pela categoria que o próprio banco imprime.
+  - Histórico de importações com "desfazer".
+  - Para adicionar um banco: `backend/app/modules/imports/parsing/` (um módulo + detecção em `detect.py`).
 
 ## Arquitetura de rede
 
@@ -125,7 +134,7 @@ Ao criar models num módulo novo, importe-os em `backend/app/models.py`.
 |---|---|
 | ✅ 1 | Fundação, auth, workspaces, layout responsivo, CI/CD |
 | ✅ 2 | Contas, categorias, transações manuais |
-| 3 | Importação Nubank/Itaú (CSV, OFX, PDF) em memória + deduplicação |
+| ✅ 3 | Importação Nubank/Itaú (CSV, OFX, PDF) em memória + deduplicação |
 | 4 | Categorização com retroalimentação |
 | 5 | Dashboard + meta de economia |
 | 6 | Grupos e convites por link |
