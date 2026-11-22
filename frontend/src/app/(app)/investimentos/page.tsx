@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 
+import { CryptoPanel } from "@/components/investments/crypto-panel";
 import { ReservePanel } from "@/components/investments/reserve-panel";
 import { Card, PageHeader } from "@/components/ui";
 
@@ -10,7 +11,7 @@ type Tab = "reserva" | "acoes" | "cripto";
 const TABS: { id: Tab; label: string; badge?: string }[] = [
   { id: "reserva", label: "Reserva" },
   { id: "acoes", label: "Ações", badge: "Em breve" },
-  { id: "cripto", label: "Cripto", badge: "Em breve" },
+  { id: "cripto", label: "Cripto" },
 ];
 
 export default function InvestmentsPage() {
@@ -57,18 +58,7 @@ export default function InvestmentsPage() {
         </Card>
       )}
 
-      {tab === "cripto" && (
-        <Card className="text-center">
-          <p className="text-3xl" aria-hidden="true">
-            ₿
-          </p>
-          <h2 className="mt-2 text-base font-semibold">Criptomoedas — Fases 9 e 10</h2>
-          <p className="mx-auto mt-1 max-w-md text-sm text-zinc-500">
-            Carteiras Bitcoin e EVM (Ethereum, Base, Arbitrum, Polygon, BNB Chain) com posição e preço médio, e
-            análise gráfica do Bitcoin.
-          </p>
-        </Card>
-      )}
+      {tab === "cripto" && <CryptoPanel />}
     </>
   );
 }

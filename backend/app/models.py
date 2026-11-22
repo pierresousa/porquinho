@@ -8,6 +8,7 @@ from app.modules.accounts.models import FinancialAccount
 from app.modules.auth.models import RefreshToken, User
 from app.modules.categories.models import Category
 from app.modules.categorization.models import CategorizationFeedback, CategorizationRule
+from app.modules.crypto.models import CryptoMovement, CryptoWallet, FxRate, MarketPrice
 from app.modules.imports.models import ImportBatch
 from app.modules.investments.models import EmergencyReserve, ReserveMovement, StockPosition
 from app.modules.salary.models import SalaryPromise
@@ -19,9 +20,13 @@ __all__ = [
     "CategorizationFeedback",
     "CategorizationRule",
     "Category",
+    "CryptoMovement",
+    "CryptoWallet",
     "EmergencyReserve",
     "FinancialAccount",
+    "FxRate",
     "ImportBatch",
+    "MarketPrice",
     "RefreshToken",
     "ReserveMovement",
     "SalaryPromise",

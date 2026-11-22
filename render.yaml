@@ -21,3 +21,5 @@ services:
         sync: false # ex.: https://porquinho.vercel.app
       - key: COOKIE_SECURE
         value: "true"
+      - key: ETHERSCAN_API_KEY
+        sync: false # opcional: Ethereum, Arbitrum e Polygon
