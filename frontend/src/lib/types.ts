@@ -340,3 +340,57 @@ export interface Reserve {
   movements: ReserveMovement[];
   history: { month: string; balance: string }[];
 }
+
+export interface CryptoChain {
+  key: string;
+  name: string;
+  native_symbol: string;
+  available: boolean;
+  note: string | null;
+}
+
+export interface CryptoWallet {
+  id: string;
+  chain: string;
+  chain_name: string;
+  address: string;
+  label: string | null;
+  explorer_url: string;
+  last_synced_at: string | null;
+  last_sync_error: string | null;
+  balances: { asset: string; quantity: string; value_brl: string | null; priced: boolean }[];
+  value_brl: string | null;
+  reported_native_balance: string | null;
+  native_mismatch: boolean;
+}
+
+export interface CryptoAsset {
+  asset: string;
+  price_symbol: string | null;
+  quantity: string;
+  average_cost_usd: string | null;
+  average_cost_brl: string | null;
+  cost_basis_brl: string | null;
+  price_usd: string | null;
+  price_brl: string | null;
+  value_brl: string | null;
+  pnl_brl: string | null;
+  pnl_pct: string | null;
+  cost_complete: boolean;
+}
+
+export interface CryptoPortfolio {
+  assets: CryptoAsset[];
+  other_tokens: number;
+  wallets: CryptoWallet[];
+  value_brl: string;
+  cost_brl: string;
+  pnl_brl: string;
+  prices_available: boolean;
+}
+
+export interface SyncResult {
+  ok: boolean;
+  new_movements: number;
+  error: string | null;
+}

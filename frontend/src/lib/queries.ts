@@ -14,6 +14,8 @@ import type {
   CategorizationRule,
   CategorizationStats,
   CategorySuggestion,
+  CryptoChain,
+  CryptoPortfolio,
   Dashboard,
   Invite,
   InviteCreated,
@@ -23,6 +25,7 @@ import type {
   SalaryPromiseInput,
   Simulation,
   SimulationInput,
+  SyncResult,
   Workspace,
   ImportBatch,
   ImportItem,
@@ -438,4 +441,49 @@ export function useDeleteReserveMovement() {
   return useReserveMutation((id: string) =>
     api<void>(`/investments/reserve/movements/${id}`, { method: "DELETE" }),
   );
+}
+
+// ------------------------------------------------------------------- cripto
+
+export function useCryptoChains() {
+  const ws = useWorkspaceKey();
+  return useQuery({
+    queryKey: ["crypto", ws, "chains"],
+    queryFn: () => api<CryptoChain[]>("/crypto/chains"),
+    staleTime: 10 * 60 * 1000,
+  });
+}
+
+export function useCryptoPortfolio() {
+  const ws = useWorkspaceKey();
+  return useQuery({
+    queryKey: ["crypto", ws, "portfolio"],
+    queryFn: () => api<CryptoPortfolio>("/crypto/portfolio"),
+    staleTime: 60 * 1000,
+  });
+}
+
+function useCryptoMutation<TInput, TOutput>(fn: (input: TInput) => Promise<TOutput>) {
+  const ws = useWorkspaceKey();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: fn,
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["crypto", ws, "portfolio"] }),
+  });
+}
+
+export function useAddWallet() {
+  return useCryptoMutation((input: { chain: string; address: string; label: string | null }) =>
+    api<SyncResult>("/crypto/wallets", { method: "POST", json: input }),
+  );
+}
+
+export function useSyncWallet() {
+  return useCryptoMutation(({ id, full }: { id: string; full?: boolean }) =>
+    api<SyncResult>(`/crypto/wallets/${id}/sync${full ? "?full=true" : ""}`, { method: "POST" }),
+  );
+}
+
+export function useDeleteWallet() {
+  return useCryptoMutation((id: string) => api<void>(`/crypto/wallets/${id}`, { method: "DELETE" }));
 }

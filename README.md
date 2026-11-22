@@ -8,7 +8,7 @@ Gestão financeira pessoal, familiar e de investimentos — web responsiva (desk
 | `backend/` | FastAPI · SQLAlchemy 2 (async) · Alembic · Pydantic 2 | Render |
 | Banco | PostgreSQL 17 | Neon (ou Supabase) |
 
-## Estado atual: Fase 8
+## Estado atual: Fase 9
 
 - Cadastro e login (nome, e-mail, senha) com **Argon2id**.
 - **JWT de acesso** (15 min, em memória no navegador) + **refresh token opaco** em cookie `httpOnly`,
@@ -67,6 +67,17 @@ Gestão financeira pessoal, familiar e de investimentos — web responsiva (desk
     ou um valor fixo. Aportes e resgates (resgate não pode passar do saldo), progresso,
     meses cobertos e evolução de 12 meses.
   - Ações: tabela `stock_positions` e `GET /investments/stocks` prontos; aba marcada "Em breve".
+- **Fase 9:** carteiras cripto por endereço público (`/crypto/*`).
+  - Fontes on-chain: Bitcoin → mempool.space (grátis, sem chave); Ethereum, Arbitrum e Polygon →
+    Etherscan V2 (chave grátis em `ETHERSCAN_API_KEY`); Base → Routescan (grátis, sem chave);
+    BNB Chain → sem fonte gratuita hoje (tenta Routescan; com plano pago do Etherscan, funciona).
+  - Lê transações normais, internas e de tokens ERC-20, com taxas de gas; sincronização incremental.
+  - Preço médio = custo médio ponderado em R$: cotação diária em USD (Coinbase desde 2015;
+    CoinGecko para os últimos 365 dias) × PTAX do Banco Central. Transferências entre carteiras
+    cadastradas no mesmo espaço não contam como compra/venda.
+  - Cotações e PTAX ficam em cache (`market_prices`, `fx_rates`) — reaproveitadas na Fase 10.
+  - Sincronização diária: `.github/workflows/crypto-sync.yml` chama `POST /api/v1/internal/crypto/sync-all`
+    com o cabeçalho `X-Cron-Secret`.
 
 ## Arquitetura de rede
 
@@ -151,6 +162,9 @@ Ao criar models num módulo novo, importe-os em `backend/app/models.py`.
 | Render | `COOKIE_SECURE` | `true` |
 | Vercel | `API_INTERNAL_URL` | `https://porquinho-api.onrender.com` |
 | GitHub (opcional) | `KEEPALIVE_URL` (variável de repositório) | ativa o ping em `keepalive.yml` |
+| Render (opcional) | `ETHERSCAN_API_KEY` | ativa Ethereum, Arbitrum e Polygon |
+| Render (opcional) | `COINGECKO_API_KEY` | Demo key; melhora o limite da cotação atual |
+| Render + GitHub (opcional) | `CRON_SECRET` (Render) / segredo `CRON_SECRET` + variável `API_BASE_URL` (GitHub) | sincronização diária das carteiras |
 
 ### Limitações do plano gratuito
 - **Render free** dorme após ~15 min sem uso; o primeiro acesso pode levar até ~1 min
@@ -176,6 +190,6 @@ Ao criar models num módulo novo, importe-os em `backend/app/models.py`.
 | ✅ 6 | Grupos e convites por link |
 | ✅ 7 | Promessa de salário + simulador de compras |
 | ✅ 8 | Reserva de emergência + Ações (em breve) |
-| 9 | Cripto on-chain: BTC + EVM (Ethereum, Base, Arbitrum, Polygon, BNB Chain) |
+| ✅ 9 | Cripto on-chain: BTC + EVM (Ethereum, Base, Arbitrum, Polygon, BNB Chain) |
 | 10 | Análise gráfica do Bitcoin |
 | 11 | Robustez: rate limit, E2E, PWA, observabilidade |
