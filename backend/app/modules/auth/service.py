@@ -151,3 +151,16 @@ async def revoke_refresh_token(session: AsyncSession, raw_token: str) -> None:
         .where(RefreshToken.token_hash == hash_token(raw_token), RefreshToken.revoked_at.is_(None))
         .values(revoked_at=datetime.now(UTC))
     )
+
+
+async def change_password(session: AsyncSession, user: User, current: str, new: str) -> None:
+    """Troca a senha e encerra todas as outras sessões (refresh tokens)."""
+    if not verify_password(user.password_hash, current):
+        raise InvalidCredentials
+    user.password_hash = hash_password(new)
+    await session.execute(
+        update(RefreshToken)
+        .where(RefreshToken.user_id == user.id, RefreshToken.revoked_at.is_(None))
+        .values(revoked_at=datetime.now(UTC))
+    )
+    await session.flush()

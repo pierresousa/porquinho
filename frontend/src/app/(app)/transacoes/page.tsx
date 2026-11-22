@@ -88,7 +88,7 @@ export default function TransactionsPage() {
       </div>
 
       {/* Filtros */}
-      <div className="-mx-4 mb-4 flex gap-2 overflow-x-auto px-4 pb-1 md:mx-0 md:flex-wrap md:px-0">
+      <div className="relative -mx-4 mb-4 flex gap-2 overflow-x-auto px-4 pb-1 md:mx-0 md:flex-wrap md:px-0">
         <input
           type="search"
           placeholder="Buscar descrição"

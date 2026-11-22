@@ -14,6 +14,7 @@ import pytest_asyncio  # noqa: E402
 from httpx import ASGITransport, AsyncClient  # noqa: E402
 
 from app.core.db import SessionLocal, engine  # noqa: E402
+from app.core.ratelimit import limiter  # noqa: E402
 from app.main import app  # noqa: E402
 from app.models import Base  # noqa: E402
 from app.modules.categories.seed import ensure_system_categories  # noqa: E402
@@ -23,6 +24,7 @@ BASE_URL = "http://api.porquinho.test"
 
 @pytest_asyncio.fixture(autouse=True)
 async def _fresh_database():
+    limiter.reset()
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.drop_all)
         await conn.run_sync(Base.metadata.create_all)

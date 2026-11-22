@@ -29,3 +29,7 @@ backend/tests/fixtures/statements/real/
 .DS_Store
 Thumbs.db
 .vercel
+
+# Playwright
+frontend/playwright-report/
+frontend/test-results/

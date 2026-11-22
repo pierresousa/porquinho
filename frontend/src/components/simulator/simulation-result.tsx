@@ -185,7 +185,7 @@ export function SimulationResult({ result }: { result: Simulation }) {
 
         <details className="mt-3 text-sm" open>
           <summary className="cursor-pointer text-xs font-medium text-zinc-500">Mês a mês</summary>
-          <div className="mt-2 overflow-x-auto">
+          <div className="relative mt-2 overflow-x-auto">
             <table className="w-full min-w-[520px] text-xs">
               <thead className="text-left text-zinc-500">
                 <tr>

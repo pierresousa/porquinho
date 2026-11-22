@@ -152,3 +152,26 @@ export async function api<T>(path: string, options: ApiOptions = {}): Promise<T>
   if (res.status === 204) return undefined as T;
   return (await res.json()) as T;
 }
+
+/** Baixa um arquivo da API (com a sessão do usuário) e dispara o download no navegador. */
+export async function downloadFile(path: string, fallbackName: string): Promise<void> {
+  const send = () => {
+    const h = new Headers();
+    if (accessToken) h.set("Authorization", `Bearer ${accessToken}`);
+    if (workspaceId) h.set("X-Workspace-Id", workspaceId);
+    return fetch(`${API_PREFIX}${path}`, { headers: h, credentials: "include" });
+  };
+  let res = await send();
+  if (res.status === 401 && (await refreshSession())) res = await send();
+  if (!res.ok) throw await toApiError(res);
+  const disposition = res.headers.get("content-disposition") ?? "";
+  const name = /filename="([^"]+)"/.exec(disposition)?.[1] ?? fallbackName;
+  const url = URL.createObjectURL(await res.blob());
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = name;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}

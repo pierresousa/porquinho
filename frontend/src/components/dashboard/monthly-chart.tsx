@@ -90,7 +90,7 @@ export function MonthlyChart({ data }: { data: Dashboard }) {
 
       <details className="mt-3 text-sm">
         <summary className="cursor-pointer text-xs font-medium text-zinc-500">Ver em tabela</summary>
-        <div className="mt-2 overflow-x-auto">
+        <div className="relative mt-2 overflow-x-auto">
           <table className="w-full text-xs">
             <thead className="text-left text-zinc-500">
               <tr>

@@ -6,6 +6,7 @@ import { CategoriesCard } from "@/components/settings/categories-card";
 import { CategorizationCard } from "@/components/settings/categorization-card";
 import { GroupManageCard } from "@/components/settings/group-manage-card";
 import { GroupsCard } from "@/components/settings/groups-card";
+import { DataCard, PasswordCard } from "@/components/settings/security-data-card";
 import { Card, PageHeader } from "@/components/ui";
 import { useAuth, workspaceLabel } from "@/lib/auth-context";
 
@@ -25,6 +26,8 @@ export default function SettingsPage() {
         <AccountsCard />
         <CategoriesCard />
         <CategorizationCard />
+        <DataCard />
+        <PasswordCard />
 
         <Card>
           <h2 className="text-base font-semibold">Perfil</h2>

@@ -1,12 +1,16 @@
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
+import logging
+
 from fastapi import APIRouter, FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
 from app.core.config import get_settings
 from app.core.db import SessionLocal
+from app.core.deps import DbSession
+from app.core.observability import RequestContextMiddleware, configure_logging
 from app.modules.accounts.router import router as accounts_router
 from app.modules.auth.router import router as auth_router
 from app.modules.categories.router import router as categories_router
@@ -14,6 +18,7 @@ from app.modules.categories.seed import ensure_system_categories
 from app.modules.categorization.router import router as categorization_router
 from app.modules.crypto.router import router as crypto_router
 from app.modules.dashboard.router import router as dashboard_router
+from app.modules.export.router import router as export_router
 from app.modules.imports.router import router as imports_router
 from app.modules.investments.router import router as investments_router
 from app.modules.salary.router import router as salary_router
@@ -23,6 +28,8 @@ from app.modules.workspaces.router import router as workspaces_router
 from app.shared.errors import AppError
 
 settings = get_settings()
+configure_logging()
+logger = logging.getLogger("porquinho")
 
 
 @asynccontextmanager
@@ -36,7 +43,7 @@ async def lifespan(_: FastAPI) -> AsyncIterator[None]:
 
 app = FastAPI(
     title="Porquinho API",
-    version="0.9.0",
+    version="1.0.0",
     description="Gestão financeira pessoal, familiar e de investimentos.",
     docs_url="/api/docs",
     openapi_url="/api/openapi.json",
@@ -44,6 +51,7 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
+app.add_middleware(RequestContextMiddleware)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.cors_origin_list,
@@ -55,7 +63,18 @@ app.add_middleware(
 
 @app.exception_handler(AppError)
 async def app_error_handler(_: Request, exc: AppError) -> JSONResponse:
-    return JSONResponse(status_code=exc.status_code, content={"detail": exc.message})
+    return JSONResponse(status_code=exc.status_code, content={"detail": exc.message}, headers=exc.headers)
+
+
+@app.exception_handler(Exception)
+async def unexpected_error_handler(request: Request, exc: Exception) -> JSONResponse:
+    request_id = getattr(request.state, "request_id", "-")
+    logger.exception("Erro inesperado rid=%s em %s %s", request_id, request.method, request.url.path)
+    return JSONResponse(
+        status_code=500,
+        content={"detail": f"Erro inesperado no servidor. Se continuar, informe o código {request_id}."},
+        headers={"X-Request-ID": request_id},
+    )
 
 
 api = APIRouter(prefix="/api/v1")
@@ -64,6 +83,14 @@ api = APIRouter(prefix="/api/v1")
 @api.get("/health", tags=["infra"], summary="Healthcheck (usado pelo Render)")
 async def health() -> dict[str, str]:
     return {"status": "ok"}
+
+
+@api.get("/health/db", tags=["infra"], summary="Verifica a conexão com o banco")
+async def health_db(session: DbSession) -> dict[str, str]:
+    from sqlalchemy import text
+
+    await session.execute(text("SELECT 1"))
+    return {"status": "ok", "database": "ok"}
 
 
 api.include_router(auth_router)
@@ -78,5 +105,6 @@ api.include_router(dashboard_router)
 api.include_router(salary_router)
 api.include_router(investments_router)
 api.include_router(crypto_router)
+api.include_router(export_router)
 
 app.include_router(api)
