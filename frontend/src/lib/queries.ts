@@ -18,6 +18,10 @@ import type {
   Invite,
   InviteCreated,
   Member,
+  SalaryPromise,
+  SalaryPromiseInput,
+  Simulation,
+  SimulationInput,
   Workspace,
   ImportBatch,
   ImportItem,
@@ -348,4 +352,48 @@ export function deleteGroup(confirmName: string) {
 
 export function inviteLink(token: string): string {
   return `${window.location.origin}/convite/${token}`;
+}
+
+// ------------------------------------------------- promessas e simulador
+
+export function usePromises() {
+  const ws = useWorkspaceKey();
+  return useQuery({
+    queryKey: ["promises", ws],
+    queryFn: () => api<SalaryPromise[]>("/salary-promises"),
+  });
+}
+
+function usePromiseMutation<TInput>(fn: (input: TInput) => Promise<unknown>) {
+  const ws = useWorkspaceKey();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: fn,
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["promises", ws] });
+      qc.invalidateQueries({ queryKey: ["dashboard", ws] });
+    },
+  });
+}
+
+export function useCreatePromise() {
+  return usePromiseMutation((input: SalaryPromiseInput) =>
+    api<SalaryPromise>("/salary-promises", { method: "POST", json: input }),
+  );
+}
+
+export function useUpdatePromise() {
+  return usePromiseMutation(({ id, patch }: { id: string; patch: Partial<SalaryPromiseInput> & { is_active?: boolean } }) =>
+    api<SalaryPromise>(`/salary-promises/${id}`, { method: "PATCH", json: patch }),
+  );
+}
+
+export function useDeletePromise() {
+  return usePromiseMutation((id: string) => api<void>(`/salary-promises/${id}`, { method: "DELETE" }));
+}
+
+export function useSimulate() {
+  return useMutation({
+    mutationFn: (input: SimulationInput) => api<Simulation>("/simulator", { method: "POST", json: input }),
+  });
 }

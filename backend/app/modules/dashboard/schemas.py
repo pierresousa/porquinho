@@ -23,6 +23,9 @@ class Goal(BaseModel):
     spending_limit: Decimal | None
     remaining: Decimal | None  # quanto ainda dá para gastar sem furar a meta
     used_pct: Decimal | None  # despesas ÷ limite
+    # "promised": no mês atual, se o salário ainda não caiu, a meta usa a renda prometida.
+    income_basis: Literal["actual", "promised"] = "actual"
+    expected_income: Decimal | None = None
 
 
 class CategorySlice(BaseModel):

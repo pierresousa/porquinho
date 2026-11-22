@@ -138,12 +138,17 @@ export function GoalCard({ data }: { data: Dashboard }) {
               : `Ainda dá para gastar ${formatBRL(goal.remaining ?? 0)} sem furar a meta. `}
             Economia no período: <strong className="text-zinc-900">{formatPercent(goal.savings_rate)}</strong>.
           </p>
+          {goal.income_basis === "promised" && (
+            <p className="mt-2 text-xs text-zinc-500">
+              Calculado sobre o salário prometido ({formatBRL(goal.expected_income ?? 0)}), que ainda não caiu na conta.
+            </p>
+          )}
         </>
       )}
 
       {!editing && goal.status === "no_income" && (
         <p className="mt-4 text-sm text-zinc-500">
-          Sem ganhos lançados neste período. A meta é calculada sobre a renda — lance ou importe seus ganhos.
+          Sem ganhos lançados neste período. Lance seus ganhos ou cadastre uma promessa de salário no Simulador.
         </p>
       )}
       {!editing && goal.status === "no_goal" && !canEdit && (

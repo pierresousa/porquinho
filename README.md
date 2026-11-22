@@ -8,7 +8,7 @@ Gestão financeira pessoal, familiar e de investimentos — web responsiva (desk
 | `backend/` | FastAPI · SQLAlchemy 2 (async) · Alembic · Pydantic 2 | Render |
 | Banco | PostgreSQL 17 | Neon (ou Supabase) |
 
-## Estado atual: Fase 6
+## Estado atual: Fase 7
 
 - Cadastro e login (nome, e-mail, senha) com **Argon2id**.
 - **JWT de acesso** (15 min, em memória no navegador) + **refresh token opaco** em cookie `httpOnly`,
@@ -55,6 +55,13 @@ Gestão financeira pessoal, familiar e de investimentos — web responsiva (desk
   - Papéis: dono (tudo, inclusive excluir o grupo e mudar papéis), admin (convida, remove
     membros, meta e nome) e membro (lança e edita; pode sair).
   - Cada lançamento mostra quem o criou; o espaço pessoal de cada um segue privado.
+- **Fase 7:** promessa de salário (`/salary-promises`) e simulador (`POST /simulator`, sem gravar nada).
+  - Projeção mês a mês: `sobra = renda prometida − gasto típico − parcelas já assumidas − compra`.
+  - Gasto típico = média dos últimos 3 meses completos **sem** parcelas; parcelas futuras de
+    compras já feitas são projetadas a partir da última parcela importada (ex.: 8/12).
+  - À vista: saldo informado + sobras; parcelado: tabela Price quando há juros.
+  - Veredito: tranquila / apertada (fura a meta ou sobra < 1 mês de gastos) / arriscada (fica negativo).
+  - No dashboard, enquanto o salário do mês não cai, a meta usa a renda prometida.
 
 ## Arquitetura de rede
 
@@ -162,7 +169,7 @@ Ao criar models num módulo novo, importe-os em `backend/app/models.py`.
 | ✅ 4 | Categorização com retroalimentação |
 | ✅ 5 | Dashboard + meta de economia |
 | ✅ 6 | Grupos e convites por link |
-| 7 | Promessa de salário + simulador de compras |
+| ✅ 7 | Promessa de salário + simulador de compras |
 | 8 | Reserva de emergência + Ações (em breve) |
 | 9 | Cripto on-chain: BTC + EVM (Ethereum, Base, Arbitrum, Polygon, BNB Chain) |
 | 10 | Análise gráfica do Bitcoin |
