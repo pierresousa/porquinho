@@ -64,10 +64,15 @@ test("cadastro, conta, lancamento e sair", async ({ page }, testInfo) => {
   await page.locator("#extra-amount").fill("5000");
   await page.getByRole("button", { name: "Simular" }).click();
   await expect(page.getByText("Economia total")).toBeVisible();
+  await page.screenshot({ path: `shots/${testInfo.project.name}-financiamento.png`, fullPage: true });
+  await page.goto("/planejamento");
+  await expect(page.getByText("Como calculei")).toBeVisible();
+  await page.screenshot({ path: `shots/${testInfo.project.name}-projecao.png`, fullPage: true });
 
   // Relatórios
   await page.goto("/relatorios");
   await expect(page.getByRole("heading", { name: "Gastos por categoria" })).toBeVisible();
+  await page.screenshot({ path: `shots/${testInfo.project.name}-relatorios.png`, fullPage: true });
 
   // Sair
   await page.goto("/configuracoes");
