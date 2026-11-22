@@ -103,7 +103,7 @@ export function PiggyLogo({ className = "h-8 w-8" }: { className?: string }) {
   return (
     <svg viewBox="0 0 32 32" className={className} aria-hidden="true">
       <rect width="32" height="32" rx="9" className="fill-brand-500" />
-      <path d="M10.5 10.5 9 7.5l4 2" className="fill-brand-200" />
+      <path d="M10.6 12.4 9.6 7.8l4.6 2.9z" className="fill-brand-200" />
       <ellipse cx="15.5" cy="17" rx="9" ry="6.8" className="fill-brand-100" />
       <rect x="12.5" y="10.6" width="5" height="1.3" rx="0.65" className="fill-brand-500" />
       <ellipse cx="24.2" cy="17.4" rx="2.4" ry="2" className="fill-brand-200" />

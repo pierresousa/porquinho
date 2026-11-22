@@ -1,13 +1,19 @@
 from typing import Annotated
 
-from fastapi import APIRouter, Cookie, HTTPException, Request, Response, status
+from fastapi import APIRouter, Cookie, Depends, HTTPException, Request, Response, status
 from fastapi.responses import JSONResponse
 
 from app.core.config import get_settings
+from app.core.ratelimit import (
+    check_login_allowed,
+    clear_login_failures,
+    limit_by_ip,
+    record_login_failure,
+)
 from app.core.deps import CurrentUser, DbSession
 from app.modules.auth import service
 from app.modules.auth.models import User
-from app.modules.auth.schemas import LoginIn, MeOut, RegisterIn, TokenOut, UserOut
+from app.modules.auth.schemas import ChangePasswordIn, LoginIn, MeOut, RegisterIn, TokenOut, UserOut
 from app.modules.workspaces.schemas import WorkspaceOut
 from app.modules.workspaces.service import list_user_workspaces
 
@@ -64,7 +70,12 @@ def _unauthorized(detail: str, clear_cookie: bool) -> JSONResponse:
     return response
 
 
-@router.post("/register", response_model=TokenOut, status_code=status.HTTP_201_CREATED)
+@router.post(
+    "/register",
+    response_model=TokenOut,
+    status_code=status.HTTP_201_CREATED,
+    dependencies=[Depends(limit_by_ip("register"))],
+)
 async def register(
     payload: RegisterIn, request: Request, response: Response, session: DbSession
 ) -> TokenOut:
@@ -78,21 +89,25 @@ async def register(
     return _token_out(user, tokens)
 
 
-@router.post("/login", response_model=TokenOut)
+@router.post("/login", response_model=TokenOut, dependencies=[Depends(limit_by_ip("login"))])
 async def login(
     payload: LoginIn, request: Request, response: Response, session: DbSession
 ) -> TokenOut:
+    email = service.normalize_email(payload.email)
+    check_login_allowed(email)
     try:
-        user = await service.authenticate(session, payload.email, payload.password)
+        user = await service.authenticate(session, email, payload.password)
     except service.InvalidCredentials:
+        record_login_failure(email)
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "E-mail ou senha incorretos.") from None
+    clear_login_failures(email)
     tokens = await service.issue_tokens(session, user, _user_agent(request))
     await session.commit()
     _set_refresh_cookie(response, tokens)
     return _token_out(user, tokens)
 
 
-@router.post("/refresh", response_model=TokenOut)
+@router.post("/refresh", response_model=TokenOut, dependencies=[Depends(limit_by_ip("refresh"))])
 async def refresh(
     request: Request, response: Response, session: DbSession, refresh_token: RefreshCookie = None
 ):
@@ -128,3 +143,26 @@ async def me(user: CurrentUser, session: DbSession) -> MeOut:
         user=UserOut.model_validate(user),
         workspaces=[WorkspaceOut.build(ws, role) for ws, role in rows],
     )
+
+
+@router.post(
+    "/change-password",
+    response_model=TokenOut,
+    dependencies=[Depends(limit_by_ip("change-password"))],
+    summary="Troca a senha e encerra as sessões nos outros dispositivos",
+)
+async def change_password(
+    payload: ChangePasswordIn, request: Request, response: Response, user: CurrentUser, session: DbSession
+) -> TokenOut:
+    key = f"password:{user.id}"
+    check_login_allowed(key)
+    try:
+        await service.change_password(session, user, payload.current_password, payload.new_password)
+    except service.InvalidCredentials:
+        record_login_failure(key)
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Senha atual incorreta.") from None
+    clear_login_failures(key)
+    tokens = await service.issue_tokens(session, user, _user_agent(request))
+    await session.commit()
+    _set_refresh_cookie(response, tokens)
+    return _token_out(user, tokens)

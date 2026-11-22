@@ -38,3 +38,8 @@ class TokenOut(BaseModel):
 class MeOut(BaseModel):
     user: UserOut
     workspaces: list[WorkspaceOut]
+
+
+class ChangePasswordIn(BaseModel):
+    current_password: Annotated[str, StringConstraints(min_length=1, max_length=128)]
+    new_password: NewPassword

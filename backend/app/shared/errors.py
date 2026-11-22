@@ -4,9 +4,10 @@
 class AppError(Exception):
     status_code = 400
 
-    def __init__(self, message: str) -> None:
+    def __init__(self, message: str, headers: dict[str, str] | None = None) -> None:
         super().__init__(message)
         self.message = message
+        self.headers = headers
 
 
 class NotFound(AppError):
@@ -33,3 +34,10 @@ class PasswordRequiredError(AppError):
     """PDF protegido: o frontend pede a senha ao usuário (HTTP 423)."""
 
     status_code = 423
+
+
+class TooManyRequests(AppError):
+    status_code = 429
+
+    def __init__(self, message: str, retry_after: int) -> None:
+        super().__init__(message, headers={"Retry-After": str(retry_after)})

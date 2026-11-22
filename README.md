@@ -8,7 +8,18 @@ Gestão financeira pessoal, familiar e de investimentos — web responsiva (desk
 | `backend/` | FastAPI · SQLAlchemy 2 (async) · Alembic · Pydantic 2 | Render |
 | Banco | PostgreSQL 17 | Neon (ou Supabase) |
 
-## Estado atual: Fase 10
+## Estado atual: Fase 11 (roadmap completo)
+
+**Fase 11 — robustez**
+- **Limite de tentativas**: 5 senhas erradas para o mesmo e-mail bloqueiam o login por 15 min
+  (HTTP 429 com `Retry-After`); cadastro/login limitados a 20 por minuto por IP.
+- **Alterar senha** em Configurações; encerra as sessões nos outros aparelhos.
+- **Seus dados**: exportação das transações em CSV (abre no Excel) e backup completo em JSON.
+- Cabeçalhos de segurança no app e na API (CSP, `X-Frame-Options`, HSTS…), código de erro
+  (`X-Request-ID`) em toda resposta e no log do Render, páginas de erro e 404 amigáveis.
+- **Instalável** na tela inicial (manifest + ícones; sem service worker, para nunca mostrar
+  saldo desatualizado em cache).
+- **Testes E2E** (Playwright, desktop + celular) no CI: cadastro → conta → lançamento → sair.
 
 - Cadastro e login (nome, e-mail, senha) com **Argon2id**.
 - **JWT de acesso** (15 min, em memória no navegador) + **refresh token opaco** em cookie `httpOnly`,
@@ -123,6 +134,16 @@ pytest -q                        # usa porquinho_test em localhost:5432
 ruff check .
 ```
 
+### Testes E2E (Playwright)
+
+Com a API e o frontend rodando (passos acima):
+
+```bash
+cd frontend
+npx playwright install chromium
+npm run e2e
+```
+
 ### Nova migração
 
 ```bash
@@ -177,7 +198,21 @@ Ao criar models num módulo novo, importe-os em `backend/app/models.py`.
   (o app mostra "Acordando o servidor…"). O `keepalive.yml` é opcional; leia o
   comentário dele sobre a cota de minutos do Actions.
 - O Render free não tem disco persistente nem cron. Isso não atrapalha: extratos nunca vão
-  para o disco, e tarefas agendadas (sincronizar cripto) rodam via GitHub Actions.
+  para o disco, e as carteiras cripto são sincronizadas quando você abre a aba Cripto.
+- O limite de tentativas de login fica na memória do servidor: zera quando o Render reinicia.
+
+## Backup e restauração
+
+1. **Dentro do app** — Configurações → *Seus dados* → *Backup completo (JSON)*. Faça isso
+   para cada contexto (Pessoal e cada grupo). O arquivo contém suas finanças: guarde-o em
+   local seguro e **não** o coloque no GitHub.
+2. **Neon (restauração do banco inteiro)** — o plano gratuito guarda um histórico curto de
+   alterações (*restore window*). Se algo der errado: Neon → seu projeto → **Branches** →
+   *Restore* (ou crie um branch a partir de um horário anterior), confira os dados e troque a
+   `DATABASE_URL` no Render, se tiver criado um branch novo.
+3. **Cópia manual completa** (opcional, no seu computador):
+   `pg_dump "<connection string do Neon>" -Fc -f porquinho.dump` e, para restaurar,
+   `pg_restore -d "<connection string>" --clean porquinho.dump`.
 
 ## Privacidade
 - Extratos são processados **somente em memória** e descartados após a leitura (Fase 3).
@@ -198,4 +233,5 @@ Ao criar models num módulo novo, importe-os em `backend/app/models.py`.
 | ✅ 8 | Reserva de emergência + Ações (em breve) |
 | ✅ 9 | Cripto on-chain: BTC + EVM (Ethereum, Base, Arbitrum, Polygon, BNB Chain) |
 | ✅ 10 | Análise gráfica do Bitcoin |
+| ✅ 11 | Robustez: limite de login, exportação, PWA, E2E, cabeçalhos de segurança |
 | 11 | Robustez: rate limit, E2E, PWA, observabilidade |
