@@ -8,7 +8,7 @@ Gestão financeira pessoal, familiar e de investimentos — web responsiva (desk
 | `backend/` | FastAPI · SQLAlchemy 2 (async) · Alembic · Pydantic 2 | Render |
 | Banco | PostgreSQL 17 | Neon (ou Supabase) |
 
-## Estado atual: Fase 3
+## Estado atual: Fase 4
 
 - Cadastro e login (nome, e-mail, senha) com **Argon2id**.
 - **JWT de acesso** (15 min, em memória no navegador) + **refresh token opaco** em cookie `httpOnly`,
@@ -31,6 +31,16 @@ Gestão financeira pessoal, familiar e de investimentos — web responsiva (desk
     na fatura Itaú, pela categoria que o próprio banco imprime.
   - Histórico de importações com "desfazer".
   - Para adicionar um banco: `backend/app/modules/imports/parsing/` (um módulo + detecção em `detect.py`).
+- **Fase 4:** categorização com retroalimentação (`backend/app/modules/categorization/`).
+  - Cada escolha/correção de categoria vira uma regra do workspace (`categorization_rules`)
+    sobre a "chave do estabelecimento" (descrição sem prefixos de banco, números e parcelas).
+  - Ordem: regra exata → regra "contém" (gerada quando variações do mesmo nome recebem a mesma
+    categoria, ex.: `uber`) → similaridade de trigramas → palavras-chave fixas.
+  - Confirmações aumentam a confiança; correções trocam a categoria da regra; regras "contém"
+    contrariadas perdem confiança e são removidas.
+  - Cada evento vai para `categorization_feedback`, que alimenta a taxa de acerto em Configurações.
+  - Sugestão ao digitar a descrição, selo "aprendido" na importação e botão para aplicar as
+    regras às transações sem categoria.
 
 ## Arquitetura de rede
 
@@ -135,7 +145,7 @@ Ao criar models num módulo novo, importe-os em `backend/app/models.py`.
 | ✅ 1 | Fundação, auth, workspaces, layout responsivo, CI/CD |
 | ✅ 2 | Contas, categorias, transações manuais |
 | ✅ 3 | Importação Nubank/Itaú (CSV, OFX, PDF) em memória + deduplicação |
-| 4 | Categorização com retroalimentação |
+| ✅ 4 | Categorização com retroalimentação |
 | 5 | Dashboard + meta de economia |
 | 6 | Grupos e convites por link |
 | 7 | Promessa de salário + simulador de compras |

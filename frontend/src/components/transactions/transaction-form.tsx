@@ -1,13 +1,15 @@
 "use client";
 
 import Link from "next/link";
-import { useMemo, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useState, type FormEvent } from "react";
 
 import { Alert, Button, Field, Segmented, SelectField } from "@/components/ui";
 import { ApiError } from "@/lib/api";
 import { formatAmountInput, parseAmount, todayISO } from "@/lib/format";
 import { KIND_LABEL } from "@/lib/labels";
 import {
+  isLearned,
+  suggestCategory,
   useAccounts,
   useCategories,
   useDeleteTransaction,
@@ -58,6 +60,9 @@ export function TransactionForm({
   );
   const [error, setError] = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  // Categoria sugerida automaticamente enquanto o usuário não escolher uma.
+  const [categoryTouched, setCategoryTouched] = useState(Boolean(transaction));
+  const [suggestionSource, setSuggestionSource] = useState<string | null>(null);
 
   const kind: TransactionKind = mode === "other" ? otherKind : mode;
   const hasCategory = kind === "income" || kind === "expense" || kind === "refund";
@@ -72,6 +77,26 @@ export function TransactionForm({
     [categories.data, categoryKind],
   );
   const categoryValid = categoryOptions.some((c) => c.id === categoryId);
+
+  useEffect(() => {
+    const text = description.trim();
+    if (categoryTouched || !hasCategory || text.length < 3) return;
+    let cancelled = false;
+    const timer = setTimeout(async () => {
+      try {
+        const s = await suggestCategory(text, kind);
+        if (cancelled) return;
+        setCategoryId(s.category_id ?? "");
+        setSuggestionSource(s.category_id ? s.source : null);
+      } catch {
+        /* sugestão é opcional */
+      }
+    }, 350);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [description, kind, hasCategory, categoryTouched]);
 
   if (accounts.isSuccess && activeAccounts.length === 0) {
     return (
@@ -234,7 +259,11 @@ export function TransactionForm({
           id="tx-category"
           label="Categoria"
           value={categoryValid ? categoryId : ""}
-          onChange={(e) => setCategoryId(e.target.value)}
+          onChange={(e) => {
+            setCategoryId(e.target.value);
+            setCategoryTouched(true);
+            setSuggestionSource(null);
+          }}
         >
           <option value="">Sem categoria</option>
           {categoryOptions.map((c) => (
@@ -244,6 +273,11 @@ export function TransactionForm({
             </option>
           ))}
         </SelectField>
+      )}
+      {hasCategory && suggestionSource && categoryValid && (
+        <p className="-mt-2 text-xs text-brand-700">
+          {isLearned(suggestionSource) ? "✨ Sugerido pelo seu histórico" : "✨ Sugestão automática"} — você pode trocar.
+        </p>
       )}
 
       {kind === "expense" && (

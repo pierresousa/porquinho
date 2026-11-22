@@ -68,7 +68,9 @@ async def update_transaction(
     transaction_id: uuid.UUID, payload: TransactionUpdate, ctx: CurrentWorkspace, session: DbSession
 ) -> TransactionOut:
     transaction = await service.get_transaction(session, ctx.workspace.id, transaction_id)
-    updated = await service.update_transaction(session, ctx.workspace.id, transaction, payload)
+    updated = await service.update_transaction(
+        session, ctx.workspace.id, transaction, payload, user_id=ctx.user.id
+    )
     out = service.to_out(updated)
     await session.commit()
     return out

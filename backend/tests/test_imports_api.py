@@ -120,7 +120,7 @@ async def test_category_hints_become_system_categories(client, auth):
     assert resp.status_code == 201
     tx = (await client.get(f"{API}/transactions", params={"q": "Trip"}, headers=auth)).json()["items"][0]
     assert tx["category"]["name"] == "Transporte"
-    assert tx["categorization_source"] == "import"
+    assert tx["categorization_source"] == "keyword"
 
 
 async def test_preview_errors(client, auth):
