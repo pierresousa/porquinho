@@ -72,10 +72,6 @@ jobs:
         working-directory: frontend
         run: npx playwright test
 
-      - name: Capturas (temporário)
-        if: always()
-        run: for f in frontend/shots/*.png; do echo "SHOT $f"; base64 -w0 "$f"; echo; done || true
-
       - name: Contexto das falhas
         if: failure()
         run: |

@@ -76,9 +76,9 @@ export function ProjectionPanel({ onGoTo }: { onGoTo: (tab: "contas" | "financia
               value={months}
               onChange={setMonths}
               options={[
-                { value: "6", label: "6 meses" },
-                { value: "12", label: "12" },
-                { value: "24", label: "24" },
+                { value: "6", label: "6m" },
+                { value: "12", label: "12m" },
+                { value: "24", label: "24m" },
               ]}
             />
           </div>
@@ -220,9 +220,11 @@ export function ProjectionPanel({ onGoTo }: { onGoTo: (tab: "contas" | "financia
             </li>
             <li>
               <strong className="text-zinc-800">Dia a dia</strong>:{" "}
-              {data.baseline.variable_source === "auto" ? (
+              {data.baseline.variable_source === "auto" && data.baseline.months_used === 0 ? (
+                <>ainda não há meses completos com gastos para calcular a média — informe um valor abaixo.</>
+              ) : data.baseline.variable_source === "auto" ? (
                 <>
-                  média dos últimos {data.baseline.months_used || 0} mês(es) ({formatBRL(data.baseline.average_expense)}, sem parcelas) menos contas fixas e
+                  média dos últimos {data.baseline.months_used} mês(es) ({formatBRL(data.baseline.average_expense)}, sem parcelas) menos contas fixas e
                   financiamentos = <strong>{formatBRL(data.baseline.variable_estimate)}</strong>/mês.
                 </>
               ) : (

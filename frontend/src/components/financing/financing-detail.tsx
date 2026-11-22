@@ -176,7 +176,7 @@ function ExtraCard({ f }: { f: Detail }) {
                 hint={result.base_payment ? `antes ${formatBRL(result.base_payment)}` : undefined}
               />
             )}
-            <Kpi label="Quitação hoje prevista" value={monthYear(result.base_end)} />
+            <Kpi label="Sem amortizar, quita em" value={monthYear(result.base_end)} />
             <Kpi label="Retorno sobre o valor" value={formatPercent(Number(result.total_saved) / Number(result.amount))} hint="economia ÷ valor amortizado" />
           </dl>
           <p className="mt-3 text-xs text-zinc-500">
