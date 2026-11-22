@@ -179,3 +179,38 @@ async def test_past_entries_are_already_inside_the_informed_balance(client, auth
     # Um resgate antigo (antes das fotos) também não mexe no saldo atual.
     old = (await _move(client, auth, "withdraw", "300.00", date=past.isoformat())).json()
     assert old["balance"] == "12600.00"
+
+
+async def test_shared_reserve_each_person_owns_a_part(client, auth):
+    from tests.test_groups import _group, _in, _invite, _user
+
+    ws = await _group(client, auth)
+    invite = await _invite(client, _in(auth, ws))
+    ana = _in(auth, ws)
+    bia_auth = await _user(client, "bia@porquinho.com.br", "Bia Lima")
+    assert (await client.post(f"{API}/invites/{invite['token']}/accept", headers=bia_auth)).status_code == 200
+    bia = _in(bia_auth, ws)
+
+    await client.post(f"{API}/investments/reserve/balance", json={"balance": "8000.00"}, headers=ana)
+    data = (await client.post(f"{API}/investments/reserve/balance", json={"balance": "5000.00"}, headers=bia)).json()
+    assert data["balance"] == "13000.00"
+    holders = {h["name"]: h for h in data["holders"]}
+    assert holders["Bia Lima"]["is_me"] and holders["Bia Lima"]["balance"] == "5000.00"
+    assert holders["Ana Souza"]["balance"] == "8000.00" and holders["Ana Souza"]["share"] == "0.6154"
+    # A Bia atualizar o saldo dela não mexe na parte da Ana (cada uma tem sua "foto").
+    data = (await client.post(f"{API}/investments/reserve/balance", json={"balance": "5100.00"}, headers=bia)).json()
+    assert data["balance"] == "13100.00" and data["total_yield"] == "100.00"
+
+    # Tudo é visível para as duas, mas cada uma só altera a própria parte.
+    seen_by_ana = (await client.get(f"{API}/investments/reserve", headers=ana)).json()
+    assert {m["holder_name"] for m in seen_by_ana["movements"]} == {"Ana Souza", "Bia Lima"}
+    bia_move = next(m for m in seen_by_ana["movements"] if m["holder_name"] == "Bia Lima")
+    assert bia_move["mine"] is False
+    denied = await client.delete(f"{API}/investments/reserve/movements/{bia_move['id']}", headers=ana)
+    assert denied.status_code == 403
+
+    # Resgate valida contra a parte de quem resgata.
+    too_much = await _move(client, bia, "withdraw", "6000.00")
+    assert too_much.status_code == 422
+    ok = await _move(client, bia, "withdraw", "100.00")
+    assert ok.json()["balance"] == "13000.00"

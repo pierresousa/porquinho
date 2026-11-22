@@ -35,6 +35,8 @@ class ReserveMovement(UUIDPkMixin, Base):
     )
     date: Mapped[dt.date] = mapped_column(Date)
     amount: Mapped[Decimal] = mapped_column(Numeric(14, 2))
+    # De quem é esta parte da reserva (num grupo, cada pessoa cuida da sua).
+    holder_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), index=True)
     # opening (saldo inicial) | deposit (aporte) | withdraw (resgate) | yield (rendimento/ajuste de saldo)
     kind: Mapped[str] = mapped_column(String(10), default="deposit", server_default="deposit")
     # Lançamento do extrato que corresponde a este aporte/resgate (um por lançamento).

@@ -5,6 +5,7 @@ import { CartesianGrid, Line, LineChart, ReferenceLine, ResponsiveContainer, Too
 
 import { Alert, Button, Card, Field, Segmented, SecondaryButton } from "@/components/ui";
 import { ApiError } from "@/lib/api";
+import { useAuth } from "@/lib/auth-context";
 import {
   formatAmountInput,
   formatBRL,
@@ -106,7 +107,47 @@ function Settings({ reserve, onDone }: { reserve: Reserve; onDone: () => void })
 
 type Mode = "deposit" | "withdraw" | "balance";
 
-function MovementForm({ empty }: { empty: boolean }) {
+function HoldersCard({ data }: { data: Reserve }) {
+  const max = Math.max(...data.holders.map((h) => Number(h.balance)), 1);
+  return (
+    <Card className="lg:col-span-2">
+      <h2 className="text-base font-semibold">Quem guarda quanto</h2>
+      <p className="mt-0.5 text-sm text-zinc-500">
+        Cada pessoa informa o saldo e os aportes da própria parte. Todo mundo do grupo vê tudo.
+      </p>
+      {data.holders.length === 0 ? (
+        <p className="mt-3 text-sm text-zinc-500">Ninguém informou a sua parte ainda.</p>
+      ) : (
+        <ul className="mt-3 space-y-3">
+          {data.holders.map((h) => (
+            <li key={h.user_id ?? h.name}>
+              <div className="flex items-baseline justify-between gap-3 text-sm">
+                <span className="min-w-0 truncate font-medium">
+                  {h.name}
+                  {h.is_me && <span className="ml-1.5 rounded bg-brand-50 px-1.5 py-0.5 text-[10px] font-semibold uppercase text-brand-700">você</span>}
+                </span>
+                <span className="shrink-0 font-semibold">
+                  {formatBRL(h.balance)}
+                  {h.share && <span className="ml-1.5 text-xs font-normal text-zinc-500">{formatPercent(h.share)}</span>}
+                </span>
+              </div>
+              <div className="mt-1 h-2 rounded-full bg-zinc-100">
+                <div className="h-full rounded-full bg-[var(--chart-series-1)]" style={{ width: `${Math.max((Number(h.balance) / max) * 100, 1.5)}%` }} />
+              </div>
+              <p className="mt-0.5 text-xs text-zinc-500">
+                guardou {formatBRL(h.saved)}
+                {Number(h.yield_total) !== 0 && ` · rendimentos ${formatBRL(h.yield_total)}`}
+                {h.last_update && ` · atualizado em ${formatShortDate(h.last_update)}`}
+              </p>
+            </li>
+          ))}
+        </ul>
+      )}
+    </Card>
+  );
+}
+
+function MovementForm({ empty, isGroup }: { empty: boolean; isGroup: boolean }) {
   const add = useAddReserveMovement();
   const setBalance = useSetReserveBalance();
   const [kind, setKind] = useState<Mode>(empty ? "balance" : "deposit");
@@ -136,6 +177,9 @@ function MovementForm({ empty }: { empty: boolean }) {
   return (
     <Card>
       <h2 className="text-base font-semibold">{empty ? "Quanto você já tem guardado?" : "Registrar movimentação"}</h2>
+      {isGroup && (
+        <p className="mt-0.5 text-xs text-zinc-500">Vale para a sua parte da reserva.</p>
+      )}
       <form onSubmit={onSubmit} className="mt-3 space-y-3" noValidate>
         {error && <Alert>{error}</Alert>}
         <Segmented<Mode>
@@ -277,6 +321,8 @@ function LinkCard() {
 export function ReservePanel() {
   const reserve = useReserve();
   const remove = useDeleteReserveMovement();
+  const { activeWorkspace } = useAuth();
+  const isGroup = activeWorkspace?.type === "group";
   const [editing, setEditing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const data = reserve.data;
@@ -357,7 +403,9 @@ export function ReservePanel() {
         {editing && <Settings reserve={data} onDone={() => setEditing(false)} />}
       </Card>
 
-      <MovementForm empty={data.movements.length === 0} />
+      {isGroup && <HoldersCard data={data} />}
+
+      <MovementForm empty={isGroup ? !data.holders.some((h) => h.is_me) : data.movements.length === 0} isGroup={isGroup} />
 
       <Card>
         <h2 className="text-base font-semibold">Evolução (12 meses)</h2>
@@ -410,7 +458,9 @@ export function ReservePanel() {
                   <span className="block truncate text-sm">
                     {KIND_LABEL[m.kind] ?? (Number(m.amount) > 0 ? "Aporte" : "Resgate")}
                     {m.note && !m.transaction ? ` · ${m.note}` : ""}
-                    {m.created_by ? <span className="text-xs text-zinc-400"> · {m.created_by.split(" ")[0]}</span> : null}
+                    {isGroup && m.holder_name ? (
+                      <span className="text-xs text-zinc-400"> · {m.holder_name.split(" ")[0]}</span>
+                    ) : null}
                   </span>
                   {m.transaction && (
                     <span className="block truncate text-xs text-zinc-500">
@@ -431,7 +481,7 @@ export function ReservePanel() {
                 >
                   {formatBRL(m.amount)}
                 </span>
-                <button
+                {(m.mine || !m.holder_id) && <button
                   type="button"
                   aria-label="Excluir movimentação"
                   onClick={async () => {
@@ -445,7 +495,7 @@ export function ReservePanel() {
                   className="rounded-lg px-2 py-1 text-zinc-400 hover:bg-red-50 hover:text-red-600"
                 >
                   ×
-                </button>
+                </button>}
               </li>
             ))}
           </ul>

@@ -8,7 +8,14 @@ Gestão financeira pessoal, familiar e de investimentos — web responsiva (desk
 | `backend/` | FastAPI · SQLAlchemy 2 (async) · Alembic · Pydantic 2 | Render |
 | Banco | PostgreSQL 17 | Neon (ou Supabase) |
 
-## Estado atual: Fase 14
+## Estado atual: Fase 15
+
+**Fase 15 — reserva compartilhada**
+- Num grupo, cada pessoa tem a **sua parte** da reserva: informa o próprio saldo, registra e
+  vincula os próprios aportes. O total do grupo é a soma das partes, e todos veem tudo
+  (quem guarda quanto, fatia de cada um, última atualização). Só o dono altera a própria parte.
+- O saldo informado é uma "foto": aportes com data anterior a ela não somam de novo.
+
 
 **Fase 14 — acesso e observabilidade**
 - **Entrar com Google** (OAuth 2.0 + PKCE). Mesma conta se o e-mail for igual; quem entra só
@@ -297,3 +304,4 @@ Ao criar models num módulo novo, importe-os em `backend/app/models.py`.
 | ✅ 12 | Relatórios por ano/período, projeção, contas fixas e financiamentos |
 | ✅ 13 | Reserva ligada ao extrato, cripto multirrede com alertas de golpe, ações e IR |
 | ✅ 14 | Login com Google, recuperação de senha, cripto em R$/US$, observabilidade (Sentry opcional) |
+| ✅ 15 | Reserva compartilhada: cada pessoa cuida da sua parte, todos veem tudo |
