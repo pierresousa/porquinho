@@ -54,11 +54,11 @@ def with_pdf(data: bytes, password: str | None, fn: Callable[[object], T]) -> T:
         pdf.close()
 
 
-def page_texts(pdf) -> list[str]:
-    return [page.extract_text() or "" for page in pdf.pages]
+def page_texts(pdf, x_tolerance: float = 3) -> list[str]:
+    return [page.extract_text(x_tolerance=x_tolerance) or "" for page in pdf.pages]
 
 
-def column_blocks(pdf) -> list[str]:
+def column_blocks(pdf, x_tolerance: float = 3) -> list[str]:
     """Para layouts em duas colunas (fatura Itaú): texto de cada coluna, em ordem.
 
     A divisa é a posição do cabeçalho "DATA" da coluna da direita; sem cabeçalho na
@@ -69,10 +69,10 @@ def column_blocks(pdf) -> list[str]:
         width = page.width
         right_headers = [
             w["x0"]
-            for w in page.extract_words()
+            for w in page.extract_words(x_tolerance=x_tolerance)
             if w["text"].startswith("DATA") and w["x0"] > width * 0.45
         ]
         split = (min(right_headers) - 2) if right_headers else width * 0.59
         for box in ((0, 0, split, page.height), (split, 0, width, page.height)):
-            blocks.append(page.crop(box).extract_text() or "")
+            blocks.append(page.crop(box).extract_text(x_tolerance=x_tolerance) or "")
     return blocks

@@ -35,6 +35,9 @@ def _parse_pdf(data: bytes, password: str | None) -> ParsedStatement:
             return nubank.parse_checking_pdf(pages)
         if itau.is_card_pdf(full):
             return itau.parse_card_pdf(pages[0], column_blocks(pdf))
+        if itau.is_compact_card_pdf(full):
+            tol = itau.COMPACT_X_TOLERANCE
+            return itau.parse_card_pdf(page_texts(pdf, tol)[0], column_blocks(pdf, tol))
         if itau.is_checking_pdf(full):
             return itau.parse_checking_pdf(pages)
         from app.modules.financing.sicoob import is_sicoob_financing  # import tardio: evita ciclo

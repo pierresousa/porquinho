@@ -235,3 +235,54 @@ def test_dedup_hash_uses_occurrence_not_description():
     assert dedup_hashes(account, a) == hashes
     # Outra conta, outros hashes.
     assert dedup_hashes(uuid.uuid4(), a) != hashes
+
+
+def test_itau_compact_layout_with_spaced_titles_and_split_numbers():
+    """Faturas novas do Itaú: fonte pequena, títulos com letras espaçadas e números quebrados."""
+    from app.modules.imports.parsing.itau import parse_card_pdf, repair_numbers
+
+    assert repair_numbers("30/07 MARMORARIATAUB 03/10 605,5 0") == "30/07 MARMORARIATAUB 03/10 605,50"
+    assert repair_numbers("07/08 TAUBRASIL MOVE 02/10 1.565 ,70") == "07/08 TAUBRASIL MOVE 02/10 1.565,70"
+    assert repair_numbers("05/09 SHOPEE *ELECTR 01/1 0 312,73") == "05/09 SHOPEE *ELECTR 01/10 312,73"
+    assert repair_numbers("25/10 BMB *VivoEa 12/12 30,00") == "25/10 BMB *VivoEa 12/12 30,00"
+
+    first_page = "Resumo da fatura em R$\nVencimento: 08/10/2026\nEmissão: 01/10/2026\nItaú"
+    blocks = [
+        "\n".join([
+            "Pa ga me nt os e fet u ad o s",
+            "DATA VALOR EM R$",
+            "01/09 Pagamento via conta -8.690,39",
+            "La nça me nt os : co m pr as e sa qu es",
+            "DATA ESTABELECIMENTO VALOR EM R$",
+            "25/10 BMB *VivoEa 12/12 30,00",
+            "30/07 MARMORARIATAUB 03/10 605,5 0",
+            "outros TAUBATE",
+            "07/08 TAUBRASIL MOVE 02/10 1.565 ,70",
+            "casa TAUBATE",
+            "03/09 MERCADOLIVRE*FASTBUYCAM -37,08",
+            "outros CAMPINAS",
+            "06/09 99*SAO PAULOBR 17,60",
+            "transporte SAO PAULO",
+        ]),
+    ]
+    st = parse_card_pdf(first_page, blocks)
+    by_desc = {t.description: t for t in st.transactions}
+    assert by_desc["Pagamento da fatura"].kind == "card_payment"
+    vivo = by_desc["BMB *VivoEa"]
+    # 25/10 numa fatura fechada em 01/10/2026 é de 2025 (12ª parcela): entra no período desta fatura.
+    assert (vivo.installment_no, vivo.installment_total) == (12, 12) and vivo.date == dt.date(2026, 9, 1)
+    assert by_desc["MARMORARIATAUB"].amount == D("-605.50") and by_desc["MARMORARIATAUB"].installment_no == 3
+    assert by_desc["TAUBRASIL MOVE"].amount == D("-1565.70")
+    assert by_desc["MERCADOLIVRE*FASTBUYCAM"].kind == "refund"
+    assert by_desc["99*SAO PAULOBR"].category_hint == "transporte"
+    assert sum(-t.amount for t in st.transactions if t.kind != "card_payment") == D("2181.72")
+
+
+def test_inferred_year_never_after_reference():
+    from app.modules.imports.parsing.text import date_with_inferred_year
+
+    ref = dt.date(2026, 10, 1)
+    assert date_with_inferred_year(25, 10, ref) == dt.date(2025, 10, 25)
+    assert date_with_inferred_year(1, 10, ref) == dt.date(2026, 10, 1)
+    assert date_with_inferred_year(15, 12, ref) == dt.date(2025, 12, 15)
+    assert date_with_inferred_year(20, 9, ref) == dt.date(2026, 9, 20)
