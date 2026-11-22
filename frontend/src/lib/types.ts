@@ -125,6 +125,8 @@ export interface ImportItem {
   installment_total: number | null;
   external_id: string | null;
   notes: string | null;
+  suggested_category_id: string | null;
+  suggestion_source: string | null;
 }
 
 export interface ImportPreviewItem extends ImportItem {
@@ -158,4 +160,33 @@ export interface ImportBatch {
   created_by: Ref | null;
   created_at: string;
   reverted_at: string | null;
+}
+
+export interface CategorySuggestion {
+  category_id: string | null;
+  source: "rule_exact" | "rule_contains" | "similarity" | "keyword" | null;
+  confidence: number | null;
+}
+
+export interface CategorizationRule {
+  id: string;
+  match_type: "exact" | "contains";
+  category_kind: CategoryKind;
+  pattern: string;
+  category: Ref & { icon: string | null; color: string | null };
+  confirmations: number;
+  corrections: number;
+  hits: number;
+  confidence: number;
+  last_used_at: string | null;
+}
+
+export interface CategorizationStats {
+  rules: number;
+  confirmed: number;
+  corrected: number;
+  learned: number;
+  accuracy: number | null;
+  uncategorized: number;
+  days: number;
 }

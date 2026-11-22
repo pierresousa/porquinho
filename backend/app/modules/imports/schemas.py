@@ -30,6 +30,9 @@ class ImportItem(BaseModel):
     installment_total: Installment | None = None
     external_id: Annotated[str, StringConstraints(max_length=100)] | None = None
     notes: Notes | None = None
+    # O que o Porquinho sugeriu no preview (para medir acertos e aprender).
+    suggested_category_id: uuid.UUID | None = None
+    suggestion_source: Annotated[str, StringConstraints(max_length=20)] | None = None
 
 
 class PreviewItem(ImportItem):

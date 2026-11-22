@@ -6,7 +6,7 @@ import { Alert, Button, Card, SecondaryButton } from "@/components/ui";
 import { ApiError } from "@/lib/api";
 import { formatBRL, formatShortDate } from "@/lib/format";
 import { INSTITUTION_LABEL, KIND_LABEL } from "@/lib/labels";
-import { useCategories, useCommitImport } from "@/lib/queries";
+import { isLearned, useCategories, useCommitImport } from "@/lib/queries";
 import type { Category, ImportPreview, ImportPreviewItem, Institution, TransactionKind } from "@/lib/types";
 
 type Row = ImportPreviewItem & { selected: boolean };
@@ -58,6 +58,7 @@ export function ReviewStep({
   }, [categories.data]);
 
   const selectedRows = rows.filter((r) => r.selected);
+  const learnedCount = preview.items.filter((i) => isLearned(i.suggestion_source)).length;
   const totalOut = selectedRows
     .filter((r) => r.kind === "expense" || r.kind === "refund")
     .reduce((sum, r) => sum - Number(r.amount), 0);
@@ -125,6 +126,12 @@ export function ReviewStep({
             </span>
           )}
         </div>
+        {learnedCount > 0 && (
+          <p className="mt-3 text-xs text-brand-700">
+            ✨ {learnedCount} lançamento{learnedCount === 1 ? "" : "s"} categorizado{learnedCount === 1 ? "" : "s"} com
+            base no seu histórico.
+          </p>
+        )}
         {preview.warnings.length > 0 && (
           <ul className="mt-3 space-y-1 rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">
             {preview.warnings.map((w) => (
@@ -180,6 +187,9 @@ export function ReviewStep({
                   {row.installment_no && row.installment_total
                     ? `Parcela ${row.installment_no}/${row.installment_total} · `
                     : ""}
+                  {isLearned(row.suggestion_source) && row.category_id === row.suggested_category_id && (
+                    <span className="text-brand-700">✨ aprendido · </span>
+                  )}
                   {row.status !== "new" ? (
                     <span className={row.status === "duplicate" ? "" : "font-medium text-amber-700"}>
                       {STATUS_LABEL[row.status]}

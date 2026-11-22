@@ -8,6 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from app.modules.accounts.service import get_account
+from app.modules.categorization import service as categorization
 from app.modules.categories.service import get_visible_category
 from app.modules.transactions.models import Transaction
 from app.modules.transactions.schemas import (
@@ -165,7 +166,11 @@ async def create_transaction(
     await _validate_refs(
         session, workspace_id, data.account_id, data.category_id, data.kind, True
     )
+    book = await categorization.load_book(session, workspace_id)
+    suggestion = categorization.suggest(book, data.description, data.kind)
+
     transaction = Transaction(
+        id=uuid.uuid4(),
         workspace_id=workspace_id,
         account_id=data.account_id,
         category_id=data.category_id,
@@ -180,6 +185,19 @@ async def create_transaction(
         categorization_source="manual" if data.category_id else "none",
     )
     session.add(transaction)
+    await session.flush()  # a transação precisa existir antes do registro de feedback
+    if data.category_id:
+        categorization.learn(
+            session,
+            book,
+            workspace_id=workspace_id,
+            user_id=user_id,
+            description=data.description,
+            transaction_kind=data.kind,
+            category_id=data.category_id,
+            suggested_category_id=suggestion.category_id if suggestion else None,
+            transaction_id=transaction.id,
+        )
     await session.flush()
     return await get_transaction(session, workspace_id, transaction.id)
 
@@ -189,8 +207,10 @@ async def update_transaction(
     workspace_id: uuid.UUID,
     transaction: Transaction,
     data: TransactionUpdate,
+    user_id: uuid.UUID | None = None,
 ) -> Transaction:
     changes = data.model_dump(exclude_unset=True)
+    previous_category = transaction.category_id
     # Campos obrigatórios não podem ser "limpos".
     for required in ("account_id", "date", "description", "amount", "kind"):
         if required in changes and changes[required] is None:
@@ -234,8 +254,23 @@ async def update_transaction(
         if field == "notes":
             value = value or None
         setattr(transaction, field, value)
-    if "category_id" in changes:
+    if "category_id" in changes and changes["category_id"] != previous_category:
         transaction.categorization_source = "manual" if changes["category_id"] else "none"
+        if changes["category_id"]:
+            # Retroalimentação: a escolha do usuário vira (ou corrige) uma regra.
+            await session.flush()
+            book = await categorization.load_book(session, workspace_id)
+            categorization.learn(
+                session,
+                book,
+                workspace_id=workspace_id,
+                user_id=user_id,
+                description=transaction.description,
+                transaction_kind=transaction.kind,
+                category_id=changes["category_id"],
+                suggested_category_id=previous_category,
+                transaction_id=transaction.id,
+            )
 
     await session.flush()
     return await get_transaction(session, workspace_id, transaction.id)

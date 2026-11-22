@@ -3,6 +3,7 @@
 import { LogoutIcon, UserIcon, UsersIcon } from "@/components/icons";
 import { AccountsCard } from "@/components/settings/accounts-card";
 import { CategoriesCard } from "@/components/settings/categories-card";
+import { CategorizationCard } from "@/components/settings/categorization-card";
 import { Card, PageHeader } from "@/components/ui";
 import { useAuth, workspaceLabel } from "@/lib/auth-context";
 
@@ -21,6 +22,7 @@ export default function SettingsPage() {
       <div className="grid gap-4 lg:grid-cols-2">
         <AccountsCard />
         <CategoriesCard />
+        <CategorizationCard />
 
         <Card>
           <h2 className="text-base font-semibold">Perfil</h2>

@@ -11,6 +11,9 @@ import { api, toQuery } from "./api";
 import { useAuth } from "./auth-context";
 import type {
   Account,
+  CategorizationRule,
+  CategorizationStats,
+  CategorySuggestion,
   ImportBatch,
   ImportItem,
   ImportPreview,
@@ -21,6 +24,7 @@ import type {
   Transaction,
   TransactionFilters,
   TransactionInput,
+  TransactionKind,
   TransactionPage,
 } from "./types";
 
@@ -107,7 +111,10 @@ export function useSaveTransaction() {
       id
         ? api<Transaction>(`/transactions/${id}`, { method: "PATCH", json: input })
         : api<Transaction>("/transactions", { method: "POST", json: input }),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["transactions", ws] }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["transactions", ws] });
+      qc.invalidateQueries({ queryKey: ["categorization", ws] });
+    },
   });
 }
 
@@ -163,6 +170,7 @@ export function useCommitImport() {
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["transactions", ws] });
       qc.invalidateQueries({ queryKey: ["imports", ws] });
+      qc.invalidateQueries({ queryKey: ["categorization", ws] });
     },
   });
 }
@@ -175,6 +183,54 @@ export function useRevertImport() {
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["transactions", ws] });
       qc.invalidateQueries({ queryKey: ["imports", ws] });
+    },
+  });
+}
+
+// ------------------------------------------------------ categorização
+
+export function suggestCategory(description: string, kind: TransactionKind) {
+  return api<CategorySuggestion>(`/categorization/suggest${toQuery({ description, kind })}`);
+}
+
+/** Fontes que vêm do histórico do usuário (e não de palavras-chave fixas). */
+export function isLearned(source: string | null | undefined): boolean {
+  return source === "rule_exact" || source === "rule_contains" || source === "similarity";
+}
+
+export function useCategorizationStats() {
+  const ws = useWorkspaceKey();
+  return useQuery({
+    queryKey: ["categorization", ws, "stats"],
+    queryFn: () => api<CategorizationStats>("/categorization/stats"),
+  });
+}
+
+export function useCategorizationRules() {
+  const ws = useWorkspaceKey();
+  return useQuery({
+    queryKey: ["categorization", ws, "rules"],
+    queryFn: () => api<CategorizationRule[]>("/categorization/rules"),
+  });
+}
+
+export function useDeleteRule() {
+  const ws = useWorkspaceKey();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => api<void>(`/categorization/rules/${id}`, { method: "DELETE" }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["categorization", ws] }),
+  });
+}
+
+export function useApplyRules() {
+  const ws = useWorkspaceKey();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: () => api<{ updated: number }>("/categorization/apply", { method: "POST" }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["categorization", ws] });
+      qc.invalidateQueries({ queryKey: ["transactions", ws] });
     },
   });
 }

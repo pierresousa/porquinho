@@ -23,7 +23,7 @@ from app.modules.accounts.models import FinancialAccount
 from app.modules.accounts.service import get_account
 from app.modules.auth.models import User
 from app.modules.categories.models import Category
-from app.modules.categories.seed import SYSTEM_CATEGORIES, system_category_id
+from app.modules.categorization import service as categorization
 from app.modules.imports.models import ImportBatch
 from app.modules.imports.parsing import (
     ParsedTransaction,
@@ -34,6 +34,7 @@ from app.modules.imports.parsing import (
 from app.modules.imports.parsing.enrich import enrich
 from app.modules.imports.schemas import (
     ImportBatchOut,
+    ImportItem,
     ImportCommitIn,
     ImportCommitOut,
     ImportPreviewOut,
@@ -53,7 +54,6 @@ from app.shared.errors import (
 MAX_UPLOAD_BYTES = 5 * 1024 * 1024
 CENT = Decimal("0.01")
 INSTITUTION_LABEL = {"nubank": "Nubank", "itau": "Itaú", "other": "outro banco"}
-_SYSTEM_SLUGS = {(kind, slug) for kind, slug, *_ in SYSTEM_CATEGORIES}
 
 
 # ------------------------------------------------------------------ upload
@@ -96,15 +96,6 @@ def dedup_hashes(account_id: uuid.UUID, txs: Sequence[ParsedTransaction]) -> lis
         raw = f"{account_id}|{key[0]}|{key[1]}|{occurrence}"
         result.append(hashlib.sha256(raw.encode()).hexdigest())
     return result
-
-
-def _category_for_hint(tx: ParsedTransaction) -> uuid.UUID | None:
-    if not tx.category_hint or tx.kind not in {"income", "expense", "refund"}:
-        return None
-    kind = "income" if tx.kind == "income" else "expense"
-    if (kind, tx.category_hint) not in _SYSTEM_SLUGS:
-        return None
-    return system_category_id(kind, tx.category_hint)
 
 
 async def _active_hashes(session: AsyncSession, workspace_id: uuid.UUID, hashes: list[str]) -> set[str]:
@@ -197,8 +188,10 @@ async def preview(
         for day, amount in rows:
             manual[(day, amount)] += 1
 
+    book = await categorization.load_book(session, ctx.workspace.id)
     items: list[PreviewItem] = []
     for tx, dedup_hash in zip(txs, hashes, strict=True):
+        suggestion = categorization.suggest(book, tx.description, tx.kind, tx.category_hint)
         if dedup_hash in existing:
             status = "duplicate"
         elif manual[(tx.date, tx.amount)] > 0:
@@ -213,7 +206,9 @@ async def preview(
                 description=(tx.description or "Lançamento")[:500],
                 amount=tx.amount,
                 kind=tx.kind,
-                category_id=_category_for_hint(tx),
+                category_id=suggestion.category_id if suggestion else None,
+                suggested_category_id=suggestion.category_id if suggestion else None,
+                suggestion_source=suggestion.source if suggestion else None,
                 installment_no=tx.installment_no,
                 installment_total=tx.installment_total,
                 external_id=tx.external_id,
@@ -302,8 +297,13 @@ async def commit(
     session.add(batch)
     await session.flush()
 
-    session.add_all(
-        Transaction(
+    book = await categorization.load_book(session, workspace_id)
+    created: list[tuple[Transaction, ImportItem]] = []
+    for item in to_insert:
+        kept = item.category_id is not None and item.category_id == item.suggested_category_id
+        source = (item.suggestion_source or "import") if kept else ("manual" if item.category_id else "none")
+        transaction = Transaction(
+            id=uuid.uuid4(),
             workspace_id=workspace_id,
             account_id=account.id,
             category_id=item.category_id,
@@ -316,17 +316,33 @@ async def commit(
             notes=item.notes or None,
             installment_no=item.installment_no,
             installment_total=item.installment_total,
-            categorization_source="import" if item.category_id else "none",
+            categorization_source=source,
             dedup_hash=item.dedup_hash,
             external_id=item.external_id,
         )
-        for item in to_insert
-    )
+        session.add(transaction)
+        created.append((transaction, item))
     try:
         await session.flush()
     except IntegrityError:
         await session.rollback()
         raise Conflict("Estes lançamentos acabaram de ser importados. Atualize a página.") from None
+
+    # Retroalimentação: cada categoria confirmada ou corrigida na revisão ensina as regras.
+    for transaction, item in created:
+        if item.category_id is not None:
+            categorization.learn(
+                session,
+                book,
+                workspace_id=workspace_id,
+                user_id=ctx.user.id,
+                description=item.description,
+                transaction_kind=item.kind,
+                category_id=item.category_id,
+                suggested_category_id=item.suggested_category_id,
+                transaction_id=transaction.id,
+            )
+    await session.flush()
 
     return ImportCommitOut(batch_id=batch.id, imported=len(to_insert), skipped=batch.rows_skipped)
 
