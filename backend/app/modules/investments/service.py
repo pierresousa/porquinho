@@ -121,8 +121,9 @@ def included_in(moves: list[ReserveMovement], flow: ReserveMovement) -> dt.date 
 
 
 def _after_last_snapshot(moves: list[ReserveMovement], day: dt.date) -> bool:
+    """Uma movimentação criada agora com essa data entra depois da última foto do saldo?"""
     snaps = [m for m in moves if _is_snapshot(m)]
-    return not snaps or day > snaps[-1].date
+    return not snaps or (day, dt.datetime.now(dt.UTC)) > _key(snaps[-1])
 
 
 def _of(moves: list[ReserveMovement], user_id: uuid.UUID) -> list[ReserveMovement]:
