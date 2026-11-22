@@ -6,7 +6,7 @@ Gestão financeira pessoal, familiar e de investimentos — web responsiva (desk
 |---|---|---|
 | `frontend/` | Next.js 16 (App Router) · React 19 · TypeScript · Tailwind CSS 4 | Vercel |
 | `backend/` | FastAPI · SQLAlchemy 2 (async) · Alembic · Pydantic 2 | Render |
-| Banco | PostgreSQL 16 | Neon (ou Supabase) |
+| Banco | PostgreSQL 17 | Neon (ou Supabase) |
 
 ## Estado atual: Fase 1
 
