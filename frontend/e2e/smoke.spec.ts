@@ -36,7 +36,7 @@ test("cadastro, conta, lancamento e sair", async ({ page }, testInfo) => {
   await expect(page.locator("text=Café E2E >> visible=true").first()).toBeVisible();
 
   // Outras telas cheias de tabelas/abas também não podem vazar na largura
-  for (const path of ["/investimentos", "/simulador", "/importar"]) {
+  for (const path of ["/investimentos", "/planejamento", "/relatorios", "/importar"]) {
     await page.goto(path);
     await expect(page.locator("main h1").first()).toBeVisible();
     await expectNoHorizontalScroll(page);

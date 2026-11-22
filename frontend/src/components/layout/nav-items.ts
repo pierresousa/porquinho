@@ -1,7 +1,8 @@
 import type { ComponentType, SVGProps } from "react";
 
 import {
-  CalculatorIcon,
+  CalendarIcon,
+  ChartBarIcon,
   HomeIcon,
   ListIcon,
   SlidersIcon,
@@ -21,8 +22,9 @@ export interface NavItem {
 export const NAV_ITEMS: NavItem[] = [
   { href: "/dashboard", label: "Dashboard", shortLabel: "Início", icon: HomeIcon, mobile: true },
   { href: "/transacoes", label: "Transações", shortLabel: "Extrato", icon: ListIcon, mobile: true },
-  { href: "/importar", label: "Importar extrato", shortLabel: "Importar", icon: UploadIcon, mobile: true },
-  { href: "/simulador", label: "Simulador de compras", shortLabel: "Simular", icon: CalculatorIcon, mobile: true },
+  { href: "/relatorios", label: "Relatórios", shortLabel: "Relatórios", icon: ChartBarIcon, mobile: true },
+  { href: "/planejamento", label: "Planejamento", shortLabel: "Planejar", icon: CalendarIcon, mobile: true },
+  { href: "/importar", label: "Importar extrato", shortLabel: "Importar", icon: UploadIcon, mobile: false },
   { href: "/investimentos", label: "Investimentos", shortLabel: "Investir", icon: TrendingIcon, mobile: true },
   { href: "/configuracoes", label: "Configurações", shortLabel: "Ajustes", icon: SlidersIcon, mobile: false },
 ];

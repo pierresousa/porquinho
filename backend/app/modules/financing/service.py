@@ -7,6 +7,7 @@ from dataclasses import dataclass
 from decimal import Decimal
 
 from sqlalchemy import select
+from starlette.concurrency import run_in_threadpool
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
@@ -30,8 +31,8 @@ from app.modules.financing.schemas import (
     ScheduleRow,
 )
 from app.modules.imports.parsing.pdf import page_texts, with_pdf
-from app.modules.imports.parsing.types import StatementError
-from app.shared.errors import InvalidInput, NotFound
+from app.modules.imports.parsing.types import PasswordRequired, StatementError
+from app.shared.errors import InvalidInput, NotFound, PasswordRequiredError
 
 ZERO = Decimal("0.00")
 INDEX_SAMPLE = 3
@@ -354,7 +355,12 @@ def _estimates(contract: ImportContract) -> tuple[Decimal, Decimal, Decimal | No
 async def preview_import(
     session: AsyncSession, workspace_id: uuid.UUID, data: bytes, password: str | None
 ) -> ImportPreviewOut:
-    parsed = _parse(data, password)
+    try:
+        parsed = await run_in_threadpool(_parse, data, password)
+    except PasswordRequired as exc:
+        raise PasswordRequiredError(str(exc)) from None
+    except StatementError as exc:
+        raise InvalidInput(str(exc)) from None
     contract = ImportContract(
         lender=parsed.lender,
         system=parsed.system,

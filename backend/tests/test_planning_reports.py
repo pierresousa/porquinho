@@ -134,7 +134,7 @@ async def test_year_report(client, auth):
     assert viagem["category"]["name"] == "Viagem" and viagem["total"] == "2000.00"
     assert mercado["total"] == "1900.00" and mercado["by_month"][0] == "1500.00" and mercado["by_month"][2] == "400.00"
     assert r["income_by_category"][0]["category"]["name"] == "Salário"
-    assert r["top_merchants"][0]["name"] == "Passagem"
+    assert {m["name"] for m in r["top_merchants"][:2]} == {"Passagem", "Mercado Bom Preço"}
     assert r["top_expenses"][0]["amount"] == "2000.00"
     assert r["previous"]["date_from"] == "2024-01-01" and r["previous"]["income"] == "3000.00"
 

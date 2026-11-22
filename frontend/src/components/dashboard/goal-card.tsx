@@ -148,7 +148,7 @@ export function GoalCard({ data }: { data: Dashboard }) {
 
       {!editing && goal.status === "no_income" && (
         <p className="mt-4 text-sm text-zinc-500">
-          Sem ganhos lançados neste período. Lance seus ganhos ou cadastre uma promessa de salário no Simulador.
+          Sem ganhos lançados neste período. Lance seus ganhos ou cadastre uma promessa de salário em Planejamento.
         </p>
       )}
       {!editing && goal.status === "no_goal" && !canEdit && (

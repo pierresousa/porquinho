@@ -10,6 +10,17 @@ import {
 import { api, toQuery } from "./api";
 import { useAuth } from "./auth-context";
 import type {
+  Bill,
+  BillInput,
+  ExtraMode,
+  ExtraSimulation,
+  FinancingContract,
+  FinancingDetail,
+  FinancingImportPreview,
+  FinancingInput,
+  FinancingSummary,
+  Projection,
+  Report,
   Account,
   BtcAnalysis,
   CategorizationRule,
@@ -501,4 +512,140 @@ export function useBtcAnalysis(range: string, currency: "usd" | "brl") {
     staleTime: 15 * 60 * 1000,
     placeholderData: keepPreviousData,
   });
+}
+
+// ------------------------------------------------- relatórios e planejamento
+
+export function useReport(params: { year?: number; date_from?: string; date_to?: string }) {
+  const ws = useWorkspaceKey();
+  return useQuery({
+    queryKey: ["report", ws, params],
+    queryFn: () => api<Report>(`/reports${toQuery(params)}`),
+    placeholderData: keepPreviousData,
+  });
+}
+
+export function useProjection(months: number, variable: number | null, enabled = true) {
+  const ws = useWorkspaceKey();
+  return useQuery({
+    queryKey: ["projection", ws, months, variable],
+    queryFn: () => api<Projection>(`/projection${toQuery({ months, variable: variable ?? undefined })}`),
+    placeholderData: keepPreviousData,
+    enabled,
+  });
+}
+
+export function useBills() {
+  const ws = useWorkspaceKey();
+  return useQuery({ queryKey: ["bills", ws], queryFn: () => api<Bill[]>("/bills") });
+}
+
+function usePlanningMutation<TInput, TOut>(fn: (input: TInput) => Promise<TOut>, keys: string[]) {
+  const ws = useWorkspaceKey();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: fn,
+    onSuccess: () => {
+      for (const key of [...keys, "projection"]) qc.invalidateQueries({ queryKey: [key, ws] });
+    },
+  });
+}
+
+export function useCreateBill() {
+  return usePlanningMutation((input: BillInput) => api<Bill>("/bills", { method: "POST", json: input }), ["bills"]);
+}
+
+export function useUpdateBill() {
+  return usePlanningMutation(
+    ({ id, patch }: { id: string; patch: Partial<BillInput> & { is_active?: boolean } }) =>
+      api<Bill>(`/bills/${id}`, { method: "PATCH", json: patch }),
+    ["bills"],
+  );
+}
+
+export function useDeleteBill() {
+  return usePlanningMutation((id: string) => api<void>(`/bills/${id}`, { method: "DELETE" }), ["bills"]);
+}
+
+// ------------------------------------------------------------ financiamentos
+
+export function useFinancings() {
+  const ws = useWorkspaceKey();
+  return useQuery({ queryKey: ["financings", ws], queryFn: () => api<FinancingSummary[]>("/financings") });
+}
+
+export function useFinancing(id: string | null) {
+  const ws = useWorkspaceKey();
+  return useQuery({
+    queryKey: ["financings", ws, id],
+    queryFn: () => api<FinancingDetail>(`/financings/${id}`),
+    enabled: Boolean(id),
+  });
+}
+
+const FIN_KEYS = ["financings"];
+
+export function useCreateFinancing() {
+  return usePlanningMutation(
+    (input: FinancingInput) => api<FinancingDetail>("/financings", { method: "POST", json: input }),
+    FIN_KEYS,
+  );
+}
+
+export function useUpdateFinancing() {
+  return usePlanningMutation(
+    ({ id, patch }: { id: string; patch: Partial<FinancingInput> & { is_active?: boolean } }) =>
+      api<FinancingDetail>(`/financings/${id}`, { method: "PATCH", json: patch }),
+    FIN_KEYS,
+  );
+}
+
+export function useDeleteFinancing() {
+  return usePlanningMutation((id: string) => api<void>(`/financings/${id}`, { method: "DELETE" }), FIN_KEYS);
+}
+
+export function useAddExtra() {
+  return usePlanningMutation(
+    ({ id, ...body }: { id: string; date: string; amount: string; mode: ExtraMode }) =>
+      api<FinancingDetail>(`/financings/${id}/extras`, { method: "POST", json: body }),
+    FIN_KEYS,
+  );
+}
+
+export function useDeleteFinancingEntry() {
+  return usePlanningMutation(
+    ({ id, entryId }: { id: string; entryId: string }) =>
+      api<FinancingDetail>(`/financings/${id}/entries/${entryId}`, { method: "DELETE" }),
+    FIN_KEYS,
+  );
+}
+
+export function useSimulateExtra() {
+  return useMutation({
+    mutationFn: ({ id, ...body }: { id: string; amount: string; mode: ExtraMode }) =>
+      api<ExtraSimulation>(`/financings/${id}/simulate-extra`, { method: "POST", json: body }),
+  });
+}
+
+export function previewFinancingImport(file: File, password?: string) {
+  const headers: Record<string, string> = { "Content-Type": "application/octet-stream" };
+  if (password) headers["X-File-Password"] = encodeURIComponent(password);
+  return api<FinancingImportPreview>("/financings/import/preview", { method: "POST", body: file, headers });
+}
+
+export function useCommitFinancingImport() {
+  return usePlanningMutation(
+    (input: {
+      financing_id: string | null;
+      name: string;
+      index_monthly_pct: string;
+      monthly_fees: string;
+      contract: FinancingContract;
+    }) =>
+      api<{ financing_id: string; created: boolean; entries_added: number; entries_updated: number }>(
+        "/financings/import",
+        { method: "POST", json: input },
+      ),
+    FIN_KEYS,
+  );
 }
