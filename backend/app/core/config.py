@@ -54,7 +54,18 @@ class Settings(BaseSettings):
     etherscan_api_key: str | None = None  # Ethereum, Arbitrum, Polygon (plano grátis)
     routescan_api_key: str | None = None  # Base (funciona sem chave no plano grátis)
     coingecko_api_key: str | None = None  # opcional (Demo key) — cotação atual
-    brapi_token: str | None = None  # opcional: cotações da B3 pela brapi.dev (reserva se o Yahoo falhar)
+    brapi_token: str | None = None
+    # Login com Google (opcional). Callback: {public_app_url}/api/v1/auth/google/callback
+    google_client_id: str | None = None
+    google_client_secret: str | None = None
+    # Endereço público do app (frontend). Usado nos links de e-mail e no retorno do Google.
+    public_app_url: str | None = None  # padrão: a primeira origem de CORS_ORIGINS
+    # E-mail transacional (recuperação de senha) via API HTTP da Brevo — o Render grátis bloqueia SMTP.
+    brevo_api_key: str | None = None
+    email_from: str | None = None
+    email_from_name: str = "Porquinho"
+    # Monitoramento de erros (opcional): DSN do Sentry.
+    sentry_dsn: str | None = None  # opcional: cotações da B3 pela brapi.dev (reserva se o Yahoo falhar)
 
     @model_validator(mode="after")
     def _check_production(self) -> "Settings":
@@ -64,6 +75,11 @@ class Settings(BaseSettings):
             if not self.cookie_secure:
                 raise ValueError("COOKIE_SECURE deve ser true em produção.")
         return self
+
+    @property
+    def app_url(self) -> str:
+        url = self.public_app_url or (self.cors_origin_list or ["http://localhost:3000"])[0]
+        return url.rstrip("/")
 
     @property
     def cors_origin_list(self) -> list[str]:

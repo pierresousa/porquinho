@@ -23,3 +23,17 @@ services:
         value: "true"
       - key: ETHERSCAN_API_KEY
         sync: false # opcional: Ethereum, Arbitrum e Polygon
+      - key: PUBLIC_APP_URL
+        sync: false # endereço do app na Vercel (links de e-mail e retorno do Google)
+      - key: GOOGLE_CLIENT_ID
+        sync: false # opcional: login com Google
+      - key: GOOGLE_CLIENT_SECRET
+        sync: false
+      - key: BREVO_API_KEY
+        sync: false # opcional: e-mail de recuperação de senha
+      - key: EMAIL_FROM
+        sync: false
+      - key: SENTRY_DSN
+        sync: false # opcional: monitoramento de erros
+      - key: BRAPI_TOKEN
+        sync: false # opcional: cotação reserva da B3

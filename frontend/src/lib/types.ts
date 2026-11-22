@@ -8,6 +8,7 @@ export interface User {
   id: string;
   name: string;
   email: string;
+  has_password?: boolean;
 }
 
 export interface Workspace {
@@ -373,8 +374,9 @@ export interface CryptoWallet {
   explorer_url: string;
   last_synced_at: string | null;
   last_sync_error: string | null;
-  balances: { asset: string; quantity: string; value_brl: string | null; priced: boolean }[];
+  balances: { asset: string; quantity: string; value_brl: string | null; value_usd: string | null; priced: boolean }[];
   value_brl: string | null;
+  value_usd: string | null;
   reported_native_balance: string | null;
   native_mismatch: boolean;
 }
@@ -392,6 +394,10 @@ export interface CryptoAsset {
   pnl_brl: string | null;
   pnl_pct: string | null;
   cost_complete: boolean;
+  cost_basis_usd: string | null;
+  value_usd: string | null;
+  pnl_usd: string | null;
+  pnl_pct_usd: string | null;
 }
 
 export interface CryptoPeriodAsset {
@@ -404,6 +410,7 @@ export interface CryptoPeriodAsset {
   average_usd: string | null;
   sold_quantity: string;
   sold_brl: string | null;
+  sold_usd: string | null;
   complete: boolean;
 }
 
@@ -425,6 +432,9 @@ export interface CryptoPortfolio {
   value_brl: string;
   cost_brl: string;
   pnl_brl: string;
+  value_usd: string;
+  cost_usd: string;
+  pnl_usd: string;
   prices_available: boolean;
   period: { date_from: string; date_to: string; assets: CryptoPeriodAsset[] } | null;
   warnings: CryptoWarning[];

@@ -319,8 +319,11 @@ async def portfolio(
         symbol = priced_asset[asset]
         price_usd, price_brl = quotes.get(symbol, (None, None))
         value = qty * price_brl if price_brl is not None else None
+        value_usd = qty * price_usd if price_usd is not None else None
         cost_brl = s["brl"] if s["complete"] else None
+        cost_usd = s["usd"] if s["complete"] else None
         pnl = value - cost_brl if value is not None and cost_brl is not None else None
+        pnl_usd = value_usd - cost_usd if value_usd is not None and cost_usd is not None else None
         assets.append(
             AssetPosition(
                 asset=asset,
@@ -335,6 +338,10 @@ async def portfolio(
                 pnl_brl=_round(pnl),
                 pnl_pct=(pnl / cost_brl).quantize(Decimal("0.0001")) if pnl is not None and cost_brl else None,
                 cost_complete=s["complete"],
+                cost_basis_usd=_round(cost_usd),
+                value_usd=_round(value_usd),
+                pnl_usd=_round(pnl_usd),
+                pnl_pct_usd=(pnl_usd / cost_usd).quantize(Decimal("0.0001")) if pnl_usd is not None and cost_usd else None,
             )
         )
     assets.sort(key=lambda a: a.value_brl or ZERO, reverse=True)
@@ -348,15 +355,20 @@ async def portfolio(
         chain = CHAINS[w.chain]
         balances = []
         total = ZERO
+        total_usd = ZERO
         for asset, qty in sorted(per_wallet.get(w.id, {}).items()):
             if qty <= QTY_TOLERANCE:
                 continue
             symbol = priced_asset.get(asset)
-            price = quotes.get(symbol, (None, None))[1] if symbol else None
+            usd_price, price = quotes.get(symbol, (None, None)) if symbol else (None, None)
             value = qty * price if price is not None else None
+            value_usd = qty * usd_price if usd_price is not None else None
             if value is not None:
                 total += value
-            balances.append(WalletBalance(asset=asset, quantity=_clean(qty), value_brl=_round(value), priced=symbol is not None))
+            if value_usd is not None:
+                total_usd += value_usd
+            balances.append(WalletBalance(asset=asset, quantity=_clean(qty), value_brl=_round(value),
+                                          value_usd=_round(value_usd), priced=symbol is not None))
         native_calc = per_wallet.get(w.id, {}).get(chain.native_symbol, ZERO)
         mismatch = (
             w.reported_native_balance is not None
@@ -367,6 +379,7 @@ async def portfolio(
                 id=w.id, chain=w.chain, chain_name=chain.name, address=w.address, label=w.label,
                 explorer_url=f"{chain.explorer}{w.address}", last_synced_at=w.last_synced_at,
                 last_sync_error=w.last_sync_error, balances=balances, value_brl=_round(total),
+                value_usd=_round(total_usd),
                 reported_native_balance=_clean(w.reported_native_balance) if w.reported_native_balance is not None else None,
                 native_mismatch=mismatch,
             )
@@ -377,7 +390,8 @@ async def portfolio(
         start = date_from or dt.date(2009, 1, 1)
         end = date_to or dt.date.today()
         stats: dict[str, dict] = defaultdict(
-            lambda: {"buys": 0, "qty": ZERO, "brl": ZERO, "usd": ZERO, "sold": ZERO, "sold_brl": ZERO, "complete": True}
+            lambda: {"buys": 0, "qty": ZERO, "brl": ZERO, "usd": ZERO, "sold": ZERO, "sold_brl": ZERO,
+                     "sold_usd": ZERO, "complete": True}
         )
         for m in movements:
             day = m.occurred_at.astimezone(dt.UTC).date()
@@ -398,6 +412,8 @@ async def portfolio(
                 st["sold"] += m.quantity
                 if m.price_brl is not None:
                     st["sold_brl"] += m.quantity * m.price_brl
+                if m.price_usd is not None:
+                    st["sold_usd"] += m.quantity * m.price_usd
         period = PeriodOut(
             date_from=start,
             date_to=end,
@@ -413,6 +429,7 @@ async def portfolio(
                         average_usd=_round(st["usd"] / st["qty"]) if st["complete"] and st["qty"] > 0 else None,
                         sold_quantity=_clean(st["sold"]),
                         sold_brl=_round(st["sold_brl"]),
+                        sold_usd=_round(st["sold_usd"]),
                         complete=st["complete"],
                     )
                     for a, st in stats.items()
@@ -424,6 +441,8 @@ async def portfolio(
 
     value_total = sum((a.value_brl or ZERO for a in assets), ZERO)
     cost_total = sum((a.cost_basis_brl or ZERO for a in assets if a.value_brl is not None), ZERO)
+    value_total_usd = sum((a.value_usd or ZERO for a in assets), ZERO)
+    cost_total_usd = sum((a.cost_basis_usd or ZERO for a in assets if a.value_usd is not None), ZERO)
     return PortfolioOut(
         assets=assets,
         other_tokens=other_tokens,
@@ -431,6 +450,9 @@ async def portfolio(
         value_brl=_round(value_total),
         cost_brl=_round(cost_total),
         pnl_brl=_round(value_total - cost_total),
+        value_usd=_round(value_total_usd),
+        cost_usd=_round(cost_total_usd),
+        pnl_usd=_round(value_total_usd - cost_total_usd),
         prices_available=bool(quotes) or not symbols,
         period=period,
         warnings=sorted(warnings, key=lambda w: w.date, reverse=True)[:50],

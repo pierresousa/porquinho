@@ -26,6 +26,7 @@ class UserOut(BaseModel):
     id: uuid.UUID
     name: str
     email: str
+    has_password: bool = True
 
 
 class TokenOut(BaseModel):
@@ -41,5 +42,20 @@ class MeOut(BaseModel):
 
 
 class ChangePasswordIn(BaseModel):
-    current_password: Annotated[str, StringConstraints(min_length=1, max_length=128)]
+    # Opcional só para quem entrou com o Google e ainda não tem senha.
+    current_password: Annotated[str, StringConstraints(max_length=128)] | None = None
     new_password: NewPassword
+
+
+class ForgotPasswordIn(BaseModel):
+    email: EmailStr
+
+
+class ResetPasswordIn(BaseModel):
+    token: Annotated[str, StringConstraints(min_length=20, max_length=200)]
+    new_password: NewPassword
+
+
+class ProvidersOut(BaseModel):
+    google: bool
+    password_reset_email: bool

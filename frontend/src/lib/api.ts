@@ -175,3 +175,22 @@ export async function downloadFile(path: string, fallbackName: string): Promise<
   link.remove();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
+
+/** Avisa o servidor de um erro na tela (aparece no log do Render e no Sentry, se ativo). Nunca lança. */
+export function reportClientError(error: Error & { digest?: string }): void {
+  try {
+    void fetch(`${API_PREFIX}/client-errors`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      keepalive: true,
+      body: JSON.stringify({
+        message: `${error.name}: ${error.message}`.slice(0, 500),
+        digest: error.digest ?? null,
+        path: window.location.pathname.slice(0, 200),
+        stack: error.stack?.slice(0, 4000) ?? null,
+      }),
+    }).catch(() => undefined);
+  } catch {
+    /* sem rede: ignora */
+  }
+}

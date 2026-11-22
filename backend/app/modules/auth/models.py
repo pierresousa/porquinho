@@ -14,7 +14,13 @@ class User(UUIDPkMixin, TimestampMixin, Base):
     name: Mapped[str] = mapped_column(String(120))
     # Sempre gravado em minúsculas (normalizado no service).
     email: Mapped[str] = mapped_column(String(320), unique=True)
-    password_hash: Mapped[str] = mapped_column(String(255))
+    # Nulo para quem só entra com o Google (pode definir uma senha depois).
+    password_hash: Mapped[str | None] = mapped_column(String(255))
+    google_sub: Mapped[str | None] = mapped_column(String(64), unique=True)
+
+    @property
+    def has_password(self) -> bool:
+        return self.password_hash is not None
 
 
 class RefreshToken(UUIDPkMixin, Base):
@@ -37,3 +43,15 @@ class RefreshToken(UUIDPkMixin, Base):
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )
+
+
+class PasswordResetToken(UUIDPkMixin, Base):
+    """Link de redefinição de senha: guardamos só o hash; vale 30 minutos e uma única vez."""
+
+    __tablename__ = "password_reset_tokens"
+
+    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    token_hash: Mapped[str] = mapped_column(String(64), unique=True)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

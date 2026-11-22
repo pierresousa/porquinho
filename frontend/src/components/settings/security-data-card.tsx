@@ -8,6 +8,8 @@ import { useAuth, workspaceLabel } from "@/lib/auth-context";
 import type { TokenResponse } from "@/lib/types";
 
 export function PasswordCard() {
+  const { user, reload } = useAuth();
+  const hasPassword = user?.has_password !== false;
   const [current, setCurrent] = useState("");
   const [next, setNext] = useState("");
   const [loading, setLoading] = useState(false);
@@ -24,12 +26,18 @@ export function PasswordCard() {
     try {
       const tokens = await api<TokenResponse>("/auth/change-password", {
         method: "POST",
-        json: { current_password: current, new_password: next },
+        json: { current_password: hasPassword ? current : null, new_password: next },
       });
       setAccessToken(tokens.access_token);
+      if (!hasPassword) await reload();
       setCurrent("");
       setNext("");
-      setMessage({ ok: true, text: "Senha alterada. As sessões em outros aparelhos foram encerradas." });
+      setMessage({
+        ok: true,
+        text: hasPassword
+          ? "Senha alterada. As sessões em outros aparelhos foram encerradas."
+          : "Senha criada. Agora você também pode entrar com e-mail e senha.",
+      });
     } catch (err) {
       setMessage({ ok: false, text: err instanceof ApiError ? err.message : "Não foi possível alterar a senha." });
     } finally {
@@ -40,12 +48,17 @@ export function PasswordCard() {
   return (
     <Card>
       <h2 className="text-base font-semibold">Senha</h2>
+      {!hasPassword && (
+        <p className="mt-1 text-sm text-zinc-500">Você entra com o Google. Se quiser, crie uma senha para entrar também por e-mail.</p>
+      )}
       <form onSubmit={onSubmit} className="mt-3 space-y-3" noValidate>
         {message && (message.ok ? <p className="text-sm text-emerald-700">✓ {message.text}</p> : <Alert>{message.text}</Alert>)}
-        <Field id="pw-current" label="Senha atual" type="password" autoComplete="current-password" value={current} onChange={(e) => setCurrent(e.target.value)} />
+        {hasPassword && (
+          <Field id="pw-current" label="Senha atual" type="password" autoComplete="current-password" value={current} onChange={(e) => setCurrent(e.target.value)} />
+        )}
         <Field id="pw-new" label="Nova senha" type="password" autoComplete="new-password" hint="Mínimo de 8 caracteres." value={next} onChange={(e) => setNext(e.target.value)} />
-        <Button type="submit" loading={loading} disabled={!current || !next}>
-          Alterar senha
+        <Button type="submit" loading={loading} disabled={(hasPassword && !current) || !next}>
+          {hasPassword ? "Alterar senha" : "Criar senha"}
         </Button>
       </form>
     </Card>

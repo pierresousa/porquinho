@@ -98,3 +98,16 @@ export function formatMonthShort(yyyymm: string): string {
   const label = new Intl.DateTimeFormat("pt-BR", { month: "short" }).format(new Date(y, m - 1, 1));
   return `${label.replace(".", "")}/${String(y).slice(2)}`;
 }
+
+const usd = new Intl.NumberFormat("pt-BR", { style: "currency", currency: "USD" });
+
+export function formatUSD(value: string | number): string {
+  const n = typeof value === "string" ? Number(value) : value;
+  return usd.format(Number.isFinite(n) ? n : 0);
+}
+
+export type Currency = "brl" | "usd";
+
+export function formatMoney(value: string | number, currency: Currency): string {
+  return currency === "usd" ? formatUSD(value) : formatBRL(value);
+}

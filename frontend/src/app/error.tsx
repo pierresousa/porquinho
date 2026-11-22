@@ -3,10 +3,12 @@
 import { useEffect } from "react";
 
 import { PiggyLogo } from "@/components/icons";
+import { reportClientError } from "@/lib/api";
 
 export default function ErrorPage({ error, reset }: { error: Error & { digest?: string }; reset: () => void }) {
   useEffect(() => {
     console.error(error);
+    reportClientError(error);
   }, [error]);
 
   return (

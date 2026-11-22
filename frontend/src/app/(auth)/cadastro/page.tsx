@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 
+import { GoogleButton } from "@/components/auth/google-button";
 import { Alert, Button, Field } from "@/components/ui";
 import { useSubmit } from "@/components/use-submit";
 import { useAuth } from "@/lib/auth-context";
@@ -26,6 +27,7 @@ export default function RegisterPage() {
   return (
     <form onSubmit={onSubmit} className="space-y-4" noValidate>
       <h1 className="text-lg font-semibold">Criar conta</h1>
+      <GoogleButton label="Criar conta com Google" />
       {error && <Alert>{error}</Alert>}
       <Field
         id="name"
