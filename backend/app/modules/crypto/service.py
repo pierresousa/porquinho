@@ -12,7 +12,7 @@ import uuid
 from collections import defaultdict
 from decimal import Decimal
 
-from sqlalchemy import select, update
+from sqlalchemy import or_, select, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -154,11 +154,20 @@ async def sync_wallet(session: AsyncSession, wallet: CryptoWallet) -> SyncOut:
     return SyncOut(ok=True, new_movements=inserted, error=None)
 
 
-async def sync_workspace(session: AsyncSession, workspace_id: uuid.UUID | None = None) -> int:
-    stmt = select(CryptoWallet)
-    if workspace_id is not None:
-        stmt = stmt.where(CryptoWallet.workspace_id == workspace_id)
-    wallets = list(await session.scalars(stmt))
+STALE_AFTER = dt.timedelta(hours=1)
+
+
+async def sync_stale(session: AsyncSession, workspace_id: uuid.UUID) -> int:
+    """Sincroniza só quando o usuário abre a aba: carteiras lidas há mais de 1 hora."""
+    limit = dt.datetime.now(dt.UTC) - STALE_AFTER
+    wallets = list(
+        await session.scalars(
+            select(CryptoWallet).where(
+                CryptoWallet.workspace_id == workspace_id,
+                or_(CryptoWallet.last_synced_at.is_(None), CryptoWallet.last_synced_at < limit),
+            )
+        )
+    )
     for wallet in wallets:
         await sync_wallet(session, wallet)
         await session.commit()

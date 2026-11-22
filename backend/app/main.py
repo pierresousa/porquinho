@@ -12,7 +12,6 @@ from app.modules.auth.router import router as auth_router
 from app.modules.categories.router import router as categories_router
 from app.modules.categories.seed import ensure_system_categories
 from app.modules.categorization.router import router as categorization_router
-from app.modules.crypto.router import internal_router
 from app.modules.crypto.router import router as crypto_router
 from app.modules.dashboard.router import router as dashboard_router
 from app.modules.imports.router import router as imports_router
@@ -79,6 +78,5 @@ api.include_router(dashboard_router)
 api.include_router(salary_router)
 api.include_router(investments_router)
 api.include_router(crypto_router)
-api.include_router(internal_router)
 
 app.include_router(api)

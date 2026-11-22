@@ -76,8 +76,8 @@ Gestão financeira pessoal, familiar e de investimentos — web responsiva (desk
     CoinGecko para os últimos 365 dias) × PTAX do Banco Central. Transferências entre carteiras
     cadastradas no mesmo espaço não contam como compra/venda.
   - Cotações e PTAX ficam em cache (`market_prices`, `fx_rates`) — reaproveitadas na Fase 10.
-  - Sincronização diária: `.github/workflows/crypto-sync.yml` chama `POST /api/v1/internal/crypto/sync-all`
-    com o cabeçalho `X-Cron-Secret`.
+  - Sincronização só por interação: ao abrir a aba Cripto, as carteiras lidas há mais de 1 hora
+    são atualizadas (`POST /crypto/sync-stale`); o botão "Sincronizar" força na hora.
 
 ## Arquitetura de rede
 
@@ -164,7 +164,6 @@ Ao criar models num módulo novo, importe-os em `backend/app/models.py`.
 | GitHub (opcional) | `KEEPALIVE_URL` (variável de repositório) | ativa o ping em `keepalive.yml` |
 | Render (opcional) | `ETHERSCAN_API_KEY` | ativa Ethereum, Arbitrum e Polygon |
 | Render (opcional) | `COINGECKO_API_KEY` | Demo key; melhora o limite da cotação atual |
-| Render + GitHub (opcional) | `CRON_SECRET` (Render) / segredo `CRON_SECRET` + variável `API_BASE_URL` (GitHub) | sincronização diária das carteiras |
 
 ### Limitações do plano gratuito
 - **Render free** dorme após ~15 min sem uso; o primeiro acesso pode levar até ~1 min

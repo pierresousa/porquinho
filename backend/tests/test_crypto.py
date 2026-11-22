@@ -5,10 +5,13 @@ from decimal import Decimal
 
 import httpx
 import pytest
+from sqlalchemy import update
 
 from app.core.config import get_settings
+from app.core.db import SessionLocal
 from app.modules.crypto import http as crypto_http
 from app.modules.crypto import pricing
+from app.modules.crypto.models import CryptoWallet
 from app.modules.crypto.providers import evm
 
 API = "/api/v1"
@@ -210,10 +213,14 @@ async def test_wallets_are_private_per_workspace(client, auth):
     assert other["wallets"] == [] and other["assets"] == []
 
 
-async def test_cron_endpoint_requires_secret(client, auth, monkeypatch):
+async def test_sync_stale_only_refreshes_old_wallets(client, auth):
     await _add(client, auth, "bitcoin", BTC)
-    monkeypatch.setattr(get_settings(), "cron_secret", "segredo-forte")
-    assert (await client.post(f"{API}/internal/crypto/sync-all")).status_code == 403
-    assert (await client.post(f"{API}/internal/crypto/sync-all", headers={"X-Cron-Secret": "errado"})).status_code == 403
-    ok = await client.post(f"{API}/internal/crypto/sync-all", headers={"X-Cron-Secret": "segredo-forte"})
-    assert ok.json() == {"wallets": 1}
+    # Acabou de sincronizar: abrir a aba não chama a rede de novo.
+    assert (await client.post(f"{API}/crypto/sync-stale", headers=auth)).json() == {"synced": 0}
+
+    async with SessionLocal() as session:
+        await session.execute(
+            update(CryptoWallet).values(last_synced_at=dt.datetime.now(dt.UTC) - dt.timedelta(hours=2))
+        )
+        await session.commit()
+    assert (await client.post(f"{API}/crypto/sync-stale", headers=auth)).json() == {"synced": 1}

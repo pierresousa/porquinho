@@ -1,11 +1,18 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 
 import { Alert, Button, Card, Field, SecondaryButton, SelectField } from "@/components/ui";
 import { ApiError } from "@/lib/api";
 import { formatBRL, formatPercent } from "@/lib/format";
-import { useAddWallet, useCryptoChains, useCryptoPortfolio, useDeleteWallet, useSyncWallet } from "@/lib/queries";
+import {
+  useAddWallet,
+  useCryptoChains,
+  useCryptoPortfolio,
+  useDeleteWallet,
+  useSyncStale,
+  useSyncWallet,
+} from "@/lib/queries";
 import type { CryptoAsset, CryptoWallet } from "@/lib/types";
 
 function formatQty(value: string) {
@@ -224,13 +231,26 @@ function WalletRow({ wallet }: { wallet: CryptoWallet }) {
 
 export function CryptoPanel() {
   const portfolio = useCryptoPortfolio();
+  const syncStale = useSyncStale();
+  const started = useRef(false);
   const data = portfolio.data;
+  const hasWallets = (data?.wallets.length ?? 0) > 0;
+
+  // Sincroniza só por interação: ao abrir a aba (uma vez), e apenas o que está desatualizado.
+  useEffect(() => {
+    if (!hasWallets || started.current) return;
+    started.current = true;
+    syncStale.mutate();
+  }, [hasWallets, syncStale]);
 
   return (
     <div className="grid gap-4 lg:grid-cols-2">
       {data && data.wallets.length > 0 && (
         <Card className="lg:col-span-2">
-          <p className="text-xs font-medium text-zinc-500">Total em cripto</p>
+          <p className="flex items-center justify-between text-xs font-medium text-zinc-500">
+            Total em cripto
+            {syncStale.isPending && <span className="text-brand-700">Atualizando carteiras…</span>}
+          </p>
           <p className="mt-1 text-3xl font-semibold tracking-tight">{formatBRL(data.value_brl)}</p>
           <p className="mt-1 text-sm text-zinc-600">
             Custo {formatBRL(data.cost_brl)} · resultado <Pnl value={data.pnl_brl} />
@@ -260,8 +280,8 @@ export function CryptoPanel() {
         )}
         <p className="mt-4 text-xs leading-relaxed text-zinc-500">
           Preço médio = custo médio ponderado em reais (cotação do dia × PTAX). Transferências entre carteiras
-          cadastradas aqui não contam como compra/venda; pontes entre redes e corretoras contam. Atualização automática
-          diária quando o agendamento estiver ativo.
+          cadastradas aqui não contam como compra/venda; pontes entre redes e corretoras contam. As carteiras são
+          atualizadas quando você abre esta aba (se a última leitura tiver mais de 1 hora) ou ao tocar em Sincronizar.
         </p>
       </Card>
     </div>

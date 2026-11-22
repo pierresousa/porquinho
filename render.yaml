@@ -23,5 +23,3 @@ services:
         value: "true"
       - key: ETHERSCAN_API_KEY
         sync: false # opcional: Ethereum, Arbitrum e Polygon
-      - key: CRON_SECRET
-        generateValue: true # copie para o segredo CRON_SECRET do GitHub

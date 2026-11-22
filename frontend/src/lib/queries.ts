@@ -487,3 +487,8 @@ export function useSyncWallet() {
 export function useDeleteWallet() {
   return useCryptoMutation((id: string) => api<void>(`/crypto/wallets/${id}`, { method: "DELETE" }));
 }
+
+/** Ao abrir a aba Cripto: atualiza só as carteiras lidas há mais de 1 hora. */
+export function useSyncStale() {
+  return useCryptoMutation(() => api<{ synced: number }>("/crypto/sync-stale", { method: "POST" }));
+}

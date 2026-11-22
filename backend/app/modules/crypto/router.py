@@ -1,14 +1,10 @@
-import hmac
 import uuid
-from typing import Annotated
 
-from fastapi import APIRouter, Header, Response, status
+from fastapi import APIRouter, Response, status
 
-from app.core.config import get_settings
 from app.core.deps import CurrentWorkspace, DbSession
 from app.modules.crypto import service
 from app.modules.crypto.schemas import ChainOut, PortfolioOut, SyncOut, WalletIn, WalletUpdate
-from app.shared.errors import Forbidden
 
 router = APIRouter(prefix="/crypto", tags=["crypto"])
 
@@ -31,6 +27,14 @@ async def add_wallet(payload: WalletIn, ctx: CurrentWorkspace, session: DbSessio
     result = await service.sync_wallet(session, wallet)
     await session.commit()
     return result
+
+
+@router.post(
+    "/sync-stale",
+    summary="Atualiza as carteiras do espaço lidas há mais de 1 hora (chamado ao abrir a aba Cripto)",
+)
+async def sync_stale(ctx: CurrentWorkspace, session: DbSession) -> dict[str, int]:
+    return {"synced": await service.sync_stale(session, ctx.workspace.id)}
 
 
 @router.post("/wallets/{wallet_id}/sync", response_model=SyncOut)
@@ -57,15 +61,3 @@ async def delete(wallet_id: uuid.UUID, ctx: CurrentWorkspace, session: DbSession
     await service.delete_wallet(session, wallet)
     await session.commit()
     return Response(status_code=status.HTTP_204_NO_CONTENT)
-
-
-internal_router = APIRouter(prefix="/internal", tags=["infra"], include_in_schema=False)
-
-
-@internal_router.post("/crypto/sync-all")
-async def sync_all(session: DbSession, x_cron_secret: Annotated[str | None, Header()] = None) -> dict[str, int]:
-    """Chamado pelo GitHub Actions (cron) para atualizar todas as carteiras."""
-    secret = get_settings().cron_secret
-    if not secret or not x_cron_secret or not hmac.compare_digest(secret, x_cron_secret):
-        raise Forbidden("Acesso negado.")
-    return {"wallets": await service.sync_workspace(session)}
