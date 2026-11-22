@@ -9,6 +9,7 @@ from app.modules.auth.models import RefreshToken, User
 from app.modules.categories.models import Category
 from app.modules.categorization.models import CategorizationFeedback, CategorizationRule
 from app.modules.imports.models import ImportBatch
+from app.modules.investments.models import EmergencyReserve, ReserveMovement, StockPosition
 from app.modules.salary.models import SalaryPromise
 from app.modules.transactions.models import Transaction
 from app.modules.workspaces.models import Workspace, WorkspaceInvite, WorkspaceMember
@@ -18,10 +19,13 @@ __all__ = [
     "CategorizationFeedback",
     "CategorizationRule",
     "Category",
+    "EmergencyReserve",
     "FinancialAccount",
     "ImportBatch",
     "RefreshToken",
+    "ReserveMovement",
     "SalaryPromise",
+    "StockPosition",
     "Transaction",
     "User",
     "Workspace",

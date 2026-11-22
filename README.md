@@ -8,7 +8,7 @@ Gestão financeira pessoal, familiar e de investimentos — web responsiva (desk
 | `backend/` | FastAPI · SQLAlchemy 2 (async) · Alembic · Pydantic 2 | Render |
 | Banco | PostgreSQL 17 | Neon (ou Supabase) |
 
-## Estado atual: Fase 7
+## Estado atual: Fase 8
 
 - Cadastro e login (nome, e-mail, senha) com **Argon2id**.
 - **JWT de acesso** (15 min, em memória no navegador) + **refresh token opaco** em cookie `httpOnly`,
@@ -62,6 +62,11 @@ Gestão financeira pessoal, familiar e de investimentos — web responsiva (desk
   - À vista: saldo informado + sobras; parcelado: tabela Price quando há juros.
   - Veredito: tranquila / apertada (fura a meta ou sobra < 1 mês de gastos) / arriscada (fica negativo).
   - No dashboard, enquanto o salário do mês não cai, a meta usa a renda prometida.
+- **Fase 8:** reserva de emergência (`/investments/reserve`) e ações provisionadas.
+  - Meta = meses de cobertura × gasto médio real (últimos 6 meses completos, com parcelas),
+    ou um valor fixo. Aportes e resgates (resgate não pode passar do saldo), progresso,
+    meses cobertos e evolução de 12 meses.
+  - Ações: tabela `stock_positions` e `GET /investments/stocks` prontos; aba marcada "Em breve".
 
 ## Arquitetura de rede
 
@@ -170,7 +175,7 @@ Ao criar models num módulo novo, importe-os em `backend/app/models.py`.
 | ✅ 5 | Dashboard + meta de economia |
 | ✅ 6 | Grupos e convites por link |
 | ✅ 7 | Promessa de salário + simulador de compras |
-| 8 | Reserva de emergência + Ações (em breve) |
+| ✅ 8 | Reserva de emergência + Ações (em breve) |
 | 9 | Cripto on-chain: BTC + EVM (Ethereum, Base, Arbitrum, Polygon, BNB Chain) |
 | 10 | Análise gráfica do Bitcoin |
 | 11 | Robustez: rate limit, E2E, PWA, observabilidade |

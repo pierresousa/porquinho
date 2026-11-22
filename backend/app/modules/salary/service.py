@@ -157,21 +157,24 @@ async def active_promises(session: AsyncSession, workspace_id: uuid.UUID) -> lis
 
 
 async def average_expense(
-    session: AsyncSession, workspace_id: uuid.UUID, today: dt.date, months: int = BASELINE_MONTHS
+    session: AsyncSession,
+    workspace_id: uuid.UUID,
+    today: dt.date,
+    months: int = BASELINE_MONTHS,
+    include_installments: bool = False,
 ) -> tuple[Decimal, int]:
-    """Média mensal de despesas sem parcelas nos últimos ``months`` meses completos.
+    """Média mensal de despesas nos últimos ``months`` meses completos.
 
+    Por padrão exclui parcelas (o simulador as projeta à parte); a reserva de
+    emergência usa ``include_installments=True`` para medir o gasto real.
     Usa só os meses que têm lançamentos (quem começou agora não tem a média diluída)."""
     start = add_months(first_of_month(today), -months)
     end = first_of_month(today) - dt.timedelta(days=1)
     month_col = func.date_trunc("month", cast(Transaction.date, TIMESTAMP))
-    spent = case(
-        (
-            Transaction.kind.in_(["expense", "refund"]) & Transaction.installment_total.is_(None),
-            -Transaction.amount,
-        ),
-        else_=0,
-    )
+    is_spending = Transaction.kind.in_(["expense", "refund"])
+    if not include_installments:
+        is_spending = is_spending & Transaction.installment_total.is_(None)
+    spent = case((is_spending, -Transaction.amount), else_=0)
     rows = await session.execute(
         select(month_col, func.sum(spent), func.count())
         .where(
