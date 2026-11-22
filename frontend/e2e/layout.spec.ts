@@ -35,6 +35,23 @@ async function seed(request: APIRequestContext, email: string) {
       });
     }
   }
+  const aplic = await (
+    await request.post("/api/v1/transactions", {
+      headers,
+      data: { account_id: account.id, date: today.toISOString().slice(0, 10), description: "APLICACAO RDB LIQUIDEZ DIARIA", amount: "-1500.00", kind: "expense" },
+    })
+  ).json();
+  await request.post("/api/v1/investments/reserve/balance", { headers, data: { balance: "12000.00" } });
+  await request.post("/api/v1/investments/reserve/link", { headers, data: { transaction_id: aplic.id, as_transfer: true } });
+  for (const t of [
+    { ticker: "PETR4", asset_type: "acao", side: "buy", date: "2026-02-10", quantity: "200", price: "35.20", fees: "4.90" },
+    { ticker: "ITSA4", asset_type: "acao", side: "buy", date: "2026-03-10", quantity: "500", price: "10.10", fees: "0" },
+    { ticker: "HGLG11", asset_type: "fii", side: "buy", date: "2026-04-10", quantity: "20", price: "158.00", fees: "0" },
+    { ticker: "PETR4", asset_type: "acao", side: "sell", date: "2026-08-10", quantity: "50", price: "38.00", fees: "4.90" },
+  ]) {
+    await request.post("/api/v1/stocks/trades", { headers, data: t });
+  }
+  await request.post("/api/v1/stocks/incomes", { headers, data: { ticker: "HGLG11", kind: "rendimento", date: "2026-10-15", amount: "22.00" } });
 }
 
 async function noHorizontalScroll(page: Page, where: string) {
@@ -66,8 +83,14 @@ test("telas cheias de dados cabem no celular", async ({ page }, testInfo) => {
     await expect(page.getByRole("heading", { name: heading })).toBeVisible();
     await noHorizontalScroll(page, path);
   }
+  await page.screenshot({ path: `shots/${testInfo.project.name}-reserva.png`, fullPage: true });
   for (const tab of ["Ações", "Cripto"]) {
     await page.getByRole("tab", { name: tab }).click();
+    await page.waitForTimeout(1500);
     await noHorizontalScroll(page, `Investimentos/${tab}`);
+    await page.screenshot({ path: `shots/${testInfo.project.name}-${tab === "Ações" ? "acoes" : "cripto"}.png`, fullPage: true });
   }
+  await page.getByRole("tab", { name: "Ações" }).click();
+  await page.getByRole("radio", { name: "IR" }).click();
+  await page.screenshot({ path: `shots/${testInfo.project.name}-ir.png`, fullPage: true });
 });
