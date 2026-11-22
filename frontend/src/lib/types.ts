@@ -327,6 +327,8 @@ export interface ReserveMovement {
   note: string | null;
   created_by: string | null;
   transaction: { id: string; date: string; description: string; amount: string; account: string } | null;
+  snapshot_balance: string | null;
+  included_in: string | null;
 }
 
 export interface ReserveCandidate {
