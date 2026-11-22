@@ -243,7 +243,8 @@ async def portfolio(
     own = {w.address for w in wallets}
     known: dict[uuid.UUID, set[str]] = defaultdict(set)
     for m in movements:
-        if m.counterparty and m.price_symbol and m.quantity > 0:
+        # Endereços para onde VOCÊ enviou: são os que o golpista tenta imitar.
+        if m.direction == "out" and m.counterparty and m.price_symbol and m.quantity > 0:
             known[m.wallet_id].add(m.counterparty)
     suspicious: set[uuid.UUID] = set()
     warnings: list[CryptoWarning] = []
