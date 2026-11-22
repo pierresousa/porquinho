@@ -207,6 +207,8 @@ export interface Dashboard {
     spending_limit: string | null;
     remaining: string | null;
     used_pct: string | null;
+    income_basis: "actual" | "promised";
+    expected_income: string | null;
   };
   by_category: {
     category: (Ref & { icon: string | null; color: string | null }) | null;
@@ -246,4 +248,72 @@ export interface InvitePublic {
   expires_at: string;
   status: "valid" | "expired" | "used" | "revoked";
   restricted_to_email: boolean;
+}
+
+export interface SalaryPromise {
+  id: string;
+  description: string;
+  amount: string;
+  day_of_month: number;
+  category: (Ref & { icon: string | null; color: string | null }) | null;
+  start_month: string;
+  end_month: string | null;
+  is_active: boolean;
+}
+
+export interface SalaryPromiseInput {
+  description: string;
+  amount: string;
+  day_of_month: number;
+  category_id: string | null;
+  start_month: string | null;
+  end_month: string | null;
+}
+
+export interface SimulationInput {
+  description: string;
+  total_amount: string;
+  mode: "cash" | "installments";
+  installments: number;
+  monthly_interest_pct: string;
+  first_due_month: string | null;
+  current_balance: string;
+  horizon_months: number;
+}
+
+export interface SimulationMonth {
+  month: string;
+  income: string;
+  baseline_expense: string;
+  committed: string;
+  purchase: string;
+  free: string;
+  savings_rate: string | null;
+  meets_goal: boolean | null;
+  balance: string | null;
+}
+
+export interface Simulation {
+  description: string;
+  mode: "cash" | "installments";
+  total_amount: string;
+  installments: number;
+  installment_value: string;
+  total_paid: string;
+  interest_paid: string;
+  baseline: {
+    average_expense: string;
+    months_used: number;
+    promised_income_now: string;
+    committed_next_month: string;
+    goal_pct: string | null;
+  };
+  months: SimulationMonth[];
+  verdict: "comfortable" | "tight" | "risky" | "no_income";
+  verdict_text: string;
+  months_below_goal: number;
+  months_negative: number;
+  min_free: string;
+  first_negative_month: string | null;
+  balance_after_purchase: string | null;
 }
