@@ -1,0 +1,219 @@
+"""Cripto com APIs externas simuladas (nenhuma chamada real à internet)."""
+
+import datetime as dt
+from decimal import Decimal
+
+import httpx
+import pytest
+
+from app.core.config import get_settings
+from app.modules.crypto import http as crypto_http
+from app.modules.crypto import pricing
+from app.modules.crypto.providers import evm
+
+API = "/api/v1"
+D = Decimal
+
+BTC = "bc1qxy2kgdygjrsqtzq2n0yrf2493p83kkfjhx0wlh"
+W1 = "0x1111111111111111111111111111111111111111"
+W2 = "0x2222222222222222222222222222222222222222"
+USDC = "0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48"
+DAY1 = dt.datetime(2026, 3, 2, 12, tzinfo=dt.UTC)
+DAY2 = dt.datetime(2026, 3, 10, 12, tzinfo=dt.UTC)
+
+
+def ts(moment: dt.datetime) -> int:
+    return int(moment.timestamp())
+
+
+BTC_TXS = [
+    {  # mais novo primeiro (como a API devolve)
+        "txid": "t2",
+        "status": {"confirmed": True, "block_time": ts(DAY2)},
+        "fee": 10000,
+        "vin": [{"prevout": {"scriptpubkey_address": BTC, "value": 1_000_000}}],
+        "vout": [
+            {"scriptpubkey_address": "bc1destino", "value": 400_000},
+            {"scriptpubkey_address": BTC, "value": 590_000},  # troco
+        ],
+    },
+    {
+        "txid": "t1",
+        "status": {"confirmed": True, "block_time": ts(DAY1)},
+        "fee": 500,
+        "vin": [{"prevout": {"scriptpubkey_address": "bc1origem", "value": 2_000_000}}],
+        "vout": [
+            {"scriptpubkey_address": BTC, "value": 1_000_000},
+            {"scriptpubkey_address": "bc1origem", "value": 999_500},
+        ],
+    },
+]
+
+
+def _tx(h, block, moment, sender, to, value, gas_price=0, gas_used=21000, error="0"):
+    return {"hash": h, "blockNumber": str(block), "timeStamp": str(ts(moment)), "from": sender, "to": to,
+            "value": str(value), "isError": error, "gasUsed": str(gas_used), "gasPrice": str(gas_price)}
+
+
+EVM_DATA = {
+    W1: {
+        "txlist": [
+            _tx("h1", 100, DAY1, "0xexterno", W1, 10**18, gas_price=10**9),
+            _tx("h2", 200, DAY2, W1, W2, 5 * 10**17, gas_price=2 * 10**10),
+            _tx("h3", 210, DAY2, W1, "0xcontrato", 0, gas_price=10**10, gas_used=50000, error="1"),
+        ],
+        "txlistinternal": [_tx("h4", 220, DAY2, "0xcontrato", W1, 10**17)],
+        "tokentx": [
+            {**_tx("h5", 150, DAY1, "0xexterno", W1, 100_000_000), "contractAddress": USDC,
+             "tokenSymbol": "USDC", "tokenDecimal": "6"},
+            {**_tx("h6", 160, DAY1, "0xgolpe", W1, 10**20), "contractAddress": "0xspam",
+             "tokenSymbol": "FREEAIRDROP", "tokenDecimal": "18"},
+        ],
+        "balance": "599080000000000000",
+    },
+    W2: {
+        "txlist": [_tx("h2", 200, DAY2, W1, W2, 5 * 10**17, gas_price=2 * 10**10)],
+        "txlistinternal": [],
+        "tokentx": [],
+        "balance": str(5 * 10**17),
+    },
+}
+
+
+def _days(start: dt.date, end: dt.date):
+    while start <= end:
+        yield start
+        start += dt.timedelta(days=1)
+
+
+def handler(request: httpx.Request) -> httpx.Response:
+    url, params = request.url, dict(request.url.params)
+    if url.host == "mempool.space":
+        if url.path.endswith(f"/address/{BTC}/txs/chain"):
+            return httpx.Response(200, json=BTC_TXS)
+        if url.path.endswith(f"/address/{BTC}"):
+            return httpx.Response(200, json={"chain_stats": {"funded_txo_sum": 1_590_000, "spent_txo_sum": 1_000_000}})
+        return httpx.Response(200, json=[])
+    if url.host == "api.etherscan.io":
+        data = EVM_DATA.get(params["address"], {})
+        if params["action"] == "balance":
+            return httpx.Response(200, json={"status": "1", "message": "OK", "result": data.get("balance", "0")})
+        rows = data.get(params["action"], [])
+        if not rows:
+            return httpx.Response(200, json={"status": "0", "message": "No transactions found", "result": []})
+        return httpx.Response(200, json={"status": "1", "message": "OK", "result": rows})
+    if url.host == "api.exchange.coinbase.com":
+        close = {"BTC-USD": 50000, "ETH-USD": 2000}[url.path.split("/")[2]]
+        start = dt.date.fromisoformat(params["start"][:10])
+        end = dt.date.fromisoformat(params["end"][:10]) - dt.timedelta(days=1)
+        rows = [[ts(dt.datetime.combine(d, dt.time(), dt.UTC)), close, close, close, close, 1] for d in _days(start, end)]
+        return httpx.Response(200, json=list(reversed(rows)))
+    if url.host == "api.bcb.gov.br":
+        start = dt.datetime.strptime(params["dataInicial"], "%d/%m/%Y").date()
+        end = dt.datetime.strptime(params["dataFinal"], "%d/%m/%Y").date()
+        return httpx.Response(200, json=[{"data": d.strftime("%d/%m/%Y"), "valor": "5.00"} for d in _days(start, end)])
+    if url.host == "api.coingecko.com" and url.path.endswith("/simple/price"):
+        return httpx.Response(200, json={
+            "bitcoin": {"usd": 60000, "brl": 300000},
+            "ethereum": {"usd": 3000, "brl": 15000},
+            "tether": {"usd": 1, "brl": 5},
+        })
+    return httpx.Response(404, json={})
+
+
+@pytest.fixture(autouse=True)
+def fake_internet(monkeypatch):
+    monkeypatch.setattr(crypto_http, "client_factory", lambda: httpx.AsyncClient(transport=httpx.MockTransport(handler)))
+    monkeypatch.setattr(evm, "THROTTLE_SECONDS", 0)
+    monkeypatch.setattr(pricing, "THROTTLE_SECONDS", 0)
+    pricing.clear_cache()
+    yield
+    pricing.clear_cache()
+
+
+async def _add(client, auth, chain, address, label=None):
+    resp = await client.post(f"{API}/crypto/wallets", json={"chain": chain, "address": address, "label": label},
+                             headers=auth)
+    assert resp.status_code == 201, resp.text
+    return resp.json()
+
+
+async def test_bitcoin_average_cost(client, auth):
+    result = await _add(client, auth, "bitcoin", BTC, "Cold wallet")
+    assert result == {"ok": True, "new_movements": 3, "error": None}
+
+    data = (await client.get(f"{API}/crypto/portfolio", headers=auth)).json()
+    btc = data["assets"][0]
+    assert btc["asset"] == "BTC"
+    assert D(btc["quantity"]) == D("0.0059")
+    assert btc["average_cost_usd"] == "50000.00"
+    assert btc["average_cost_brl"] == "250000.00"  # 50.000 × PTAX 5,00
+    assert btc["cost_basis_brl"] == "1475.00"
+    assert btc["value_brl"] == "1770.00"
+    assert btc["pnl_brl"] == "295.00"
+    wallet = data["wallets"][0]
+    assert wallet["native_mismatch"] is False and wallet["label"] == "Cold wallet"
+
+    # Sincronizar de novo não duplica nada.
+    again = (await client.post(f"{API}/crypto/wallets/{wallet['id']}/sync", headers=auth)).json()
+    assert again["new_movements"] == 0
+
+
+async def test_evm_with_internal_transfer_fees_and_tokens(client, auth, monkeypatch):
+    monkeypatch.setattr(get_settings(), "etherscan_api_key", "chave-de-teste")
+    await _add(client, auth, "ethereum", W1.upper().replace("0X", "0x"))  # normaliza para minúsculas
+    await _add(client, auth, "ethereum", W2)
+
+    data = (await client.get(f"{API}/crypto/portfolio", headers=auth)).json()
+    assets = {a["asset"]: a for a in data["assets"]}
+    eth = assets["ETH"]
+    # 1 − 0,5 (para W2) − taxas 0,00042 e 0,0005 + 0,1 (interna) em W1, + 0,5 em W2
+    assert D(eth["quantity"]) == D("1.09908")
+    # A transferência W1 → W2 é interna: não muda o preço médio.
+    assert eth["average_cost_brl"] == "10000.00"
+    assert eth["cost_complete"] is True
+    usdc = assets["USDC"]
+    assert D(usdc["quantity"]) == D("100") and usdc["average_cost_brl"] == "5.00"
+    assert data["other_tokens"] == 1  # o "airdrop" sem cotação fica fora dos totais
+
+    w1 = next(w for w in data["wallets"] if w["address"] == W1)
+    balances = {b["asset"]: D(b["quantity"]) for b in w1["balances"]}
+    assert balances["ETH"] == D("0.59908")
+    assert w1["native_mismatch"] is False
+
+    dup = await client.post(f"{API}/crypto/wallets", json={"chain": "ethereum", "address": W2}, headers=auth)
+    assert dup.status_code == 409
+
+
+async def test_chain_availability_and_validation(client, auth, monkeypatch):
+    monkeypatch.setattr(get_settings(), "etherscan_api_key", None)
+    chains = {c["key"]: c for c in (await client.get(f"{API}/crypto/chains", headers=auth)).json()}
+    assert chains["bitcoin"]["available"] and chains["base"]["available"]
+    assert chains["ethereum"]["available"] is False
+
+    result = await _add(client, auth, "ethereum", W1)
+    assert result["ok"] is False and "Etherscan" in result["error"]
+
+    bad = await client.post(f"{API}/crypto/wallets", json={"chain": "bitcoin", "address": "nao-e-endereco"},
+                            headers=auth)
+    assert bad.status_code == 422
+    unknown = await client.post(f"{API}/crypto/wallets", json={"chain": "solana", "address": W1}, headers=auth)
+    assert unknown.status_code == 422
+
+
+async def test_wallets_are_private_per_workspace(client, auth):
+    wallet_id = (await client.get(f"{API}/crypto/portfolio", headers=auth)).json()["wallets"]
+    assert wallet_id == []
+    await _add(client, auth, "bitcoin", BTC)
+    group = (await client.post(f"{API}/workspaces", json={"name": "Família"}, headers=auth)).json()["id"]
+    other = (await client.get(f"{API}/crypto/portfolio", headers={**auth, "X-Workspace-Id": group})).json()
+    assert other["wallets"] == [] and other["assets"] == []
+
+
+async def test_cron_endpoint_requires_secret(client, auth, monkeypatch):
+    await _add(client, auth, "bitcoin", BTC)
+    monkeypatch.setattr(get_settings(), "cron_secret", "segredo-forte")
+    assert (await client.post(f"{API}/internal/crypto/sync-all")).status_code == 403
+    assert (await client.post(f"{API}/internal/crypto/sync-all", headers={"X-Cron-Secret": "errado"})).status_code == 403
+    ok = await client.post(f"{API}/internal/crypto/sync-all", headers={"X-Cron-Secret": "segredo-forte"})
+    assert ok.json() == {"wallets": 1}

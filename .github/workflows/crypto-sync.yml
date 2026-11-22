@@ -1,0 +1,23 @@
+# Atualiza diariamente todas as carteiras cripto (o Render free não tem cron).
+# Ative criando:
+#   - variável de repositório API_BASE_URL  (ex.: https://porquinho-api-e7f3.onrender.com)
+#   - segredo de repositório CRON_SECRET    (o mesmo valor configurado no Render)
+name: Sincronizar carteiras cripto
+
+on:
+  schedule:
+    - cron: "17 9 * * *" # 06:17 em Brasília
+  workflow_dispatch:
+
+jobs:
+  sync:
+    if: ${{ vars.API_BASE_URL != '' }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Acordar a API (plano gratuito do Render)
+        run: curl -fsS --max-time 120 "${{ vars.API_BASE_URL }}/api/v1/health" || true
+      - name: Sincronizar
+        run: |
+          curl -fsS --max-time 600 -X POST \
+            -H "X-Cron-Secret: ${{ secrets.CRON_SECRET }}" \
+            "${{ vars.API_BASE_URL }}/api/v1/internal/crypto/sync-all"

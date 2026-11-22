@@ -50,6 +50,13 @@ class Settings(BaseSettings):
     cors_origins: str = "http://localhost:3000"
     cookie_secure: bool = False
 
+    # ---- Cripto (Fase 9). Todos opcionais: sem chave, a rede aparece como indisponível.
+    etherscan_api_key: str | None = None  # Ethereum, Arbitrum, Polygon (plano grátis)
+    routescan_api_key: str | None = None  # Base (funciona sem chave no plano grátis)
+    coingecko_api_key: str | None = None  # opcional (Demo key) — cotação atual
+    # Segredo para o GitHub Actions disparar a sincronização diária.
+    cron_secret: str | None = None
+
     @model_validator(mode="after")
     def _check_production(self) -> "Settings":
         if self.environment == "production":
