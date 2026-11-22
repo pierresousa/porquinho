@@ -151,8 +151,8 @@ function MovementForm({ empty }: { empty: boolean }) {
         {kind === "balance" && (
           <p className="text-xs text-zinc-500">
             {empty
-              ? "Informe quanto a reserva vale hoje. Depois, registre os aportes ou vincule-os do extrato."
-              : "Informe quanto a reserva vale agora (veja no app do banco). A diferença entra como rendimento."}
+              ? "Informe quanto a reserva vale hoje. Aportes com data até hoje que você vincular depois já estão nesse valor e não somam de novo."
+              : "Informe quanto a reserva vale agora (veja no app do banco). A diferença entra como rendimento; aportes com data anterior já estão nesse valor."}
           </p>
         )}
         <div className="grid grid-cols-2 gap-3">
@@ -417,8 +417,18 @@ export function ReservePanel() {
                       🔗 {m.transaction.description} · {m.transaction.account}
                     </span>
                   )}
+                  {m.snapshot_balance && (
+                    <span className="block truncate text-xs text-zinc-500">Saldo informado: {formatBRL(m.snapshot_balance)}</span>
+                  )}
+                  {m.included_in && (
+                    <span className="block truncate text-xs text-zinc-500">
+                      Já contado no saldo informado em {formatShortDate(m.included_in)}
+                    </span>
+                  )}
                 </span>
-                <span className={`text-sm font-semibold ${Number(m.amount) > 0 ? "text-emerald-700" : "text-zinc-900"}`}>
+                <span
+                  className={`text-sm font-semibold ${m.included_in ? "text-zinc-400" : Number(m.amount) > 0 ? "text-emerald-700" : "text-zinc-900"}`}
+                >
                   {formatBRL(m.amount)}
                 </span>
                 <button

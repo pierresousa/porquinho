@@ -9,7 +9,7 @@ import re
 import uuid
 from decimal import Decimal
 
-from sqlalchemy import func, select
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.deps import WorkspaceContext
@@ -48,13 +48,70 @@ async def _settings(session: AsyncSession, workspace_id: uuid.UUID) -> Emergency
     return reserve
 
 
-async def _balance(session: AsyncSession, workspace_id: uuid.UUID, until: dt.date | None = None) -> Decimal:
-    stmt = select(func.coalesce(func.sum(ReserveMovement.amount), 0)).where(
-        ReserveMovement.workspace_id == workspace_id
+# ------------------------------------------------------------- razão (ledger)
+#
+# "Saldo inicial" e "Rendimento/ajuste" são FOTOS do saldo informado pela pessoa numa data.
+# Aportes e resgates com data até a foto já estão dentro dela (não somam de novo); só os
+# posteriores mexem no saldo. Antes da primeira foto, o saldo é estimado de trás para frente.
+
+EPOCH = dt.datetime(1970, 1, 1, tzinfo=dt.UTC)
+END_OF_DAY = dt.datetime.max.replace(tzinfo=dt.UTC)
+
+
+def _key(m: ReserveMovement) -> tuple[dt.date, dt.datetime]:
+    return (m.date, m.created_at or EPOCH)
+
+
+def _is_snapshot(m: ReserveMovement) -> bool:
+    return m.snapshot_balance is not None
+
+
+def _value(moves: list[ReserveMovement], cutoff: tuple, *, inclusive: bool = True, look_ahead: bool = True) -> Decimal:
+    def before(m: ReserveMovement) -> bool:
+        return _key(m) <= cutoff if inclusive else _key(m) < cutoff
+
+    done = [m for m in moves if before(m)]
+    snaps = [m for m in done if _is_snapshot(m)]
+    if snaps:
+        last = snaps[-1]
+        return last.snapshot_balance + sum(
+            (m.amount for m in done if not _is_snapshot(m) and _key(m) > _key(last)), ZERO
+        )
+    if look_ahead:
+        future = [m for m in moves if _is_snapshot(m) and not before(m)]
+        if future:
+            nxt = future[0]
+            return nxt.snapshot_balance - sum(
+                (m.amount for m in moves if not _is_snapshot(m) and not before(m) and _key(m) <= _key(nxt)), ZERO
+            )
+    return sum((m.amount for m in done if not _is_snapshot(m)), ZERO)
+
+
+def balance_at(moves: list[ReserveMovement], day: dt.date | None = None) -> Decimal:
+    cutoff = (day, END_OF_DAY) if day else (dt.date.max, END_OF_DAY)
+    return q(_value(moves, cutoff))
+
+
+def snapshot_effect(moves: list[ReserveMovement], snap: ReserveMovement) -> Decimal:
+    """Quanto a foto acrescentou: saldo informado − saldo que se tinha logo antes."""
+    return q(snap.snapshot_balance - _value(moves, _key(snap), inclusive=False, look_ahead=False))
+
+
+def included_in(moves: list[ReserveMovement], flow: ReserveMovement) -> dt.date | None:
+    later = [m for m in moves if _is_snapshot(m) and _key(m) > _key(flow)]
+    return later[0].date if later else None
+
+
+def _after_last_snapshot(moves: list[ReserveMovement], day: dt.date) -> bool:
+    snaps = [m for m in moves if _is_snapshot(m)]
+    return not snaps or day > snaps[-1].date
+
+
+async def _moves(session: AsyncSession, workspace_id: uuid.UUID) -> list[ReserveMovement]:
+    rows = await session.scalars(
+        select(ReserveMovement).where(ReserveMovement.workspace_id == workspace_id)
     )
-    if until is not None:
-        stmt = stmt.where(ReserveMovement.date <= until)
-    return q(await session.scalar(stmt))
+    return sorted(rows, key=_key)
 
 
 async def summary(session: AsyncSession, workspace_id: uuid.UUID, today: dt.date | None = None) -> ReserveOut:
@@ -63,7 +120,8 @@ async def summary(session: AsyncSession, workspace_id: uuid.UUID, today: dt.date
     monthly, used = await average_expense(
         session, workspace_id, today, months=EXPENSE_WINDOW_MONTHS, include_installments=True
     )
-    balance = await _balance(session, workspace_id)
+    moves = await _moves(session, workspace_id)
+    balance = balance_at(moves)
 
     if reserve.target_amount_override is not None:
         target = q(reserve.target_amount_override)
@@ -90,9 +148,12 @@ async def summary(session: AsyncSession, workspace_id: uuid.UUID, today: dt.date
         .order_by(ReserveMovement.date.desc(), ReserveMovement.created_at.desc())
         .limit(100)
     )
+    effects = {m.id: snapshot_effect(moves, m) for m in moves if _is_snapshot(m)}
     movements = [
         MovementOut(
-            id=m.id, date=m.date, amount=m.amount, kind=m.kind, note=m.note, created_by=name,
+            id=m.id, date=m.date, amount=effects.get(m.id, m.amount), kind=m.kind, note=m.note, created_by=name,
+            snapshot_balance=m.snapshot_balance,
+            included_in=None if _is_snapshot(m) else included_in(moves, m),
             transaction=(
                 LinkedTransaction(id=tx.id, date=tx.date, description=tx.description, amount=tx.amount,
                                   account=account or "")
@@ -102,22 +163,15 @@ async def summary(session: AsyncSession, workspace_id: uuid.UUID, today: dt.date
         )
         for m, name, tx, account in rows
     ]
-    totals = dict(
-        (
-            await session.execute(
-                select(ReserveMovement.kind, func.coalesce(func.sum(ReserveMovement.amount), 0))
-                .where(ReserveMovement.workspace_id == workspace_id)
-                .group_by(ReserveMovement.kind)
-            )
-        ).all()
-    )
+    total_yield = sum((v for m in moves if m.kind == "yield" for v in [effects[m.id]]), ZERO)
+    total_saved = sum((effects[m.id] if _is_snapshot(m) else m.amount for m in moves if m.kind != "yield"), ZERO)
 
     history = []
     start = add_months(first_of_month(today), -(HISTORY_MONTHS - 1))
     for k in range(HISTORY_MONTHS):
         month = add_months(start, k)
         month_end = add_months(month, 1) - dt.timedelta(days=1)
-        history.append(BalancePoint(month=month_key(month), balance=await _balance(session, workspace_id, month_end)))
+        history.append(BalancePoint(month=month_key(month), balance=balance_at(moves, month_end)))
 
     return ReserveOut(
         target_months=reserve.target_months,
@@ -132,8 +186,8 @@ async def summary(session: AsyncSession, workspace_id: uuid.UUID, today: dt.date
         status=status,
         movements=movements,
         history=history,
-        total_deposited=q(sum((Decimal(v) for k, v in totals.items() if k != "yield"), ZERO)),
-        total_yield=q(Decimal(totals.get("yield", 0))),
+        total_deposited=q(total_saved),
+        total_yield=q(total_yield),
     )
 
 
@@ -150,8 +204,8 @@ async def add_movement(session: AsyncSession, ctx: WorkspaceContext, data: Movem
         raise InvalidInput("A data não pode estar no futuro.")
     amount = q(data.amount)
     if data.kind == "withdraw":
-        balance = await _balance(session, ctx.workspace.id)
-        if amount > balance:
+        moves = await _moves(session, ctx.workspace.id)
+        if _after_last_snapshot(moves, day) and amount > balance_at(moves):
             raise InvalidInput("O resgate é maior que o saldo da reserva.")
         amount = -amount
     movement = ReserveMovement(
@@ -176,7 +230,8 @@ async def delete_movement(session: AsyncSession, workspace_id: uuid.UUID, moveme
     )
     if movement is None:
         raise NotFound("Movimentação não encontrada.")
-    if movement.amount > 0 and await _balance(session, workspace_id) - movement.amount < 0:
+    others = [m for m in await _moves(session, workspace_id) if m.id != movement.id]
+    if balance_at(others) < 0:
         raise InvalidInput("Excluir este aporte deixaria a reserva negativa. Exclua antes os resgates posteriores.")
     if movement.transaction_id and movement.transaction_original_kind:
         tx = await session.get(Transaction, movement.transaction_id)
@@ -192,17 +247,17 @@ async def delete_movement(session: AsyncSession, workspace_id: uuid.UUID, moveme
 async def set_balance(session: AsyncSession, ctx: WorkspaceContext, data: SetBalanceIn) -> ReserveMovement | None:
     """Ajusta o saldo para o valor informado; a diferença entra como rendimento (ou perda)."""
     day = data.date or dt.date.today()
-    current = await _balance(session, ctx.workspace.id)
+    moves = await _moves(session, ctx.workspace.id)
+    current = balance_at(moves, day)
     diff = q(data.balance - current)
-    if diff == 0:
+    if diff == 0 and moves:
         return None
-    has_any = await session.scalar(
-        select(func.count()).select_from(ReserveMovement).where(ReserveMovement.workspace_id == ctx.workspace.id)
-    )
+    has_any = bool(moves)
     movement = ReserveMovement(
         workspace_id=ctx.workspace.id,
         date=day,
         amount=diff,
+        snapshot_balance=q(data.balance),
         kind="yield" if has_any else "opening",
         note="Rendimento/ajuste de saldo" if has_any else "Saldo inicial",
         created_by=ctx.user.id,
@@ -273,7 +328,8 @@ async def link_transaction(session: AsyncSession, ctx: WorkspaceContext, data: L
     amount = q(-tx.amount)  # saiu da conta → entrou na reserva (e vice-versa)
     if amount == 0:
         raise InvalidInput("Lançamento sem valor.")
-    if amount < 0 and -amount > await _balance(session, ctx.workspace.id):
+    moves = await _moves(session, ctx.workspace.id)
+    if amount < 0 and _after_last_snapshot(moves, tx.date) and -amount > balance_at(moves):
         raise InvalidInput("Esse resgate é maior que o saldo da reserva. Informe antes o saldo que você tinha.")
     original = None
     if data.as_transfer and tx.kind in ("expense", "income", "refund"):
