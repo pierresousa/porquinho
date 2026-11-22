@@ -185,7 +185,9 @@ async def change_password(
 
 @router.get("/providers", response_model=ProvidersOut, summary="Quais formas de entrar estão ativas")
 async def providers() -> ProvidersOut:
-    return ProvidersOut(google=google.enabled(), password_reset_email=mailer.configured())
+    return ProvidersOut(
+        google=google.enabled(), password_reset_email=mailer.configured(), app_url=get_settings().app_url
+    )
 
 
 # ------------------------------------------------------ esqueci a senha

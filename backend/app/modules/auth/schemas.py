@@ -59,3 +59,4 @@ class ResetPasswordIn(BaseModel):
 class ProvidersOut(BaseModel):
     google: bool
     password_reset_email: bool
+    app_url: str  # endereço que o servidor usa nos links de e-mail e no retorno do Google
