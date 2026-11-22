@@ -14,6 +14,7 @@ import type {
   CategorizationRule,
   CategorizationStats,
   CategorySuggestion,
+  Dashboard,
   ImportBatch,
   ImportItem,
   ImportPreview,
@@ -113,6 +114,7 @@ export function useSaveTransaction() {
         : api<Transaction>("/transactions", { method: "POST", json: input }),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["transactions", ws] });
+      qc.invalidateQueries({ queryKey: ["dashboard", ws] });
       qc.invalidateQueries({ queryKey: ["categorization", ws] });
     },
   });
@@ -123,7 +125,10 @@ export function useDeleteTransaction() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (id: string) => api<void>(`/transactions/${id}`, { method: "DELETE" }),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["transactions", ws] }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["transactions", ws] });
+      qc.invalidateQueries({ queryKey: ["dashboard", ws] });
+    },
   });
 }
 
@@ -169,6 +174,7 @@ export function useCommitImport() {
       }),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["transactions", ws] });
+      qc.invalidateQueries({ queryKey: ["dashboard", ws] });
       qc.invalidateQueries({ queryKey: ["imports", ws] });
       qc.invalidateQueries({ queryKey: ["categorization", ws] });
     },
@@ -182,6 +188,7 @@ export function useRevertImport() {
     mutationFn: (id: string) => api<{ removed: number }>(`/imports/${id}`, { method: "DELETE" }),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["transactions", ws] });
+      qc.invalidateQueries({ queryKey: ["dashboard", ws] });
       qc.invalidateQueries({ queryKey: ["imports", ws] });
     },
   });
@@ -231,6 +238,35 @@ export function useApplyRules() {
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["categorization", ws] });
       qc.invalidateQueries({ queryKey: ["transactions", ws] });
+      qc.invalidateQueries({ queryKey: ["dashboard", ws] });
+    },
+  });
+}
+
+// --------------------------------------------------------------- dashboard
+
+export function useDashboard(range: { date_from: string; date_to: string; months?: number }) {
+  const ws = useWorkspaceKey();
+  return useQuery({
+    queryKey: ["dashboard", ws, range],
+    queryFn: () => api<Dashboard>(`/dashboard${toQuery(range)}`),
+    placeholderData: keepPreviousData,
+  });
+}
+
+export function useUpdateSavingsGoal() {
+  const ws = useWorkspaceKey();
+  const qc = useQueryClient();
+  const { reload } = useAuth();
+  return useMutation({
+    mutationFn: (pct: number | null) =>
+      api<unknown>("/workspaces/current", {
+        method: "PATCH",
+        json: { savings_goal_pct: pct === null ? null : pct.toFixed(2) },
+      }),
+    onSuccess: async () => {
+      await reload();
+      qc.invalidateQueries({ queryKey: ["dashboard", ws] });
     },
   });
 }

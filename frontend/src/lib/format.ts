@@ -75,3 +75,26 @@ export function formatShortDate(iso: string): string {
     parseISODate(iso),
   );
 }
+
+const compactBRL = new Intl.NumberFormat("pt-BR", {
+  style: "currency",
+  currency: "BRL",
+  notation: "compact",
+  maximumFractionDigits: 1,
+});
+
+export function formatCompactBRL(value: number): string {
+  return compactBRL.format(value);
+}
+
+export function formatPercent(fraction: number | string | null | undefined, digits = 0): string {
+  if (fraction === null || fraction === undefined) return "—";
+  const n = typeof fraction === "string" ? Number(fraction) : fraction;
+  return `${(n * 100).toFixed(digits).replace(".", ",")}%`;
+}
+
+export function formatMonthShort(yyyymm: string): string {
+  const [y, m] = yyyymm.split("-").map(Number);
+  const label = new Intl.DateTimeFormat("pt-BR", { month: "short" }).format(new Date(y, m - 1, 1));
+  return `${label.replace(".", "")}/${String(y).slice(2)}`;
+}
