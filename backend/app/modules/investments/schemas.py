@@ -34,6 +34,9 @@ class MovementOut(BaseModel):
     note: str | None
     created_by: str | None
     transaction: LinkedTransaction | None = None
+    holder_id: uuid.UUID | None = None
+    holder_name: str | None = None
+    mine: bool = False  # a pessoa logada pode alterar
     snapshot_balance: Decimal | None = None  # saldo informado (em "Saldo inicial"/"Rendimento")
     included_in: dt.date | None = None  # aporte/resgate já contido no saldo informado nessa data
 
@@ -67,6 +70,17 @@ class BalancePoint(BaseModel):
     balance: Decimal
 
 
+class HolderOut(BaseModel):
+    user_id: uuid.UUID | None
+    name: str
+    is_me: bool
+    balance: Decimal
+    share: Decimal | None  # fatia da reserva (0..1)
+    saved: Decimal
+    yield_total: Decimal
+    last_update: dt.date | None  # último saldo informado ou movimentação
+
+
 class ReserveOut(BaseModel):
     target_months: int
     target_amount_override: Decimal | None
@@ -80,6 +94,7 @@ class ReserveOut(BaseModel):
     status: Literal["no_target", "building", "reached"]
     movements: list[MovementOut]
     history: list[BalancePoint]
+    holders: list[HolderOut] = []
     total_deposited: Decimal  # saldo inicial + aportes − resgates
     total_yield: Decimal  # rendimentos/ajustes informados
 

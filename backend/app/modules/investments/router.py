@@ -11,7 +11,7 @@ router = APIRouter(prefix="/investments", tags=["investments"])
 
 @router.get("/reserve", response_model=ReserveOut, summary="Reserva de emergência: saldo, meta e progresso")
 async def get_reserve(ctx: CurrentWorkspace, session: DbSession) -> ReserveOut:
-    result = await service.summary(session, ctx.workspace.id)
+    result = await service.summary(session, ctx.workspace.id, viewer_id=ctx.user.id)
     await session.commit()  # cria a configuração padrão na primeira visita
     return result
 
@@ -19,7 +19,7 @@ async def get_reserve(ctx: CurrentWorkspace, session: DbSession) -> ReserveOut:
 @router.put("/reserve", response_model=ReserveOut)
 async def update_reserve(payload: ReserveSettingsIn, ctx: CurrentWorkspace, session: DbSession) -> ReserveOut:
     await service.update_settings(session, ctx.workspace.id, payload)
-    result = await service.summary(session, ctx.workspace.id)
+    result = await service.summary(session, ctx.workspace.id, viewer_id=ctx.user.id)
     await session.commit()
     return result
 
@@ -27,14 +27,14 @@ async def update_reserve(payload: ReserveSettingsIn, ctx: CurrentWorkspace, sess
 @router.post("/reserve/movements", response_model=ReserveOut, status_code=status.HTTP_201_CREATED)
 async def add_movement(payload: MovementIn, ctx: CurrentWorkspace, session: DbSession) -> ReserveOut:
     await service.add_movement(session, ctx, payload)
-    result = await service.summary(session, ctx.workspace.id)
+    result = await service.summary(session, ctx.workspace.id, viewer_id=ctx.user.id)
     await session.commit()
     return result
 
 
 @router.delete("/reserve/movements/{movement_id}", status_code=status.HTTP_204_NO_CONTENT)
 async def delete_movement(movement_id: uuid.UUID, ctx: CurrentWorkspace, session: DbSession) -> Response:
-    await service.delete_movement(session, ctx.workspace.id, movement_id)
+    await service.delete_movement(session, ctx, movement_id)
     await session.commit()
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
@@ -42,7 +42,7 @@ async def delete_movement(movement_id: uuid.UUID, ctx: CurrentWorkspace, session
 @router.post("/reserve/balance", response_model=ReserveOut, summary="Informa o saldo atual (a diferença vira rendimento)")
 async def set_balance(payload: SetBalanceIn, ctx: CurrentWorkspace, session: DbSession) -> ReserveOut:
     await service.set_balance(session, ctx, payload)
-    result = await service.summary(session, ctx.workspace.id)
+    result = await service.summary(session, ctx.workspace.id, viewer_id=ctx.user.id)
     await session.commit()
     return result
 
@@ -57,6 +57,6 @@ async def candidates(ctx: CurrentWorkspace, session: DbSession) -> list[Candidat
              summary="Usa um lançamento do extrato como aporte/resgate")
 async def link(payload: LinkIn, ctx: CurrentWorkspace, session: DbSession) -> ReserveOut:
     await service.link_transaction(session, ctx, payload)
-    result = await service.summary(session, ctx.workspace.id)
+    result = await service.summary(session, ctx.workspace.id, viewer_id=ctx.user.id)
     await session.commit()
     return result

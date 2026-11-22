@@ -329,6 +329,20 @@ export interface ReserveMovement {
   transaction: { id: string; date: string; description: string; amount: string; account: string } | null;
   snapshot_balance: string | null;
   included_in: string | null;
+  holder_id: string | null;
+  holder_name: string | null;
+  mine: boolean;
+}
+
+export interface ReserveHolder {
+  user_id: string | null;
+  name: string;
+  is_me: boolean;
+  balance: string;
+  share: string | null;
+  saved: string;
+  yield_total: string;
+  last_update: string | null;
 }
 
 export interface ReserveCandidate {
@@ -357,6 +371,7 @@ export interface Reserve {
   history: { month: string; balance: string }[];
   total_deposited: string;
   total_yield: string;
+  holders: ReserveHolder[];
 }
 
 export interface CryptoChain {
