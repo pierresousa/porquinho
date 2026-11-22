@@ -185,6 +185,7 @@ async def create_transaction(
         categorization_source="manual" if data.category_id else "none",
     )
     session.add(transaction)
+    await session.flush()  # a transação precisa existir antes do registro de feedback
     if data.category_id:
         categorization.learn(
             session,
@@ -257,6 +258,7 @@ async def update_transaction(
         transaction.categorization_source = "manual" if changes["category_id"] else "none"
         if changes["category_id"]:
             # Retroalimentação: a escolha do usuário vira (ou corrige) uma regra.
+            await session.flush()
             book = await categorization.load_book(session, workspace_id)
             categorization.learn(
                 session,

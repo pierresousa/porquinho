@@ -34,6 +34,7 @@ from app.modules.imports.parsing import (
 from app.modules.imports.parsing.enrich import enrich
 from app.modules.imports.schemas import (
     ImportBatchOut,
+    ImportItem,
     ImportCommitIn,
     ImportCommitOut,
     ImportPreviewOut,
@@ -297,6 +298,7 @@ async def commit(
     await session.flush()
 
     book = await categorization.load_book(session, workspace_id)
+    created: list[tuple[Transaction, ImportItem]] = []
     for item in to_insert:
         kept = item.category_id is not None and item.category_id == item.suggested_category_id
         source = (item.suggestion_source or "import") if kept else ("manual" if item.category_id else "none")
@@ -319,6 +321,15 @@ async def commit(
             external_id=item.external_id,
         )
         session.add(transaction)
+        created.append((transaction, item))
+    try:
+        await session.flush()
+    except IntegrityError:
+        await session.rollback()
+        raise Conflict("Estes lançamentos acabaram de ser importados. Atualize a página.") from None
+
+    # Retroalimentação: cada categoria confirmada ou corrigida na revisão ensina as regras.
+    for transaction, item in created:
         if item.category_id is not None:
             categorization.learn(
                 session,
@@ -331,11 +342,7 @@ async def commit(
                 suggested_category_id=item.suggested_category_id,
                 transaction_id=transaction.id,
             )
-    try:
-        await session.flush()
-    except IntegrityError:
-        await session.rollback()
-        raise Conflict("Estes lançamentos acabaram de ser importados. Atualize a página.") from None
+    await session.flush()
 
     return ImportCommitOut(batch_id=batch.id, imported=len(to_insert), skipped=batch.rows_skipped)
 
