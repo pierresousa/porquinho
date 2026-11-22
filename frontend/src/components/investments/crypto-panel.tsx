@@ -4,8 +4,9 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 
 import { Alert, Button, Card, Field, SecondaryButton, SelectField } from "@/components/ui";
 import { ApiError } from "@/lib/api";
-import { formatBRL, formatPercent } from "@/lib/format";
+import { formatBRL, formatPercent, formatShortDate, todayISO } from "@/lib/format";
 import {
+  useAddAddress,
   useAddWallet,
   useCryptoChains,
   useCryptoPortfolio,
@@ -13,7 +14,7 @@ import {
   useSyncStale,
   useSyncWallet,
 } from "@/lib/queries";
-import type { CryptoAsset, CryptoWallet } from "@/lib/types";
+import type { AddressResult, CryptoAsset, CryptoPortfolio, CryptoWallet } from "@/lib/types";
 
 function formatQty(value: string) {
   const n = Number(value);
@@ -40,29 +41,50 @@ function Pnl({ value, pct }: { value: string | null; pct?: string | null }) {
   );
 }
 
+function describeResult(r: AddressResult): { ok: boolean; text: string } {
+  const found = r.checks.filter((c) => c.status === "found").map((c) => c.name);
+  const already = r.checks.filter((c) => c.status === "already").map((c) => c.name);
+  const failed = r.checks.filter((c) => c.status === "error" || c.status === "unavailable").map((c) => c.name);
+  const parts: string[] = [];
+  if (found.length) parts.push(`Encontrei movimentação em ${found.join(", ")} (${r.new_movements} movimentações lidas).`);
+  else if (r.added.length) parts.push("Nenhuma movimentação ainda — vou acompanhar o endereço mesmo assim.");
+  if (already.length) parts.push(`Já acompanhava: ${already.join(", ")}.`);
+  if (!found.length && !r.added.length && !already.length) parts.push("Não encontrei movimentação nas redes verificadas.");
+  if (failed.length) parts.push(`Não consegui verificar: ${failed.join(", ")}.`);
+  const errors = Object.keys(r.sync_errors);
+  if (errors.length) parts.push(`Falha ao ler o histórico em: ${errors.join(", ")}.`);
+  return { ok: failed.length === 0 && errors.length === 0, text: parts.join(" ") };
+}
+
 function AddWallet() {
   const chains = useCryptoChains();
-  const add = useAddWallet();
-  const [chain, setChain] = useState("bitcoin");
+  const addAddress = useAddAddress();
+  const addOne = useAddWallet();
   const [address, setAddress] = useState("");
   const [label, setLabel] = useState("");
+  const [chain, setChain] = useState("");
   const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
-
-  const selected = chains.data?.find((c) => c.key === chain);
+  const busy = addAddress.isPending || addOne.isPending;
+  const evmCount = (chains.data ?? []).filter((c) => c.key !== "bitcoin" && c.available).length;
 
   async function onSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     setMessage(null);
     if (!address.trim()) return;
     try {
-      const result = await add.mutateAsync({ chain, address: address.trim(), label: label.trim() || null });
+      if (chain) {
+        const result = await addOne.mutateAsync({ chain, address: address.trim(), label: label.trim() || null });
+        setMessage(
+          result.ok
+            ? { ok: true, text: `Carteira adicionada: ${result.new_movements} movimentações lidas.` }
+            : { ok: false, text: `Carteira salva, mas a leitura falhou: ${result.error}` },
+        );
+      } else {
+        const result = await addAddress.mutateAsync({ address: address.trim(), label: label.trim() || null });
+        setMessage(describeResult(result));
+      }
       setAddress("");
       setLabel("");
-      setMessage(
-        result.ok
-          ? { ok: true, text: `Carteira adicionada: ${result.new_movements} movimentações lidas.` }
-          : { ok: false, text: `Carteira salva, mas a leitura falhou: ${result.error}` },
-      );
     } catch (err) {
       setMessage({ ok: false, text: err instanceof ApiError ? err.message : "Não foi possível adicionar." });
     }
@@ -77,27 +99,34 @@ function AddWallet() {
       </p>
       <form onSubmit={onSubmit} className="mt-3 space-y-3" noValidate>
         {message && (message.ok ? <p className="text-sm text-emerald-700">✓ {message.text}</p> : <Alert>{message.text}</Alert>)}
-        <SelectField id="cw-chain" label="Rede" value={chain} onChange={(e) => setChain(e.target.value)}>
-          {(chains.data ?? []).map((c) => (
-            <option key={c.key} value={c.key} disabled={!c.available}>
-              {c.name} ({c.native_symbol}){c.available ? "" : " — indisponível"}
-            </option>
-          ))}
-        </SelectField>
-        {selected?.note && <p className="-mt-1 text-xs text-amber-700">{selected.note}</p>}
         <Field
           id="cw-address"
-          label="Endereço"
-          placeholder={chain === "bitcoin" ? "bc1q…" : "0x…"}
+          label="Endereço (Bitcoin ou 0x…)"
+          placeholder="bc1q… ou 0x…"
           autoComplete="off"
           spellCheck={false}
           value={address}
           onChange={(e) => setAddress(e.target.value)}
+          hint={chain ? undefined : `Endereços 0x são procurados em ${evmCount || "todas as"} redes EVM automaticamente.`}
         />
         <Field id="cw-label" label="Apelido (opcional)" placeholder="Ex.: Ledger" maxLength={60} value={label} onChange={(e) => setLabel(e.target.value)} />
-        <Button type="submit" loading={add.isPending} disabled={!address.trim()} className="w-full sm:w-auto">
-          {add.isPending ? "Lendo a blockchain…" : "Adicionar e ler histórico"}
+        <details className="text-sm">
+          <summary className="cursor-pointer text-xs font-medium text-zinc-500">Escolher uma rede específica</summary>
+          <div className="mt-2">
+            <SelectField id="cw-chain" label="Rede" value={chain} onChange={(e) => setChain(e.target.value)}>
+              <option value="">Procurar em todas (recomendado)</option>
+              {(chains.data ?? []).map((c) => (
+                <option key={c.key} value={c.key} disabled={!c.available}>
+                  {c.name} ({c.native_symbol}){c.available ? "" : " — indisponível"}
+                </option>
+              ))}
+            </SelectField>
+          </div>
+        </details>
+        <Button type="submit" loading={busy} disabled={!address.trim()} className="w-full sm:w-auto">
+          {busy ? (chain ? "Lendo a blockchain…" : "Procurando nas redes…") : "Adicionar e ler histórico"}
         </Button>
+        {busy && !chain && <p className="text-xs text-zinc-500">Isso pode levar até um minuto na primeira vez.</p>}
       </form>
     </Card>
   );
@@ -153,6 +182,144 @@ function AssetsCard({ assets, otherTokens }: { assets: CryptoAsset[]; otherToken
   );
 }
 
+type Preset = "year" | "12m" | "all" | "custom";
+
+function shiftISO(days: number) {
+  const d = new Date();
+  d.setDate(d.getDate() - days);
+  return d.toISOString().slice(0, 10);
+}
+
+function PeriodCard() {
+  const [preset, setPreset] = useState<Preset>("year");
+  const [from, setFrom] = useState(`${new Date().getFullYear()}-01-01`);
+  const [to, setTo] = useState(todayISO());
+  const range =
+    preset === "year"
+      ? { date_from: `${new Date().getFullYear()}-01-01`, date_to: todayISO() }
+      : preset === "12m"
+        ? { date_from: shiftISO(365), date_to: todayISO() }
+        : preset === "all"
+          ? { date_from: "2009-01-03", date_to: todayISO() }
+          : { date_from: from, date_to: to };
+  const portfolio = useCryptoPortfolio(range);
+  const period = portfolio.data?.period;
+
+  return (
+    <Card className="lg:col-span-2">
+      <h2 className="text-base font-semibold">Preço médio das compras por período</h2>
+      <p className="mt-0.5 text-sm text-zinc-500">Quanto você comprou e a que preço médio, só no período escolhido.</p>
+      <div className="mt-3 flex flex-wrap items-end gap-2">
+        {(
+          [
+            ["year", "Este ano"],
+            ["12m", "12 meses"],
+            ["all", "Tudo"],
+            ["custom", "Escolher datas"],
+          ] as [Preset, string][]
+        ).map(([key, label]) => (
+          <button
+            key={key}
+            type="button"
+            onClick={() => setPreset(key)}
+            className={`rounded-xl border px-3 py-1.5 text-sm ${
+              preset === key ? "border-brand-400 bg-brand-50 font-semibold text-brand-700" : "border-zinc-200 bg-white text-zinc-600"
+            }`}
+          >
+            {label}
+          </button>
+        ))}
+        {preset === "custom" && (
+          <>
+            <label className="text-xs font-medium text-zinc-600">
+              De
+              <input type="date" value={from} max={to} onChange={(e) => e.target.value && setFrom(e.target.value)} className="mt-1 block rounded-xl border border-zinc-200 px-3 py-1.5 text-sm" />
+            </label>
+            <label className="text-xs font-medium text-zinc-600">
+              Até
+              <input type="date" value={to} min={from} onChange={(e) => e.target.value && setTo(e.target.value)} className="mt-1 block rounded-xl border border-zinc-200 px-3 py-1.5 text-sm" />
+            </label>
+          </>
+        )}
+      </div>
+      {!period || period.assets.length === 0 ? (
+        <p className="py-6 text-center text-sm text-zinc-500">
+          {portfolio.isFetching ? "Calculando…" : "Nenhuma compra neste período."}
+        </p>
+      ) : (
+        <div className="relative mt-3 overflow-x-auto">
+          <table className="w-full min-w-[520px] text-sm">
+            <thead className="text-left text-xs text-zinc-500">
+              <tr>
+                <th className="py-2 pr-3 font-medium">Ativo</th>
+                <th className="py-2 pr-3 text-right font-medium">Compras</th>
+                <th className="py-2 pr-3 text-right font-medium">Qtd. comprada</th>
+                <th className="py-2 pr-3 text-right font-medium">Investido</th>
+                <th className="py-2 pr-3 text-right font-medium">Preço médio</th>
+                <th className="py-2 text-right font-medium">Vendido/enviado</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-zinc-100">
+              {period.assets.map((a) => (
+                <tr key={a.asset}>
+                  <td className="py-2 pr-3 font-semibold">{a.asset}</td>
+                  <td className="py-2 pr-3 text-right">{a.buys}</td>
+                  <td className="py-2 pr-3 text-right">{formatQty(a.bought_quantity)}</td>
+                  <td className="py-2 pr-3 text-right">{a.bought_brl ? formatBRL(a.bought_brl) : "—"}</td>
+                  <td className="py-2 pr-3 text-right font-medium">
+                    {a.average_brl ? formatBRL(a.average_brl) : <span className="text-xs text-zinc-400">sem cotação</span>}
+                    {a.average_usd && <span className="block text-xs font-normal text-zinc-500">US$ {Number(a.average_usd).toLocaleString("pt-BR", { maximumFractionDigits: 2 })}</span>}
+                  </td>
+                  <td className="py-2 text-right">{Number(a.sold_quantity) > 0 ? formatQty(a.sold_quantity) : "—"}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+      <p className="mt-2 text-xs text-zinc-500">
+        Conta como compra toda entrada na carteira (inclusive saques de corretora), pela cotação do dia. Transferências
+        entre suas carteiras e movimentos suspeitos ficam de fora.
+      </p>
+    </Card>
+  );
+}
+
+function WarningsCard({ data }: { data: CryptoPortfolio }) {
+  if (data.warnings.length === 0 && data.other_tokens === 0) return null;
+  return (
+    <Card className="lg:col-span-2">
+      <h2 className="flex items-center gap-2 text-base font-semibold">
+        <span aria-hidden="true" style={{ color: "var(--status-warning)" }}>▲</span> Alertas de segurança
+      </h2>
+      {data.warnings.length > 0 ? (
+        <ul className="mt-2 divide-y divide-zinc-100">
+          {data.warnings.slice(0, 10).map((w) => (
+            <li key={`${w.tx_hash}-${w.kind}-${w.asset}`} className="py-2 text-sm">
+              <p className="font-medium text-zinc-800">
+                {w.kind === "lookalike_address" ? "Endereço imitando um seu" : `Token falso “${w.asset}”`}
+                <span className="ml-2 text-xs font-normal text-zinc-500">{formatShortDate(w.date)} · {w.chain}</span>
+              </p>
+              <p className="text-xs text-zinc-600">{w.message}</p>
+              {w.counterparty && (
+                <p className="mt-0.5 break-all font-mono text-[11px] text-zinc-500">
+                  {w.kind === "lookalike_address" ? "golpista: " : "contrato: "}
+                  {w.counterparty}
+                  {w.resembles && <> · imita: {w.resembles}</>}
+                </p>
+              )}
+            </li>
+          ))}
+        </ul>
+      ) : null}
+      <p className="mt-2 text-xs text-zinc-500">
+        Movimentos suspeitos não entram no preço médio.
+        {data.other_tokens > 0 && ` ${data.other_tokens} token(s) desconhecido(s) (airdrops/spam) ficam fora dos totais — não tente vendê-los nem acessar sites que eles indicam.`}
+      </p>
+    </Card>
+  );
+}
+
 function WalletRow({ wallet }: { wallet: CryptoWallet }) {
   const sync = useSyncWallet();
   const remove = useDeleteWallet();
@@ -174,20 +341,17 @@ function WalletRow({ wallet }: { wallet: CryptoWallet }) {
     <li className="py-3">
       <div className="flex flex-wrap items-start gap-2">
         <div className="min-w-0 flex-1">
-          <p className="truncate text-sm font-semibold">
-            {wallet.label ?? shortAddress(wallet.address)}{" "}
-            <span className="rounded bg-zinc-100 px-1.5 py-0.5 text-[10px] font-semibold uppercase text-zinc-600">
-              {wallet.chain_name}
-            </span>
+          <p className="text-sm font-medium">
+            {wallet.chain_name}{" "}
+            <a
+              href={wallet.explorer_url}
+              target="_blank"
+              rel="noreferrer"
+              className="text-xs font-normal text-zinc-500 hover:text-brand-700"
+            >
+              explorador ↗
+            </a>
           </p>
-          <a
-            href={wallet.explorer_url}
-            target="_blank"
-            rel="noreferrer"
-            className="block truncate font-mono text-xs text-zinc-500 hover:text-brand-700"
-          >
-            {shortAddress(wallet.address)} ↗
-          </a>
         </div>
         <span className="text-sm font-semibold">{wallet.value_brl ? formatBRL(wallet.value_brl) : "—"}</span>
       </div>
@@ -229,6 +393,49 @@ function WalletRow({ wallet }: { wallet: CryptoWallet }) {
   );
 }
 
+function AddressGroup({ address, wallets }: { address: string; wallets: CryptoWallet[] }) {
+  const discover = useAddAddress();
+  const [message, setMessage] = useState<string | null>(null);
+  const total = wallets.reduce((sum, w) => sum + Number(w.value_brl ?? 0), 0);
+  const label = wallets.find((w) => w.label)?.label;
+  return (
+    <div className="rounded-xl border border-zinc-100 p-3">
+      <div className="flex items-start justify-between gap-2">
+        <div className="min-w-0">
+          <p className="truncate text-sm font-semibold">{label ?? shortAddress(address)}</p>
+          <p className="truncate font-mono text-xs text-zinc-500">{shortAddress(address)} · {wallets.length} rede(s)</p>
+        </div>
+        <span className="shrink-0 text-sm font-semibold">{formatBRL(total)}</span>
+      </div>
+      <ul className="divide-y divide-zinc-100">
+        {wallets.map((w) => (
+          <WalletRow key={w.id} wallet={w} />
+        ))}
+      </ul>
+      {address.startsWith("0x") && (
+        <div className="mt-1">
+          <button
+            type="button"
+            disabled={discover.isPending}
+            onClick={async () => {
+              setMessage(null);
+              try {
+                setMessage(describeResult(await discover.mutateAsync({ address, label: label ?? null })).text);
+              } catch (err) {
+                setMessage(err instanceof ApiError ? err.message : "Falha ao procurar.");
+              }
+            }}
+            className="text-xs font-medium text-brand-600"
+          >
+            {discover.isPending ? "Procurando…" : "Procurar em outras redes"}
+          </button>
+          {message && <p className="mt-1 text-xs text-zinc-600">{message}</p>}
+        </div>
+      )}
+    </div>
+  );
+}
+
 export function CryptoPanel() {
   const portfolio = useCryptoPortfolio();
   const syncStale = useSyncStale();
@@ -263,6 +470,10 @@ export function CryptoPanel() {
 
       {data && <AssetsCard assets={data.assets} otherTokens={data.other_tokens} />}
 
+      {data && data.wallets.length > 0 && <PeriodCard />}
+
+      {data && <WarningsCard data={data} />}
+
       <AddWallet />
 
       <Card>
@@ -270,11 +481,16 @@ export function CryptoPanel() {
         {portfolio.isPending ? (
           <div className="mt-3 h-20 animate-pulse rounded-xl bg-zinc-100" />
         ) : data && data.wallets.length > 0 ? (
-          <ul className="mt-1 divide-y divide-zinc-100">
-            {data.wallets.map((w) => (
-              <WalletRow key={w.id} wallet={w} />
+          <div className="mt-1 space-y-4">
+            {Object.entries(
+              data.wallets.reduce<Record<string, CryptoWallet[]>>((acc, w) => {
+                (acc[w.address] ??= []).push(w);
+                return acc;
+              }, {}),
+            ).map(([address, group]) => (
+              <AddressGroup key={address} address={address} wallets={group} />
             ))}
-          </ul>
+          </div>
         ) : (
           <p className="mt-3 text-sm text-zinc-500">Nenhuma carteira ainda. Adicione um endereço público ao lado.</p>
         )}

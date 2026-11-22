@@ -322,8 +322,21 @@ export interface ReserveMovement {
   id: string;
   date: string;
   amount: string;
+  kind: "opening" | "deposit" | "withdraw" | "yield";
   note: string | null;
   created_by: string | null;
+  transaction: { id: string; date: string; description: string; amount: string; account: string } | null;
+}
+
+export interface ReserveCandidate {
+  id: string;
+  date: string;
+  description: string;
+  amount: string;
+  kind: string;
+  account: string;
+  suggested: boolean;
+  direction: "deposit" | "withdraw";
 }
 
 export interface Reserve {
@@ -339,6 +352,8 @@ export interface Reserve {
   status: "no_target" | "building" | "reached";
   movements: ReserveMovement[];
   history: { month: string; balance: string }[];
+  total_deposited: string;
+  total_yield: string;
 }
 
 export interface CryptoChain {
@@ -379,6 +394,30 @@ export interface CryptoAsset {
   cost_complete: boolean;
 }
 
+export interface CryptoPeriodAsset {
+  asset: string;
+  buys: number;
+  bought_quantity: string;
+  bought_brl: string | null;
+  bought_usd: string | null;
+  average_brl: string | null;
+  average_usd: string | null;
+  sold_quantity: string;
+  sold_brl: string | null;
+  complete: boolean;
+}
+
+export interface CryptoWarning {
+  kind: "lookalike_address" | "fake_token";
+  chain: string;
+  tx_hash: string;
+  date: string;
+  asset: string;
+  counterparty: string | null;
+  resembles: string | null;
+  message: string;
+}
+
 export interface CryptoPortfolio {
   assets: CryptoAsset[];
   other_tokens: number;
@@ -387,6 +426,16 @@ export interface CryptoPortfolio {
   cost_brl: string;
   pnl_brl: string;
   prices_available: boolean;
+  period: { date_from: string; date_to: string; assets: CryptoPeriodAsset[] } | null;
+  warnings: CryptoWarning[];
+}
+
+export interface AddressResult {
+  address: string;
+  checks: { chain: string; name: string; status: "found" | "empty" | "already" | "unavailable" | "error"; error: string | null }[];
+  added: string[];
+  sync_errors: Record<string, string>;
+  new_movements: number;
 }
 
 export interface SyncResult {
@@ -627,4 +676,86 @@ export interface FinancingImportPreview {
   extras_found: number;
   match_id: string | null;
   match_name: string | null;
+}
+
+// ------------------------------------------------------------------ ações
+
+export type StockAssetType = "acao" | "fii" | "etf" | "bdr";
+
+export interface StockPosition {
+  ticker: string;
+  name: string | null;
+  asset_type: StockAssetType;
+  quantity: string;
+  average_price: string;
+  cost: string;
+  price: string | null;
+  day_change_pct: string | null;
+  value: string | null;
+  result: string | null;
+  result_pct: string | null;
+  weight: string | null;
+  incomes_12m: string;
+  yield_on_cost_12m: string | null;
+}
+
+export interface StockTaxMonth {
+  month: string;
+  sales_acoes: string;
+  sales_total: string;
+  result_acoes: string;
+  result_comum: string;
+  result_fii: string;
+  exempt: boolean;
+  exempt_profit: string;
+  taxable: string;
+  tax: string;
+  irrf: string;
+  darf: string;
+  carried: string;
+  due_date: string | null;
+  losses_comum: string;
+  losses_fii: string;
+}
+
+export interface StockTrade {
+  id: string;
+  ticker: string;
+  asset_type: StockAssetType;
+  side: "buy" | "sell" | "split";
+  date: string;
+  quantity: string;
+  price: string;
+  fees: string;
+  total: string;
+  note: string | null;
+}
+
+export interface StockIncome {
+  id: string;
+  ticker: string;
+  kind: "dividendo" | "jcp" | "rendimento";
+  date: string;
+  amount: string;
+  note: string | null;
+}
+
+export interface StocksOverview {
+  value: string;
+  cost: string;
+  result: string;
+  result_pct: string | null;
+  realized_year: string;
+  incomes_12m: string;
+  incomes_by_year: Record<string, string>;
+  month_sales_acoes: string;
+  exemption_left: string;
+  positions: StockPosition[];
+  allocation: { asset_type: StockAssetType; value: string; weight: string }[];
+  tax_months: StockTaxMonth[];
+  trades: StockTrade[];
+  incomes: StockIncome[];
+  quotes_as_of: string | null;
+  quotes_missing: string[];
+  disclaimer: string;
 }

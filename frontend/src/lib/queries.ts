@@ -10,6 +10,10 @@ import {
 import { api, toQuery } from "./api";
 import { useAuth } from "./auth-context";
 import type {
+  StockAssetType,
+  StocksOverview,
+  AddressResult,
+  ReserveCandidate,
   Bill,
   BillInput,
   ExtraMode,
@@ -444,15 +448,52 @@ export function useUpdateReserve() {
 
 export function useAddReserveMovement() {
   return useReserveMutation(
-    (input: { kind: "deposit" | "withdraw"; amount: string; date: string | null; note: string | null }) =>
+    (input: { kind: "opening" | "deposit" | "withdraw"; amount: string; date: string | null; note: string | null }) =>
       api<Reserve>("/investments/reserve/movements", { method: "POST", json: input }),
   );
 }
 
 export function useDeleteReserveMovement() {
-  return useReserveMutation((id: string) =>
-    api<void>(`/investments/reserve/movements/${id}`, { method: "DELETE" }),
+  const ws = useWorkspaceKey();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => api<void>(`/investments/reserve/movements/${id}`, { method: "DELETE" }),
+    onSuccess: () => {
+      for (const key of ["reserve", "reserve-candidates", "transactions", "dashboard", "report"]) {
+        qc.invalidateQueries({ queryKey: [key, ws] });
+      }
+    },
+  });
+}
+
+export function useSetReserveBalance() {
+  return useReserveMutation((input: { balance: string; date: string | null }) =>
+    api<Reserve>("/investments/reserve/balance", { method: "POST", json: input }),
   );
+}
+
+export function useReserveCandidates(enabled: boolean) {
+  const ws = useWorkspaceKey();
+  return useQuery({
+    queryKey: ["reserve-candidates", ws],
+    queryFn: () => api<ReserveCandidate[]>("/investments/reserve/candidates"),
+    enabled,
+  });
+}
+
+export function useLinkReserve() {
+  const ws = useWorkspaceKey();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (input: { transaction_id: string; as_transfer: boolean }) =>
+      api<Reserve>("/investments/reserve/link", { method: "POST", json: input }),
+    onSuccess: (data) => {
+      qc.setQueryData(["reserve", ws], data);
+      for (const key of ["reserve-candidates", "transactions", "dashboard", "report"]) {
+        qc.invalidateQueries({ queryKey: [key, ws] });
+      }
+    },
+  });
 }
 
 // ------------------------------------------------------------------- cripto
@@ -466,12 +507,13 @@ export function useCryptoChains() {
   });
 }
 
-export function useCryptoPortfolio() {
+export function useCryptoPortfolio(period?: { date_from?: string; date_to?: string }) {
   const ws = useWorkspaceKey();
   return useQuery({
-    queryKey: ["crypto", ws, "portfolio"],
-    queryFn: () => api<CryptoPortfolio>("/crypto/portfolio"),
+    queryKey: ["crypto", ws, "portfolio", period ?? null],
+    queryFn: () => api<CryptoPortfolio>(`/crypto/portfolio${toQuery(period ?? {})}`),
     staleTime: 60 * 1000,
+    placeholderData: keepPreviousData,
   });
 }
 
@@ -487,6 +529,12 @@ function useCryptoMutation<TInput, TOutput>(fn: (input: TInput) => Promise<TOutp
 export function useAddWallet() {
   return useCryptoMutation((input: { chain: string; address: string; label: string | null }) =>
     api<SyncResult>("/crypto/wallets", { method: "POST", json: input }),
+  );
+}
+
+export function useAddAddress() {
+  return useCryptoMutation((input: { address: string; label: string | null }) =>
+    api<AddressResult>("/crypto/addresses", { method: "POST", json: input }),
   );
 }
 
@@ -647,5 +695,68 @@ export function useCommitFinancingImport() {
         { method: "POST", json: input },
       ),
     FIN_KEYS,
+  );
+}
+
+// ------------------------------------------------------------------ ações
+
+export function useStocks() {
+  const ws = useWorkspaceKey();
+  return useQuery({
+    queryKey: ["stocks", ws],
+    queryFn: () => api<StocksOverview>("/stocks"),
+    staleTime: 60 * 1000,
+  });
+}
+
+function useStocksMutation<TInput>(fn: (input: TInput) => Promise<StocksOverview | void>) {
+  const ws = useWorkspaceKey();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: fn,
+    onSuccess: (data) => {
+      if (data) qc.setQueryData(["stocks", ws], data);
+      else qc.invalidateQueries({ queryKey: ["stocks", ws] });
+    },
+  });
+}
+
+export function useRefreshStocks() {
+  return useStocksMutation(() => api<StocksOverview>("/stocks?refresh=true"));
+}
+
+export function useAddStockTrade() {
+  return useStocksMutation(
+    (input: {
+      ticker: string;
+      asset_type: StockAssetType;
+      side: "buy" | "sell" | "split";
+      date: string;
+      quantity: string;
+      price: string;
+      fees: string;
+      note: string | null;
+    }) => api<StocksOverview>("/stocks/trades", { method: "POST", json: input }),
+  );
+}
+
+export function useDeleteStockTrade() {
+  return useStocksMutation((id: string) => api<void>(`/stocks/trades/${id}`, { method: "DELETE" }));
+}
+
+export function useAddStockIncome() {
+  return useStocksMutation(
+    (input: { ticker: string; kind: "dividendo" | "jcp" | "rendimento"; date: string; amount: string; note: string | null }) =>
+      api<StocksOverview>("/stocks/incomes", { method: "POST", json: input }),
+  );
+}
+
+export function useDeleteStockIncome() {
+  return useStocksMutation((id: string) => api<void>(`/stocks/incomes/${id}`, { method: "DELETE" }));
+}
+
+export function lookupTicker(ticker: string) {
+  return api<{ ticker: string; name: string | null; price: string | null; suggested_type: StockAssetType }>(
+    `/stocks/quote/${encodeURIComponent(ticker)}`,
   );
 }
