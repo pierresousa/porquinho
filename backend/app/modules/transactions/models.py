@@ -1,0 +1,60 @@
+import datetime as dt
+import uuid
+from decimal import Decimal
+
+from sqlalchemy import Date, DateTime, ForeignKey, Index, Numeric, SmallInteger, String, Text
+from sqlalchemy.orm import Mapped, mapped_column, relationship
+
+from app.core.db import Base
+from app.modules.accounts.models import FinancialAccount
+from app.modules.auth.models import User
+from app.modules.categories.models import Category
+from app.shared.models import TimestampMixin, UUIDPkMixin
+
+TRANSACTION_KINDS = ("income", "expense", "refund", "transfer", "card_payment")
+
+
+class Transaction(UUIDPkMixin, TimestampMixin, Base):
+    """Lançamento financeiro.
+
+    ``amount`` tem sinal: negativo = saída de dinheiro, positivo = entrada.
+    ``kind`` diz como o lançamento entra nos totais:
+
+    - ``income``: ganho (soma na renda)
+    - ``expense``: despesa (soma nos gastos)
+    - ``refund``: estorno/reembolso (abate dos gastos)
+    - ``transfer`` / ``card_payment``: movimentação entre contas próprias e
+      pagamento de fatura — ficam FORA dos totais, senão o gasto do cartão
+      seria contado duas vezes.
+    """
+
+    __tablename__ = "transactions"
+    __table_args__ = (Index("ix_transactions_workspace_date", "workspace_id", "date"),)
+
+    workspace_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("workspaces.id", ondelete="CASCADE")
+    )
+    account_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("financial_accounts.id"), index=True
+    )
+    category_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("categories.id", ondelete="SET NULL"), index=True
+    )
+    created_by: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL")
+    )
+
+    date: Mapped[dt.date] = mapped_column(Date)
+    amount: Mapped[Decimal] = mapped_column(Numeric(14, 2))
+    kind: Mapped[str] = mapped_column(String(20))
+    description: Mapped[str] = mapped_column(String(500))
+    notes: Mapped[str | None] = mapped_column(Text)
+    installment_no: Mapped[int | None] = mapped_column(SmallInteger)
+    installment_total: Mapped[int | None] = mapped_column(SmallInteger)
+    # manual | none — a Fase 4 acrescenta rule_exact, rule_contains, similarity
+    categorization_source: Mapped[str] = mapped_column(String(20), default="manual")
+    deleted_at: Mapped[dt.datetime | None] = mapped_column(DateTime(timezone=True))
+
+    account: Mapped[FinancialAccount] = relationship(lazy="raise")
+    category: Mapped[Category | None] = relationship(lazy="raise")
+    creator: Mapped[User | None] = relationship(lazy="raise")

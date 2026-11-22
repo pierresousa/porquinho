@@ -4,7 +4,19 @@ Ao criar um módulo novo com tabelas, importe os models aqui.
 """
 
 from app.core.db import Base
+from app.modules.accounts.models import FinancialAccount
 from app.modules.auth.models import RefreshToken, User
+from app.modules.categories.models import Category
+from app.modules.transactions.models import Transaction
 from app.modules.workspaces.models import Workspace, WorkspaceMember
 
-__all__ = ["Base", "RefreshToken", "User", "Workspace", "WorkspaceMember"]
+__all__ = [
+    "Base",
+    "Category",
+    "FinancialAccount",
+    "RefreshToken",
+    "Transaction",
+    "User",
+    "Workspace",
+    "WorkspaceMember",
+]
