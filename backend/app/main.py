@@ -15,6 +15,7 @@ from app.modules.categorization.router import router as categorization_router
 from app.modules.dashboard.router import router as dashboard_router
 from app.modules.imports.router import router as imports_router
 from app.modules.transactions.router import router as transactions_router
+from app.modules.workspaces.router import invites_router
 from app.modules.workspaces.router import router as workspaces_router
 from app.shared.errors import AppError
 
@@ -32,7 +33,7 @@ async def lifespan(_: FastAPI) -> AsyncIterator[None]:
 
 app = FastAPI(
     title="Porquinho API",
-    version="0.5.0",
+    version="0.6.0",
     description="Gestão financeira pessoal, familiar e de investimentos.",
     docs_url="/api/docs",
     openapi_url="/api/openapi.json",
@@ -64,6 +65,7 @@ async def health() -> dict[str, str]:
 
 api.include_router(auth_router)
 api.include_router(workspaces_router)
+api.include_router(invites_router)
 api.include_router(accounts_router)
 api.include_router(categories_router)
 api.include_router(transactions_router)
