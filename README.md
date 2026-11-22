@@ -8,7 +8,7 @@ Gestão financeira pessoal, familiar e de investimentos — web responsiva (desk
 | `backend/` | FastAPI · SQLAlchemy 2 (async) · Alembic · Pydantic 2 | Render |
 | Banco | PostgreSQL 17 | Neon (ou Supabase) |
 
-## Estado atual: Fase 1
+## Estado atual: Fase 2
 
 - Cadastro e login (nome, e-mail, senha) com **Argon2id**.
 - **JWT de acesso** (15 min, em memória no navegador) + **refresh token opaco** em cookie `httpOnly`,
@@ -19,6 +19,9 @@ Gestão financeira pessoal, familiar e de investimentos — web responsiva (desk
 - Layout responsivo: sidebar no desktop, barra superior + navegação inferior no celular,
   seletor de contexto Pessoal ↔ Grupo.
 - CI no GitHub Actions (lint, migrações ida-e-volta, testes, build do frontend).
+- **Fase 2:** contas (corrente, cartão, dinheiro), categorias padrão + personalizadas e
+  transações manuais com filtros por mês, conta, categoria, tipo e busca. Valores têm sinal
+  (negativo = saída); transferências e pagamentos de fatura ficam fora dos totais.
 
 ## Arquitetura de rede
 
@@ -121,7 +124,7 @@ Ao criar models num módulo novo, importe-os em `backend/app/models.py`.
 | Fase | Entrega |
 |---|---|
 | ✅ 1 | Fundação, auth, workspaces, layout responsivo, CI/CD |
-| 2 | Contas, categorias, transações manuais |
+| ✅ 2 | Contas, categorias, transações manuais |
 | 3 | Importação Nubank/Itaú (CSV, OFX, PDF) em memória + deduplicação |
 | 4 | Categorização com retroalimentação |
 | 5 | Dashboard + meta de economia |

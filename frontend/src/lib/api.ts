@@ -72,6 +72,28 @@ export function refreshSession(): Promise<TokenResponse | null> {
   return refreshInFlight;
 }
 
+/** Extrai a mensagem das validações do FastAPI/Pydantic (regras próprias vêm em português). */
+function validationMessage(detail: unknown): string {
+  if (Array.isArray(detail)) {
+    const first = detail[0] as { msg?: unknown } | undefined;
+    if (first && typeof first.msg === "string" && first.msg.startsWith("Value error, ")) {
+      return first.msg.slice("Value error, ".length);
+    }
+  }
+  return "Verifique os dados informados.";
+}
+
+/** Monta a query string ignorando valores vazios. */
+export function toQuery(params: object): string {
+  const search = new URLSearchParams();
+  for (const [key, value] of Object.entries(params)) {
+    if (value === undefined || value === null || value === "" || value === false) continue;
+    search.set(key, String(value));
+  }
+  const qs = search.toString();
+  return qs ? `?${qs}` : "";
+}
+
 async function toApiError(res: Response): Promise<ApiError> {
   let detail: unknown;
   try {
@@ -81,7 +103,7 @@ async function toApiError(res: Response): Promise<ApiError> {
   }
   let message: string;
   if (typeof detail === "string") message = detail;
-  else if (res.status === 422) message = "Verifique os dados informados.";
+  else if (res.status === 422) message = validationMessage(detail);
   else if (res.status >= 500) message = "O servidor teve um problema. Tente novamente em instantes.";
   else message = "Não foi possível concluir a operação.";
   return new ApiError(res.status, message, detail);
