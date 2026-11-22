@@ -18,7 +18,7 @@ services:
       - key: JWT_SECRET
         generateValue: true
       - key: CORS_ORIGINS
-        sync: false # ex.: https://porquinho.vercel.app
+        sync: false # ex.: https://SEU-APP.vercel.app
       - key: COOKIE_SECURE
         value: "true"
       - key: ETHERSCAN_API_KEY

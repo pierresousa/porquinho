@@ -1,5 +1,6 @@
 "use client";
 
+import { AppUrlCheck } from "@/components/auth/app-url-check";
 import { LogoutIcon } from "@/components/icons";
 import { AccountsCard } from "@/components/settings/accounts-card";
 import { CategoriesCard } from "@/components/settings/categories-card";
@@ -19,6 +20,10 @@ export default function SettingsPage() {
         title="Configurações"
         subtitle={activeWorkspace ? `Contexto ativo: ${workspaceLabel(activeWorkspace)}` : undefined}
       />
+
+      <div className="mb-4 empty:hidden">
+        <AppUrlCheck />
+      </div>
 
       <div className="grid gap-4 lg:grid-cols-2">
         <GroupsCard />

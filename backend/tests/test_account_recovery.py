@@ -57,12 +57,15 @@ async def test_reset_links_are_limited_per_email(client):
 
 async def test_providers(client, monkeypatch):
     monkeypatch.setattr(get_settings(), "google_client_id", None)
-    assert (await client.get(f"{API}/auth/providers")).json() == {"google": False, "password_reset_email": False}
+    first = (await client.get(f"{API}/auth/providers")).json()
+    assert first["google"] is False and first["password_reset_email"] is False
+    assert first["app_url"].startswith("http")
     monkeypatch.setattr(get_settings(), "google_client_id", "id")
     monkeypatch.setattr(get_settings(), "google_client_secret", "segredo")
     monkeypatch.setattr(get_settings(), "brevo_api_key", "chave")
     monkeypatch.setattr(get_settings(), "email_from", "porquinho@exemplo.com")
-    assert (await client.get(f"{API}/auth/providers")).json() == {"google": True, "password_reset_email": True}
+    second = (await client.get(f"{API}/auth/providers")).json()
+    assert second["google"] is True and second["password_reset_email"] is True
 
 
 def google_handler(identity: dict):

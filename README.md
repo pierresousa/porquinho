@@ -155,7 +155,7 @@ entrar com o Google.
 ## Arquitetura de rede
 
 ```
-Navegador ──► https://porquinho.vercel.app/api/*  ──(rewrite do Next.js)──►  Render /api/*
+Navegador ──► https://SEU-APP.vercel.app/api/*  ──(rewrite do Next.js)──►  Render /api/*
                  └─ cookie de refresh é do domínio da Vercel (first-party)
 ```
 
@@ -241,7 +241,7 @@ Ao criar models num módulo novo, importe-os em `backend/app/models.py`.
 | Render | `ENVIRONMENT` | `production` (exige `JWT_SECRET` forte e `COOKIE_SECURE=true`) |
 | Render | `DATABASE_URL` | connection string direta do Neon |
 | Render | `JWT_SECRET` | gerado pelo Render (≥ 32 caracteres) |
-| Render | `CORS_ORIGINS` | `https://porquinho.vercel.app` (separe várias por vírgula) |
+| Render | `CORS_ORIGINS` | `https://SEU-APP.vercel.app` (separe várias por vírgula) |
 | Render | `COOKIE_SECURE` | `true` |
 | Vercel | `API_INTERNAL_URL` | `https://porquinho-api.onrender.com` |
 | GitHub (opcional) | `KEEPALIVE_URL` (variável de repositório) | ativa o ping em `keepalive.yml` |

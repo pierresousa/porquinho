@@ -766,7 +766,8 @@ export function lookupTicker(ticker: string) {
 export function useAuthProviders() {
   return useQuery({
     queryKey: ["auth-providers"],
-    queryFn: () => api<{ google: boolean; password_reset_email: boolean }>("/auth/providers", { auth: false }),
+    queryFn: () =>
+      api<{ google: boolean; password_reset_email: boolean; app_url: string }>("/auth/providers", { auth: false }),
     staleTime: 10 * 60 * 1000,
     retry: 1,
   });
