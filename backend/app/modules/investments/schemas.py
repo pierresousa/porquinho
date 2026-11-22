@@ -12,18 +12,52 @@ class ReserveSettingsIn(BaseModel):
 
 
 class MovementIn(BaseModel):
-    kind: Literal["deposit", "withdraw"]
+    kind: Literal["opening", "deposit", "withdraw"]
     amount: Annotated[Decimal, Field(gt=0, max_digits=14, decimal_places=2)]
     date: dt.date | None = None  # padrão: hoje
     note: Annotated[str, StringConstraints(strip_whitespace=True, max_length=200)] | None = None
+
+
+class LinkedTransaction(BaseModel):
+    id: uuid.UUID
+    date: dt.date
+    description: str
+    amount: Decimal
+    account: str
 
 
 class MovementOut(BaseModel):
     id: uuid.UUID
     date: dt.date
     amount: Decimal
+    kind: Literal["opening", "deposit", "withdraw", "yield"]
     note: str | None
     created_by: str | None
+    transaction: LinkedTransaction | None = None
+
+
+class SetBalanceIn(BaseModel):
+    """Informa quanto a reserva vale hoje; a diferença vira 'rendimento/ajuste'."""
+
+    balance: Annotated[Decimal, Field(ge=0, max_digits=14, decimal_places=2)]
+    date: dt.date | None = None
+
+
+class LinkIn(BaseModel):
+    transaction_id: uuid.UUID
+    as_transfer: bool = True  # tira o lançamento das despesas/ganhos (vira transferência)
+    note: Annotated[str, StringConstraints(strip_whitespace=True, max_length=200)] | None = None
+
+
+class Candidate(BaseModel):
+    id: uuid.UUID
+    date: dt.date
+    description: str
+    amount: Decimal
+    kind: str
+    account: str
+    suggested: bool  # parece aplicação/resgate ou já foi vinculado algo parecido
+    direction: Literal["deposit", "withdraw"]
 
 
 class BalancePoint(BaseModel):
@@ -44,9 +78,7 @@ class ReserveOut(BaseModel):
     status: Literal["no_target", "building", "reached"]
     movements: list[MovementOut]
     history: list[BalancePoint]
+    total_deposited: Decimal  # saldo inicial + aportes − resgates
+    total_yield: Decimal  # rendimentos/ajustes informados
 
 
-class StocksOut(BaseModel):
-    status: Literal["coming_soon"] = "coming_soon"
-    message: str
-    positions: list[dict] = []

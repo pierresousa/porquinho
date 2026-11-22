@@ -26,6 +26,12 @@ class Chain:
     chain_id: int | None = None
     explorer: str = ""
     tokens: dict[str, Token] = field(default_factory=dict)  # contrato (minúsculo) → token
+    source: str = "etherscan"  # etherscan (plano grátis cobre) | routescan (grátis, sem chave)
+    native_price: str | None = None  # cotação da moeda nativa (padrão: o próprio símbolo)
+
+    @property
+    def native_price_symbol(self) -> str:
+        return self.native_price or self.native_symbol
 
 
 def _usd(symbol: str, decimals: int) -> Token:
@@ -58,6 +64,52 @@ CHAINS: dict[str, Chain] = {
             "0x833589fcd6edb6e08f4c7c32d4f71b54bda02913": _usd("USDC", 6),
             "0x4200000000000000000000000000000000000006": Token("WETH", "ETH", 18),
         },
+        source="routescan",
+    ),
+    "optimism": Chain(
+        "optimism", "OP Mainnet", "ETH", 18, "evm", 10, "https://optimistic.etherscan.io/address/",
+        {
+            "0x0b2c639c533813f4aa9d7837caf62653d097ff85": _usd("USDC", 6),
+            "0x94b008aa00579c1307b0ef2c499ad98a8ce58e58": _usd("USDT", 6),
+            "0x4200000000000000000000000000000000000006": Token("WETH", "ETH", 18),
+            "0x4200000000000000000000000000000000000042": Token("OP", "OP", 18),
+        },
+        source="routescan",
+    ),
+    "avalanche": Chain(
+        "avalanche", "Avalanche C-Chain", "AVAX", 18, "evm", 43114, "https://snowtrace.io/address/",
+        {
+            "0xb97ef9ef8734c71904d8002f8b6bc66dd9c48a6e": _usd("USDC", 6),
+            "0x9702230a8ea53601f5cd2dc00fdbc13d4df4a8c7": _usd("USDT", 6),
+            "0x49d5c2bdffac6ce2bfdb6640f4f80f226bc10bab": Token("WETH.e", "ETH", 18),
+            "0x152b9d0fdc40c096757f570a51e494bd4b943e50": Token("BTC.b", "BTC", 8),
+        },
+        source="routescan",
+    ),
+    "linea": Chain(
+        "linea", "Linea", "ETH", 18, "evm", 59144, "https://lineascan.build/address/",
+        {
+            "0x176211869ca2b568f2a7d4ee941e073a821ee1ff": _usd("USDC", 6),
+            "0xa219439258ca9da29e9cc4ce5596924745e12b93": _usd("USDT", 6),
+            "0xe5d7c2a44ffddf6b295a15c148167daaaf5cf34f": Token("WETH", "ETH", 18),
+        },
+    ),
+    "scroll": Chain(
+        "scroll", "Scroll", "ETH", 18, "evm", 534352, "https://scrollscan.com/address/",
+        {
+            "0x06efdbff2a14a7c8e15944d1f4a48f9f95f663a4": _usd("USDC", 6),
+            "0xf55bec9cafdbe8730f096aa55dad6d22d44099df": _usd("USDT", 6),
+            "0x5300000000000000000000000000000000000004": Token("WETH", "ETH", 18),
+        },
+    ),
+    "gnosis": Chain(
+        "gnosis", "Gnosis", "XDAI", 18, "evm", 100, "https://gnosisscan.io/address/",
+        {
+            "0xddafbb505ad214d7b80b1f830fccc89b60fb7a83": _usd("USDC", 6),
+            "0xe91d153e0b41518a2ce8dd3d7944fa863463a97d": _usd("WXDAI", 18),
+            "0x6a023ccd1ff6f2045c3309768ead9e68f978f6e1": Token("WETH", "ETH", 18),
+        },
+        native_price="USD",
     ),
     "polygon": Chain(
         "polygon", "Polygon", "POL", 18, "evm", 137, "https://polygonscan.com/address/",
@@ -73,8 +125,13 @@ CHAINS: dict[str, Chain] = {
             "0x55d398326f99059ff775485246999027b3197955": _usd("USDT", 18),
             "0x8ac76a51cc950d9822d68b83fe1ad97b32cd580d": _usd("USDC", 18),
         },
+        source="routescan",
     ),
 }
+
+# Símbolos que golpistas imitam com contratos falsos (token com o nome certo, contrato errado).
+IMITATED_SYMBOLS = {"USDT", "USDC", "DAI", "ETH", "WETH", "WBTC", "BTC", "BNB", "POL", "MATIC", "AVAX", "OP",
+                    "ARB", "USDC.E", "USDT0", "USD₮"}
 
 # Cotação: símbolo → (produto Coinbase para histórico longo, id CoinGecko)
 PRICE_SOURCES: dict[str, tuple[str | None, str]] = {
@@ -82,6 +139,8 @@ PRICE_SOURCES: dict[str, tuple[str | None, str]] = {
     "ETH": ("ETH-USD", "ethereum"),
     "POL": ("POL-USD", "polygon-ecosystem-token"),
     "BNB": (None, "binancecoin"),
+    "AVAX": ("AVAX-USD", "avalanche-2"),
+    "OP": ("OP-USD", "optimism"),
 }
 STABLE = "USD"
 
@@ -116,10 +175,9 @@ def evm_sources(chain: Chain) -> list[Source]:
         if settings.etherscan_api_key
         else None
     )
-    if chain.key == "base":
-        return [routescan]  # Etherscan grátis não cobre Base
-    if chain.key == "bsc":
-        # Etherscan grátis não cobre BNB; tentamos o Routescan e, com chave paga, o Etherscan.
+    if chain.source == "routescan":
+        # O plano grátis do Etherscan não cobre Base, OP, Avalanche e BNB; o Routescan cobre sem chave.
+        # Com chave paga do Etherscan, ele vira a segunda opção.
         return [routescan, *([etherscan] if etherscan else [])]
     return [etherscan] if etherscan else []
 

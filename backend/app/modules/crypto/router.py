@@ -1,3 +1,4 @@
+import datetime as dt
 import uuid
 from typing import Literal
 
@@ -5,8 +6,17 @@ from fastapi import APIRouter, Response, status
 
 from app.core.deps import CurrentUser, CurrentWorkspace, DbSession
 from app.modules.crypto import analysis, service
-from app.modules.crypto.schemas import BtcAnalysisOut, ChainOut, PortfolioOut, SyncOut, WalletIn, WalletUpdate
-from app.shared.errors import AppError
+from app.modules.crypto.schemas import (
+    AddressIn,
+    AddressOut,
+    BtcAnalysisOut,
+    ChainOut,
+    PortfolioOut,
+    SyncOut,
+    WalletIn,
+    WalletUpdate,
+)
+from app.shared.errors import AppError, InvalidInput
 
 router = APIRouter(prefix="/crypto", tags=["crypto"])
 
@@ -17,8 +27,29 @@ async def chains(ctx: CurrentWorkspace) -> list[ChainOut]:
 
 
 @router.get("/portfolio", response_model=PortfolioOut, summary="Posições, preço médio e carteiras")
-async def portfolio(ctx: CurrentWorkspace, session: DbSession) -> PortfolioOut:
-    return await service.portfolio(session, ctx.workspace.id)
+async def portfolio(
+    ctx: CurrentWorkspace,
+    session: DbSession,
+    date_from: dt.date | None = None,
+    date_to: dt.date | None = None,
+) -> PortfolioOut:
+    if date_from and date_to and date_from > date_to:
+        raise InvalidInput("A data inicial é posterior à final.")
+    return await service.portfolio(session, ctx.workspace.id, date_from, date_to)
+
+
+@router.post("/addresses", response_model=AddressOut, status_code=status.HTTP_201_CREATED,
+             summary="Cadastra um endereço procurando em todas as redes (como carteiras multichain)")
+async def add_address(payload: AddressIn, ctx: CurrentWorkspace, session: DbSession) -> AddressOut:
+    result, wallets = await service.add_address(session, ctx.workspace.id, ctx.user.id, payload)
+    await session.commit()
+    for wallet in wallets:
+        sync = await service.sync_wallet(session, wallet)
+        await session.commit()
+        result.new_movements += sync.new_movements
+        if not sync.ok and sync.error:
+            result.sync_errors[wallet.chain] = sync.error
+    return result
 
 
 @router.post("/wallets", response_model=SyncOut, status_code=status.HTTP_201_CREATED,

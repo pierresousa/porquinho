@@ -4,7 +4,7 @@ from fastapi import APIRouter, Response, status
 
 from app.core.deps import CurrentWorkspace, DbSession
 from app.modules.investments import service
-from app.modules.investments.schemas import MovementIn, ReserveOut, ReserveSettingsIn, StocksOut
+from app.modules.investments.schemas import Candidate, LinkIn, MovementIn, ReserveOut, ReserveSettingsIn, SetBalanceIn
 
 router = APIRouter(prefix="/investments", tags=["investments"])
 
@@ -39,6 +39,24 @@ async def delete_movement(movement_id: uuid.UUID, ctx: CurrentWorkspace, session
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
-@router.get("/stocks", response_model=StocksOut, summary="Ações — provisionado (em breve)")
-async def stocks(ctx: CurrentWorkspace) -> StocksOut:
-    return StocksOut(message="O módulo de ações está em construção.")
+@router.post("/reserve/balance", response_model=ReserveOut, summary="Informa o saldo atual (a diferença vira rendimento)")
+async def set_balance(payload: SetBalanceIn, ctx: CurrentWorkspace, session: DbSession) -> ReserveOut:
+    await service.set_balance(session, ctx, payload)
+    result = await service.summary(session, ctx.workspace.id)
+    await session.commit()
+    return result
+
+
+@router.get("/reserve/candidates", response_model=list[Candidate],
+            summary="Lançamentos recentes que podem ser aportes ou resgates")
+async def candidates(ctx: CurrentWorkspace, session: DbSession) -> list[Candidate]:
+    return await service.candidates(session, ctx.workspace.id)
+
+
+@router.post("/reserve/link", response_model=ReserveOut, status_code=status.HTTP_201_CREATED,
+             summary="Usa um lançamento do extrato como aporte/resgate")
+async def link(payload: LinkIn, ctx: CurrentWorkspace, session: DbSession) -> ReserveOut:
+    await service.link_transaction(session, ctx, payload)
+    result = await service.summary(session, ctx.workspace.id)
+    await session.commit()
+    return result

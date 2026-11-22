@@ -85,3 +85,68 @@ async def test_reserve_is_per_workspace_and_stocks_placeholder(client, auth):
 
     stocks = (await client.get(f"{API}/investments/stocks", headers=auth)).json()
     assert stocks["status"] == "coming_soon" and stocks["positions"] == []
+
+
+async def test_opening_balance_and_yield(client, auth):
+    first = await client.post(f"{API}/investments/reserve/balance", json={"balance": "10000.00"}, headers=auth)
+    assert first.status_code == 200, first.text
+    data = first.json()
+    assert data["balance"] == "10000.00" and data["movements"][0]["kind"] == "opening"
+
+    await _move(client, auth, "deposit", "500.00")
+    data = (await client.post(f"{API}/investments/reserve/balance", json={"balance": "10620.00"}, headers=auth)).json()
+    assert data["balance"] == "10620.00"
+    assert data["movements"][0]["kind"] == "yield" and data["movements"][0]["amount"] == "120.00"
+    assert data["total_deposited"] == "10500.00" and data["total_yield"] == "120.00"
+
+
+async def test_link_statement_entries(client, auth):
+    acc = (await client.post(f"{API}/accounts", json={"name": "Nubank", "type": "checking"}, headers=auth)).json()["id"]
+    today = dt.date.today()
+
+    async def tx(description, amount, kind):
+        resp = await client.post(
+            f"{API}/transactions",
+            json={"account_id": acc, "date": today.isoformat(), "description": description, "amount": amount,
+                  "kind": kind},
+            headers=auth,
+        )
+        return resp.json()["id"]
+
+    rdb = await tx("Aplicação RDB", "-1000.00", "expense")
+    market = await tx("Mercado Bom Preço", "-200.00", "expense")
+    resgate = await tx("Resgate RDB", "300.00", "income")
+
+    cands = (await client.get(f"{API}/investments/reserve/candidates", headers=auth)).json()
+    by_id = {c["id"]: c for c in cands}
+    assert by_id[rdb]["suggested"] and by_id[rdb]["direction"] == "deposit"
+    assert by_id[resgate]["suggested"] and by_id[resgate]["direction"] == "withdraw"
+    assert by_id[market]["suggested"] is False
+    assert [c["suggested"] for c in cands][:2] == [True, True]
+
+    early = await client.post(f"{API}/investments/reserve/link", json={"transaction_id": resgate}, headers=auth)
+    assert early.status_code == 422  # resgate maior que o saldo
+
+    linked = await client.post(f"{API}/investments/reserve/link", json={"transaction_id": rdb}, headers=auth)
+    assert linked.status_code == 201, linked.text
+    data = linked.json()
+    assert data["balance"] == "1000.00"
+    move = data["movements"][0]
+    assert move["kind"] == "deposit" and move["transaction"]["description"] == "Aplicação RDB"
+
+    # O lançamento deixou de ser despesa (virou transferência) e sumiu dos candidatos.
+    tx_after = (await client.get(f"{API}/transactions", params={"q": "RDB"}, headers=auth)).json()
+    kinds = {t["description"]: t["kind"] for t in tx_after["items"]}
+    assert kinds["Aplicação RDB"] == "transfer"
+    assert rdb not in {c["id"] for c in (await client.get(f"{API}/investments/reserve/candidates", headers=auth)).json()}
+    dup = await client.post(f"{API}/investments/reserve/link", json={"transaction_id": rdb}, headers=auth)
+    assert dup.status_code == 422
+
+    data = (await client.post(f"{API}/investments/reserve/link", json={"transaction_id": resgate}, headers=auth)).json()
+    assert data["balance"] == "700.00" and data["movements"][0]["kind"] == "withdraw"
+
+    # Desfazer o vínculo devolve o tipo original do lançamento.
+    withdraw_id = data["movements"][0]["id"]
+    assert (await client.delete(f"{API}/investments/reserve/movements/{withdraw_id}", headers=auth)).status_code == 204
+    tx_after = (await client.get(f"{API}/transactions", params={"q": "Resgate"}, headers=auth)).json()
+    assert tx_after["items"][0]["kind"] == "income"

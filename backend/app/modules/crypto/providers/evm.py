@@ -62,6 +62,7 @@ def parse(chain: Chain, address: str, normal: list[dict], internal: list[dict], 
         return dt.datetime.fromtimestamp(int(row["timeStamp"]), dt.UTC)
 
     native = chain.native_symbol
+    native_price = chain.native_price_symbol
     out: list[RawMovement] = []
 
     for row in normal:
@@ -70,13 +71,13 @@ def parse(chain: Chain, address: str, normal: list[dict], internal: list[dict], 
         ok = str(row.get("isError", "0")) != "1"
         if ok and value > 0 and sender != receiver:
             if receiver == address:
-                out.append(RawMovement(row["hash"], 0, when(row), native, None, native, "in", units(value, 18), sender))
+                out.append(RawMovement(row["hash"], 0, when(row), native, None, native_price, "in", units(value, 18), sender))
             elif sender == address:
-                out.append(RawMovement(row["hash"], 0, when(row), native, None, native, "out", units(value, 18), receiver))
+                out.append(RawMovement(row["hash"], 0, when(row), native, None, native_price, "out", units(value, 18), receiver))
         if sender == address:
             fee = int(row.get("gasUsed") or 0) * int(row.get("gasPrice") or 0)
             if fee > 0:
-                out.append(RawMovement(row["hash"], 1, when(row), native, None, native, "fee", units(fee, 18), None))
+                out.append(RawMovement(row["hash"], 1, when(row), native, None, native_price, "fee", units(fee, 18), None))
 
     seen: Counter[str] = Counter()
     for row in internal:
@@ -89,9 +90,9 @@ def parse(chain: Chain, address: str, normal: list[dict], internal: list[dict], 
         position = 100 + seen[row["hash"]]
         seen[row["hash"]] += 1
         if receiver == address:
-            out.append(RawMovement(row["hash"], position, when(row), native, None, native, "in", units(value, 18), sender))
+            out.append(RawMovement(row["hash"], position, when(row), native, None, native_price, "in", units(value, 18), sender))
         elif sender == address:
-            out.append(RawMovement(row["hash"], position, when(row), native, None, native, "out", units(value, 18), receiver))
+            out.append(RawMovement(row["hash"], position, when(row), native, None, native_price, "out", units(value, 18), receiver))
 
     seen = Counter()
     for row in tokens:
@@ -114,6 +115,26 @@ def parse(chain: Chain, address: str, normal: list[dict], internal: list[dict], 
         elif sender == address:
             out.append(RawMovement(row["hash"], position, when(row), symbol, contract, price_symbol, "out", units(value, decimals), receiver))
     return out
+
+
+async def has_activity(client: httpx.AsyncClient, chain: Chain, address: str) -> bool:
+    """Consulta rápida: o endereço tem alguma transação, token ou saldo nesta rede?"""
+    last_error: ProviderError | None = None
+    for source in evm_sources(chain):
+        try:
+            for action in ("txlist", "tokentx"):
+                rows = await _call(client, source, {"module": "account", "action": action, "address": address,
+                                                    "page": 1, "offset": 1, "sort": "asc"})
+                if rows:
+                    return True
+            balance = await _call(client, source, {"module": "account", "action": "balance", "address": address,
+                                                   "tag": "latest"})
+            return str(balance).isdigit() and int(balance) > 0
+        except ProviderError as exc:
+            last_error = exc
+    if last_error:
+        raise last_error
+    return False
 
 
 async def fetch(client: httpx.AsyncClient, chain: Chain, address: str, cursor: str | None) -> FetchResult:

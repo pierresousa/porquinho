@@ -11,9 +11,10 @@ from app.modules.categorization.models import CategorizationFeedback, Categoriza
 from app.modules.crypto.models import CryptoMovement, CryptoWallet, FxRate, MarketPrice
 from app.modules.financing.models import Financing, FinancingEntry
 from app.modules.imports.models import ImportBatch
-from app.modules.investments.models import EmergencyReserve, ReserveMovement, StockPosition
+from app.modules.investments.models import EmergencyReserve, ReserveMovement
 from app.modules.planning.models import RecurringBill
 from app.modules.salary.models import SalaryPromise
+from app.modules.stocks.models import StockIncome, StockQuote, StockTrade
 from app.modules.transactions.models import Transaction
 from app.modules.workspaces.models import Workspace, WorkspaceInvite, WorkspaceMember
 
@@ -35,7 +36,9 @@ __all__ = [
     "RefreshToken",
     "ReserveMovement",
     "SalaryPromise",
-    "StockPosition",
+    "StockIncome",
+    "StockQuote",
+    "StockTrade",
     "Transaction",
     "User",
     "Workspace",
