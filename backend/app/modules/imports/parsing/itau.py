@@ -37,6 +37,27 @@ def is_card_pdf(full_text_norm: str) -> bool:
     return "resumo da fatura" in full_text_norm and "itau" in full_text_norm
 
 
+def is_compact_card_pdf(full_text_norm: str) -> bool:
+    """Faturas mais novas usam fonte pequena e o texto sai sem espaços ("Resumodafatura")."""
+    compact = full_text_norm.replace(" ", "")
+    return "resumodafatura" in compact and "itau" in compact
+
+
+# Com fonte pequena, a distância entre palavras é menor que a tolerância padrão (3 pt).
+COMPACT_X_TOLERANCE = 1.0
+
+# Com tolerância pequena, alguns números saem quebrados: "605,5 0", "1.565 ,70", "01/1 0".
+_SPLIT_DECIMAL = re.compile(r"(\d) ?([.,]) ?(\d)")
+_SPLIT_CENTS = re.compile(r"(,\d) (\d)(?!\d)")
+_SPLIT_INSTALLMENT = re.compile(r"\b(\d{2}/\d) (\d)\b")
+
+
+def repair_numbers(line: str) -> str:
+    line = _SPLIT_DECIMAL.sub(r"\1\2\3", line)
+    line = _SPLIT_CENTS.sub(r"\1\2", line)
+    return _SPLIT_INSTALLMENT.sub(r"\1\2", line)
+
+
 def is_checking_pdf(full_text_norm: str) -> bool:
     return "extrato conta corrente" in full_text_norm and "itau" in full_text_norm
 
@@ -107,7 +128,7 @@ def parse_checking_pdf(pages: list[str]) -> ParsedStatement:
 # ------------------------------------------------------------------- cartão
 
 _CARD_ROW = re.compile(
-    rf"^(\d{{2}})/(\d{{2}})\s+(.+?)\s+(?:(\d{{2}})/(\d{{2}})\s+)?(-?{BR_AMOUNT})(?:\s+\S{{1,2}})?$"
+    rf"^(\d{{2}})/(\d{{2}})\s+(.+?)\s*(?:(\d{{2}})/(\d{{2}})\s+)?(-?{BR_AMOUNT})(?:\s+\S{{1,2}})?$"
 )
 _IOF = re.compile(rf"^Repasse de IOF em R\$\s*({BR_AMOUNT})$")
 _ISSUE = re.compile(r"Emiss[ãa]o:\s*(\d{2}/\d{2}/\d{4})")
@@ -133,24 +154,25 @@ def parse_card_pdf(first_page: str, blocks: list[str]) -> ParsedStatement:
 
     for block in blocks:
         for line in block.splitlines():
-            line = line.strip()
+            line = repair_numbers(line.strip())
             if not line:
                 continue
             n = normalize(line)
+            c = n.replace(" ", "")  # títulos com letras espaçadas ("La nça me nt os")
 
-            if n.startswith("pagamentos efetuados"):
+            if c.startswith("pagamentosefetuados"):
                 section = "payments"
                 continue
-            if n.startswith("compras parceladas") or "proximas faturas" in n:
+            if c.startswith("comprasparceladas") or "proximasfaturas" in c:
                 section = None
                 continue
-            if n.startswith("lancamentos internacionais"):
+            if c.startswith("lancamentosinternacionais"):
                 section = "international"
                 continue
-            if n.startswith("lancamentos") and not re.search(BR_AMOUNT, line):
+            if c.startswith("lancamentos") and not re.search(BR_AMOUNT, line):
                 section = "purchases"
                 continue
-            if n.startswith(("encargos cobrados", "limites de credito", "novo teto", "fique atento")):
+            if c.startswith(("encargoscobrados", "limitesdecredito", "novoteto", "fiqueatento")):
                 section = None
                 continue
             if section is None:

@@ -63,7 +63,13 @@ def date_with_inferred_year(day: int, month: int, reference: dt.date) -> dt.date
     """Para datas sem ano (DD/MM): usa o ano da referência, ou o anterior se o
     mês for posterior ao da referência (ex.: compra em dezembro numa fatura de janeiro)."""
     year = reference.year if month <= reference.month else reference.year - 1
-    return dt.date(year, month, day)
+    try:
+        candidate = dt.date(year, month, day)
+    except ValueError:  # 29/02 em ano não bissexto
+        return dt.date(year - 1, month, day) if month == 2 and day == 29 else dt.date(year, month, 28)
+    if candidate > reference:  # mesmo mês, dia depois do fechamento: é do ano anterior
+        candidate = dt.date(year - 1, month, min(day, 28) if month == 2 and day == 29 else day)
+    return candidate
 
 
 def parse_installment(text: str) -> tuple[int | None, int | None]:
