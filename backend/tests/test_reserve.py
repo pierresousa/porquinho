@@ -147,3 +147,35 @@ async def test_link_statement_entries(client, auth):
     assert (await client.delete(f"{API}/investments/reserve/movements/{withdraw_id}", headers=auth)).status_code == 204
     tx_after = (await client.get(f"{API}/transactions", params={"q": "Resgate"}, headers=auth)).json()
     assert tx_after["items"][0]["kind"] == "income"
+
+
+async def test_past_entries_are_already_inside_the_informed_balance(client, auth):
+    acc = (await client.post(f"{API}/accounts", json={"name": "Nubank", "type": "checking"}, headers=auth)).json()["id"]
+    today = dt.date.today()
+    past = today - dt.timedelta(days=10)
+    tx = (await client.post(
+        f"{API}/transactions",
+        json={"account_id": acc, "date": past.isoformat(), "description": "Aplicação RDB", "amount": "-1500.00",
+              "kind": "expense"},
+        headers=auth,
+    )).json()["id"]
+
+    # Informa o saldo de hoje e DEPOIS vincula um aporte de 10 dias atrás: ele já está no saldo.
+    await client.post(f"{API}/investments/reserve/balance", json={"balance": "12000.00"}, headers=auth)
+    data = (await client.post(f"{API}/investments/reserve/link", json={"transaction_id": tx}, headers=auth)).json()
+    assert data["balance"] == "12000.00"
+    by_kind = {m["kind"]: m for m in data["movements"]}
+    assert by_kind["deposit"]["included_in"] == today.isoformat()
+    assert by_kind["opening"]["amount"] == "10500.00" and by_kind["opening"]["snapshot_balance"] == "12000.00"
+    assert data["total_deposited"] == "12000.00" and data["total_yield"] == "0.00"
+
+    # Um aporte depois da foto soma normalmente; nova foto vira rendimento.
+    data = (await _move(client, auth, "deposit", "500.00")).json()
+    assert data["balance"] == "12500.00"
+    data = (await client.post(f"{API}/investments/reserve/balance", json={"balance": "12600.00"}, headers=auth)).json()
+    assert data["balance"] == "12600.00" and data["total_yield"] == "100.00"
+    assert data["total_deposited"] == "12500.00"
+
+    # Um resgate antigo (antes das fotos) também não mexe no saldo atual.
+    old = (await _move(client, auth, "withdraw", "300.00", date=past.isoformat())).json()
+    assert old["balance"] == "12600.00"

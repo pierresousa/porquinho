@@ -41,6 +41,9 @@ class ReserveMovement(UUIDPkMixin, Base):
     transaction_id: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("transactions.id", ondelete="SET NULL"), unique=True
     )
+    # Em "opening"/"yield": o saldo total informado pela pessoa nessa data (uma "foto" do saldo).
+    # Aportes/resgates com data até a foto já estão dentro dela e não somam de novo.
+    snapshot_balance: Mapped[Decimal | None] = mapped_column(Numeric(14, 2))
     transaction_original_kind: Mapped[str | None] = mapped_column(String(20))  # para desfazer o vínculo
     note: Mapped[str | None] = mapped_column(String(200))
     created_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))

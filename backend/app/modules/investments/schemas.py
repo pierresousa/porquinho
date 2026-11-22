@@ -34,6 +34,8 @@ class MovementOut(BaseModel):
     note: str | None
     created_by: str | None
     transaction: LinkedTransaction | None = None
+    snapshot_balance: Decimal | None = None  # saldo informado (em "Saldo inicial"/"Rendimento")
+    included_in: dt.date | None = None  # aporte/resgate já contido no saldo informado nessa data
 
 
 class SetBalanceIn(BaseModel):
