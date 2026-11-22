@@ -75,6 +75,13 @@ test("cadastro, conta, lancamento e sair", async ({ page }, testInfo) => {
   await page.goto("/configuracoes");
   await page.locator("main").getByRole("button", { name: "Sair", exact: true }).click();
   await expect(page).toHaveURL(/\/login/);
+
+  // Recuperação de senha (sem e-mail configurado no CI: a tela explica a alternativa)
+  await page.getByRole("link", { name: "Esqueci minha senha" }).click();
+  await expect(page.getByRole("heading", { name: "Esqueci minha senha" })).toBeVisible();
+  await expect(page.getByText("O envio de e-mails ainda não foi configurado")).toBeVisible();
+  await page.goto("/redefinir-senha");
+  await expect(page.getByText("Abra esta página pelo link que enviamos por e-mail.")).toBeVisible();
 });
 
 test("paginas publicas e cabecalhos de seguranca", async ({ page, request }) => {
