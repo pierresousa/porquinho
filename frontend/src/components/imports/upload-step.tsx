@@ -142,7 +142,7 @@ export function UploadStep({ onPreview }: { onPreview: (preview: ImportPreview) 
 
         <div className="rounded-xl bg-zinc-50 p-3 text-xs leading-relaxed text-zinc-500">
           <p className="font-medium text-zinc-700">Aceitamos</p>
-          <p>Nubank: CSV e PDF da conta e da fatura · Itaú: PDF do extrato e da fatura · OFX de qualquer banco.</p>
+          <p>Nubank: CSV e PDF da conta e da fatura · Itaú: PDF do extrato e da fatura · Inter: PDF e CSV da conta, PDF da fatura · OFX de qualquer banco.</p>
           <p className="mt-2">
             🔒 O arquivo é lido só na memória e descartado na hora. Guardamos apenas os lançamentos que você
             confirmar.

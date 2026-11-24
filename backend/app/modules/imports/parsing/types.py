@@ -30,7 +30,7 @@ class ParsedTransaction:
 
 @dataclass
 class ParsedStatement:
-    institution: str  # nubank | itau | other
+    institution: str  # nubank | itau | inter | other
     statement_kind: str  # checking | credit_card
     file_format: str  # csv | ofx | pdf
     transactions: list[ParsedTransaction]

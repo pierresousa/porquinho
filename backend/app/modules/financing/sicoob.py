@@ -66,6 +66,7 @@ class ParsedFinancing:
     property_value: Decimal | None
     cet_pct: Decimal | None
     entries: list[ParsedEntry] = field(default_factory=list)
+    warnings: list[str] = field(default_factory=list)
 
 
 def is_sicoob_financing(text: str) -> bool:

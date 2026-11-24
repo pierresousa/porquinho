@@ -84,7 +84,7 @@ export function FinancingImport({ onDone, onCancel }: { onDone: (id: string) => 
         <div>
           <h2 className="text-base font-semibold">Importar extrato do financiamento</h2>
           <p className="mt-0.5 text-sm text-zinc-500">
-            PDF “Evolução do saldo devedor” do Sicoob. O arquivo é lido só em memória e descartado; nome, CPF e
+            PDF “Evolução do saldo devedor” do Sicoob ou “Demonstrativo de Evolução - Habitação” da Caixa. O arquivo é lido só em memória e descartado; nome, CPF e
             endereço não são guardados.
           </p>
         </div>
@@ -156,6 +156,14 @@ export function FinancingImport({ onDone, onCancel }: { onDone: (id: string) => 
                 </div>
               )}
             </dl>
+
+            {preview.warnings.length > 0 && (
+              <ul className="space-y-1 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-900">
+                {preview.warnings.map((w) => (
+                  <li key={w}>▲ {w}</li>
+                ))}
+              </ul>
+            )}
 
             {preview.match_id && (
               <fieldset className="space-y-1 text-sm">

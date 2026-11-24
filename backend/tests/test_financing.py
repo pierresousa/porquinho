@@ -182,3 +182,48 @@ async def test_manual_financing_extras_and_simulation(client, auth):
 
     assert (await client.delete(f"{API}/financings/{car['id']}", headers=auth)).status_code == 204
     assert (await client.get(f"{API}/financings/{car['id']}", headers=auth)).status_code == 404
+
+
+CAIXA_TEXT = """Demonstrativo de Evolução - Habitação
+DADOS DO CLIENTE / DADOS DO IMÓVEL DATA GERAÇÃO: 23/11/2026 EXTRATO DE EVOLUÇÃO DO SALDO
+Contrato 000000000000-0 Saldo Devedor Teórico em 01/11/26
+Nome FULANO DE TAL Valor R$ 100.000,00
+Juros/Correção do Mês R$ 612,50
+Indexador do Saldo TR
+Prazo do Financiamento 360 meses Saldo Anterior R$ 0,00
+Prazo Remanescente 160 meses Correção Mês R$ 0,00
+Taxa de Juros Contratual Nominal 7,72% Utilização Mês R$ 0,00
+Taxa de Juros Nominal com Relacionamento 7,35% Saldo Atual R$ 0,00
+Sistema de Amortização TP
+01/11/2026 03/11/2026 10 310 1.000,41 22,39 25,00 0,00 0,00 0 / 0,00 0,00 1.047,80 1.047,82 -0,02
+01/10/2026 01/10/2026 9 310 998,80 22,39 25,00 0,00 0,00 0 / 0,00 0,00 1.046,19 1.046,21 -0,02
+01/12/2026 11 1.0 1.001,62 22,40 25,00 0,00 0,00 11 / 0,00 0,00 1.049,02
+"""
+
+
+def test_parse_caixa_statement():
+    from app.modules.financing import parsers
+
+    f = parsers.parse([CAIXA_TEXT])
+    assert (f.lender, f.system, f.index_name, f.term_months) == ("Caixa", "price", "TR", 360)
+    assert f.annual_rate == D("7.35")  # taxa com relacionamento, a efetivamente cobrada
+    oct_, nov = f.entries
+    assert (oct_.number, nov.number) == (199, 200)  # 360 − 160 pagas
+    assert nov.balance_after == D("100000.00") and nov.paid_amount == D("1047.82")
+    assert nov.insurance == D("22.39") and nov.fees == D("25.00")
+    assert nov.amortization + nov.interest == D("1000.41")
+    assert oct_.balance_after == nov.balance_after + nov.amortization
+    assert f.first_due == dt.date(2010, 4, 1) and f.principal > D("100000") and f.warnings
+
+
+async def test_caixa_import_matches_on_reimport(client, auth):
+    pdf = text_pdf(CAIXA_TEXT.splitlines())
+    preview = (await _preview(client, auth, pdf)).json()
+    assert preview["contract"]["lender"] == "Caixa" and preview["warnings"]
+    assert preview["monthly_fees"] == "47.39" and preview["installments_found"] == 2
+    payload = {"name": "Apartamento Caixa", "index_monthly_pct": "0", "monthly_fees": preview["monthly_fees"],
+               "contract": preview["contract"]}
+    fid = (await client.post(f"{API}/financings/import", json=payload, headers=auth)).json()["financing_id"]
+    detail = (await client.get(f"{API}/financings/{fid}", headers=auth)).json()
+    assert detail["remaining_installments"] + detail["paid_installments"] == 360
+    assert (await _preview(client, auth, pdf)).json()["match_id"] == fid
