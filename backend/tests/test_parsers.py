@@ -286,3 +286,68 @@ def test_inferred_year_never_after_reference():
     assert date_with_inferred_year(1, 10, ref) == dt.date(2026, 10, 1)
     assert date_with_inferred_year(15, 12, ref) == dt.date(2025, 12, 15)
     assert date_with_inferred_year(20, 9, ref) == dt.date(2026, 9, 20)
+
+
+INTER_CSV = """ Extrato Conta Corrente 
+Conta ;123456789
+Período ;01/10/2026 a 31/10/2026
+Saldo ;150,00
+
+Data Lançamento;Histórico;Descrição;Valor;Saldo
+20/10/2026;Pix enviado ;Fulano de Tal;-25,00;150,00
+10/10/2026;Pix recebido ;Ciclano Souza;175,00;175,00
+"""
+
+
+def test_inter_csv_and_ofx():
+    st = parse_statement(INTER_CSV.encode("utf-8"))
+    assert (st.institution, st.statement_kind, st.file_format) == ("inter", "checking", "csv")
+    assert st.period_start == dt.date(2026, 10, 1) and st.period_end == dt.date(2026, 10, 31)
+    sent, received = st.transactions
+    assert sent.description == "Pix enviado · Fulano de Tal" and sent.amount == D("-25.00") and sent.kind == "expense"
+    assert received.kind == "income"
+
+    ofx_text = """OFXHEADER:100
+<OFX><SIGNONMSGSRSV1><SONRS><FI><ORG>Banco Intermedium S/A</ORG><FID>077</FID></FI></SONRS></SIGNONMSGSRSV1>
+<BANKMSGSRSV1><STMTTRNRS><STMTRS><BANKACCTFROM><BANKID>077</BANKID></BANKACCTFROM><BANKTRANLIST>
+<DTSTART>20261001</DTSTART><DTEND>20261031</DTEND>
+<STMTTRN><TRNTYPE>PAYMENT</TRNTYPE><DTPOSTED>20261020</DTPOSTED><TRNAMT>-25.00</TRNAMT><FITID>1</FITID>
+<MEMO>Pix enviado: "00019 328788953 FULANO"</MEMO><NAME>Fulano de Tal</NAME></STMTTRN>
+</BANKTRANLIST></STMTRS></STMTTRNRS></BANKMSGSRSV1></OFX>"""
+    st = parse_statement(ofx_text.encode())
+    assert st.institution == "inter" and st.transactions[0].description == "Pix enviado · Fulano de Tal"
+
+
+def test_inter_pdfs_from_text():
+    from app.modules.imports.parsing import inter
+
+    checking = inter.parse_checking_pdf([
+        "Instituição: Banco Inter, Agência: 0001-9\nPeríodo: 27/08/2026 a 24/11/2026\n"
+        "10 de Setembro de 2026 Saldo do dia: R$ 77,82 Valor Saldo por transação\n"
+        'Pix enviado: "Cp :10573521-Fulano de Tal" -R$ 75,00 R$ 77,82\n'
+        "3 de Novembro de 2026 Saldo do dia: R$ 1.152,82\n"
+        'Pix recebido: "00019 328788953 CICLANO" R$ 1.075,00 R$ 1.152,82\n'
+    ])
+    assert [(t.date, t.amount, t.description) for t in checking.transactions] == [
+        (dt.date(2026, 9, 10), D("-75.00"), "Pix enviado · Fulano de Tal"),
+        (dt.date(2026, 11, 3), D("1075.00"), "Pix recebido · CICLANO"),
+    ]
+    assert inter.is_checking_pdf("instituicao banco inter saldo do dia")
+
+    card = inter.parse_card_pdf([
+        "Resumo da fatura\nData de Vencimento\nEste é o valor 12/08/2026\n",
+        "Despesas da fatura\nCARTÃO 2306****8959\nData Movimentação Beneficiário Valor\n"
+        "13 de out. 2025 CP PARC SHOPPING INTER (Parcela 10 de 10) - R$ 356,90\n"
+        "20 de jul. 2026 IFOOD *RESTAURANTE - R$ 45,10\n"
+        "22 de jul. 2026 ESTORNO IFOOD - + R$ 10,00\n"
+        "13 de jul. 2026 PAGTO DEBITO AUTOMATICO - + R$ 356,90\n"
+        "Total CARTÃO 2306****8959 R$ 392,00\nPróxima fatura\n10 de ago. 2026 NAO E LANCAMENTO - R$ 1,00",
+    ])
+    assert card.period_end == dt.date(2026, 8, 5)
+    txs = {t.description: t for t in card.transactions}
+    assert set(txs) == {"CP PARC SHOPPING INTER", "IFOOD *RESTAURANTE", "ESTORNO IFOOD", "Pagamento da fatura"}
+    parc = txs["CP PARC SHOPPING INTER"]
+    assert (parc.installment_no, parc.installment_total, parc.date) == (10, 10, dt.date(2026, 7, 6))
+    assert txs["ESTORNO IFOOD"].kind == "refund" and txs["ESTORNO IFOOD"].amount == D("10.00")
+    assert txs["Pagamento da fatura"].kind == "card_payment"
+    assert sum(-t.amount for t in card.transactions if t.kind != "card_payment") == D("392.00")

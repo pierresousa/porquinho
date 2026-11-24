@@ -33,7 +33,7 @@ export interface Me {
 }
 
 export type AccountType = "checking" | "credit_card" | "cash";
-export type Institution = "nubank" | "itau" | "other";
+export type Institution = "nubank" | "itau" | "inter" | "other";
 
 export interface Account {
   id: string;
@@ -703,6 +703,7 @@ export interface FinancingImportPreview {
   extras_found: number;
   match_id: string | null;
   match_name: string | null;
+  warnings: string[];
 }
 
 // ------------------------------------------------------------------ ações

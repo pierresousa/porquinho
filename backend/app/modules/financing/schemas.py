@@ -174,6 +174,7 @@ class ImportPreviewOut(BaseModel):
     extras_found: int
     match_id: uuid.UUID | None  # financiamento já cadastrado que parece ser o mesmo
     match_name: str | None
+    warnings: list[str] = []
 
 
 class ImportCommitIn(BaseModel):

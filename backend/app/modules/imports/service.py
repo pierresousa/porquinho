@@ -53,7 +53,7 @@ from app.shared.errors import (
 
 MAX_UPLOAD_BYTES = 5 * 1024 * 1024
 CENT = Decimal("0.01")
-INSTITUTION_LABEL = {"nubank": "Nubank", "itau": "Itaú", "other": "outro banco"}
+INSTITUTION_LABEL = {"nubank": "Nubank", "itau": "Itaú", "inter": "Inter", "other": "outro banco"}
 
 
 # ------------------------------------------------------------------ upload

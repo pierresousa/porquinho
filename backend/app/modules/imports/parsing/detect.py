@@ -1,13 +1,13 @@
 """Detecta banco/formato do arquivo e chama o leitor certo."""
 
-from app.modules.imports.parsing import itau, nubank, ofx
+from app.modules.imports.parsing import inter, itau, nubank, ofx
 from app.modules.imports.parsing.pdf import column_blocks, page_texts, with_pdf
 from app.modules.imports.parsing.text import normalize
 from app.modules.imports.parsing.types import ParsedStatement, StatementError
 
 SUPPORTED_HINT = (
     "Hoje aceitamos: Nubank (CSV e PDF da conta e da fatura), Itaú (PDF do extrato e da "
-    "fatura) e arquivos OFX de qualquer banco."
+    "fatura), Inter (PDF e CSV da conta, PDF da fatura) e arquivos OFX de qualquer banco."
 )
 
 
@@ -40,9 +40,13 @@ def _parse_pdf(data: bytes, password: str | None) -> ParsedStatement:
             return itau.parse_card_pdf(page_texts(pdf, tol)[0], column_blocks(pdf, tol))
         if itau.is_checking_pdf(full):
             return itau.parse_checking_pdf(pages)
-        from app.modules.financing.sicoob import is_sicoob_financing  # import tardio: evita ciclo
+        if inter.is_card_pdf(full):
+            return inter.parse_card_pdf(pages)
+        if inter.is_checking_pdf(full):
+            return inter.parse_checking_pdf(pages)
+        from app.modules.financing.parsers import is_financing_statement  # noqa: PLC0415 — evita ciclo
 
-        if is_sicoob_financing("\n".join(pages)):
+        if is_financing_statement("\n".join(pages)):
             raise StatementError(
                 "Este é o extrato de um financiamento. Importe-o em Planejar → Financiamentos."
             )
@@ -66,4 +70,6 @@ def parse_statement(data: bytes, password: str | None = None) -> ParsedStatement
         return nubank.parse_card_csv(text.lstrip("﻿"))
     if nubank.is_checking_csv(first_line):
         return nubank.parse_checking_csv(text.lstrip("﻿"))
+    if inter.is_checking_csv(text.lstrip("﻿")):
+        return inter.parse_checking_csv(text.lstrip("﻿"))
     raise StatementError(f"Não reconheci este arquivo. {SUPPORTED_HINT}")

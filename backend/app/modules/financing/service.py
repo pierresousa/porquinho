@@ -6,13 +6,13 @@ from collections import defaultdict
 from dataclasses import dataclass
 from decimal import Decimal
 
-from sqlalchemy import select
+from sqlalchemy import and_, false, or_, select
 from starlette.concurrency import run_in_threadpool
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from app.core.deps import WorkspaceContext
-from app.modules.financing import engine, sicoob
+from app.modules.financing import engine, parsers, sicoob
 from app.modules.financing.engine import Extra, Row, State, q
 from app.modules.financing.models import Financing, FinancingEntry
 from app.modules.financing.schemas import (
@@ -327,13 +327,7 @@ async def remove_entry(session: AsyncSession, f: Financing, entry_id: uuid.UUID)
 
 def _parse(data: bytes, password: str | None) -> sicoob.ParsedFinancing:
     def read(pdf) -> sicoob.ParsedFinancing:
-        pages = page_texts(pdf)
-        if not sicoob.is_sicoob_financing("\n".join(pages)):
-            raise StatementError(
-                "Não reconheci este PDF como extrato de financiamento. Por enquanto leio o "
-                "“Evolução do saldo devedor” do Sicoob; outros bancos você cadastra à mão."
-            )
-        return sicoob.parse(pages)
+        return parsers.parse(page_texts(pdf))
 
     if not data.startswith(b"%PDF"):
         raise StatementError("Envie o extrato do financiamento em PDF.")
@@ -375,18 +369,29 @@ async def preview_import(
         entries=[ImportEntry(**e.__dict__) for e in parsed.entries],
     )
     index_pct, fees, balance = _estimates(contract)
+    # Mesmo contrato: mesmo banco e (assinatura + valor) ou (1ª prestação + prazo). O valor financiado
+    # da Caixa é estimado e muda um pouco a cada extrato, então o 2º critério é o que vale ali.
+    same_signature = (
+        and_(Financing.signed_on == parsed.signed_on, Financing.principal == parsed.principal)
+        if parsed.signed_on
+        else false()
+    )
+    same_schedule = and_(Financing.first_due == parsed.first_due, Financing.term_months == parsed.term_months)
     match = await session.scalar(
-        select(Financing).where(
-            Financing.workspace_id == workspace_id,
-            Financing.principal == parsed.principal,
-            Financing.lender == parsed.lender,
-            Financing.signed_on == parsed.signed_on if parsed.signed_on else Financing.first_due == parsed.first_due,
-        )
+        select(Financing)
+        .where(Financing.workspace_id == workspace_id, Financing.lender == parsed.lender)
+        .where(or_(same_signature, same_schedule))
+        .limit(1)
     )
     installments = [e for e in contract.entries if e.kind == "installment"]
     return ImportPreviewOut(
         contract=contract,
-        suggested_name="Financiamento imobiliário" if parsed.property_value else "Financiamento",
+        suggested_name=(
+            "Financiamento imobiliário"
+            if parsed.property_value or parsed.lender == "Caixa"
+            else "Financiamento"
+        ),
+        warnings=parsed.warnings,
         index_monthly_pct=index_pct,
         monthly_fees=fees,
         current_balance=balance,

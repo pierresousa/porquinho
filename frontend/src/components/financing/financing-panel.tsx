@@ -44,7 +44,7 @@ export function FinancingPanel() {
           <p className="text-3xl" aria-hidden="true">🏠</p>
           <h2 className="mt-2 text-base font-semibold">Nenhum financiamento ainda</h2>
           <p className="mx-auto mt-1 max-w-md text-sm text-zinc-500">
-            Importe o extrato de evolução do saldo devedor (Sicoob) ou cadastre os dados do contrato. As prestações entram
+            Importe o extrato de evolução do saldo devedor (Sicoob ou Caixa) ou cadastre os dados do contrato. As prestações entram
             sozinhas na projeção dos próximos meses.
           </p>
         </Card>

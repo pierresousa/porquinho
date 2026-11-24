@@ -5,7 +5,7 @@ from typing import Annotated, Literal
 from pydantic import BaseModel, ConfigDict, StringConstraints
 
 AccountType = Literal["checking", "credit_card", "cash"]
-Institution = Literal["nubank", "itau", "other"]
+Institution = Literal["nubank", "itau", "inter", "other"]
 AccountName = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=80)]
 
 

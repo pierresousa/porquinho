@@ -9,6 +9,7 @@ export const ACCOUNT_TYPE_LABEL: Record<AccountType, string> = {
 export const INSTITUTION_LABEL: Record<Institution, string> = {
   nubank: "Nubank",
   itau: "Itaú",
+  inter: "Inter",
   other: "Outro",
 };
 
