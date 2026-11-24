@@ -214,6 +214,7 @@ async def detail(session: AsyncSession, user: User, split_id: uuid.UUID) -> Spli
                 user_id=p.user_id,
                 weight=p.weight,
                 household=p.household_workspace_id is not None,
+                household_workspace_id=p.household_workspace_id,
                 members=[MemberOut(user_id=m.get("user_id"), name=m.get("name", "")) for m in (p.members or [])],
                 is_me=p.id == me_id,
                 paid=paid[p.id].quantize(CENT),

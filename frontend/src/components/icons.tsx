@@ -110,6 +110,13 @@ export const UsersIcon = (p: IconProps) => (
   </Icon>
 );
 
+export const SplitIcon = (p: IconProps) => (
+  <Icon {...p}>
+    <circle cx="12" cy="12" r="9" />
+    <path d="M12 3v18M12 12l6.4 6.4" />
+  </Icon>
+);
+
 export const ChevronDownIcon = (p: IconProps) => (
   <Icon {...p}>
     <path d="m6 9 6 6 6-6" />

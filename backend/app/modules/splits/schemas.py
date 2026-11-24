@@ -53,6 +53,7 @@ class ParticipantOut(BaseModel):
     user_id: uuid.UUID | None
     weight: int
     household: bool
+    household_workspace_id: uuid.UUID | None = None
     members: list[MemberOut]
     is_me: bool
     paid: Decimal  # total que essa parte pagou de despesas
