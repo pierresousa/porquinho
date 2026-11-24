@@ -261,6 +261,10 @@ Ao criar models num módulo novo, importe-os em `backend/app/models.py`.
 | Render (opcional) | `BRAPI_TOKEN` | cotação reserva da B3 |
 
 ### Limitações do plano gratuito
+- **Vercel Hobby**: até 100 publicações por dia, contando prévias. Por isso o
+  `frontend/vercel.json` publica **só o `main`**; branches de trabalho não geram prévia
+  (os testes de ponta a ponta rodam no GitHub Actions). Para ver uma prévia de um branch,
+  use *Deployments → Create Deployment* na Vercel e escolha o branch.
 - **Render free** dorme após ~15 min sem uso; o primeiro acesso pode levar até ~1 min
   (o app mostra "Acordando o servidor…"). O `keepalive.yml` é opcional; leia o
   comentário dele sobre a cota de minutos do Actions.
