@@ -139,3 +139,38 @@ async def test_split_created_in_family_workspace(client, auth):
     assert (await client.patch(
         f"{API}/splits/{split['id']}/participants/{me['id']}", json={"member_ids": ids}, headers=bruno
     )).status_code == 403
+
+
+async def test_everyone_includes_late_joiners_edit_and_companions(client, auth):
+    sid = (await client.post(f"{API}/splits", json={"name": "Praia"}, headers=auth)).json()["id"]
+    # Lançada quando só a Ana estava: "todos" deve incluir quem entrar depois.
+    detail = (await client.post(f"{API}/splits/{sid}/expenses", json={"description": "Pousada", "amount": "700.00"},
+                                headers=auth)).json()
+    assert detail["expenses"][0]["split_all"] is True
+    token = (await client.post(f"{API}/splits/{sid}/invites", headers=auth)).json()["token"]
+
+    # Bruno vem com a esposa e o filho: aparece como um, conta como 3.
+    bruno = await _user(client, "bruno2@porquinho.com.br", "Bruno")
+    joined = await _join(client, bruno, token, companions=["Carol", "Theo"])
+    assert joined.status_code == 200, joined.text
+    detail = joined.json()
+    part = next(p for p in detail["participants"] if p["name"] == "Bruno")
+    assert part["weight"] == 3 and [m["name"] for m in part["members"]] == ["Bruno", "Carol", "Theo"]
+    nets = {p["name"]: p["net"] for p in detail["participants"]}
+    assert nets == {"Ana Souza": "525.00", "Bruno": "-525.00"}  # 700 / 4 pessoas
+
+    # Editar a despesa: valor e divisão só com a Ana.
+    me = detail["my_participant_id"]
+    eid = detail["expenses"][0]["id"]
+    resp = await client.put(f"{API}/splits/{sid}/expenses/{eid}",
+                            json={"description": "Pousada (2 diárias)", "amount": "800.00", "among": [me]}, headers=auth)
+    assert resp.status_code == 200, resp.text
+    edited = resp.json()["expenses"][0]
+    assert (edited["description"], edited["amount"], edited["split_all"]) == ("Pousada (2 diárias)", "800.00", False)
+    assert (await client.put(f"{API}/splits/{sid}/expenses/{eid}",
+                             json={"description": "x", "amount": "1.00"}, headers=bruno)).status_code == 403
+
+    # Bruno ajusta quem ele representa (o filho não vai mais).
+    updated = (await client.patch(f"{API}/splits/{sid}/participants/{part['id']}",
+                                  json={"companions": ["Carol"]}, headers=bruno)).json()
+    assert next(p for p in updated["participants"] if p["name"] == "Bruno")["weight"] == 2

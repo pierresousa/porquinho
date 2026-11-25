@@ -2,8 +2,9 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState, type FormEvent } from "react";
+import { useRef, useState, type FormEvent } from "react";
 
+import { CompanionsInput } from "@/components/splits/companions-input";
 import { NetBadge } from "@/components/splits/net-badge";
 import { Alert, Button, Card, Field, SecondaryButton, SelectField } from "@/components/ui";
 import { ApiError, api } from "@/lib/api";
@@ -11,6 +12,8 @@ import { useAuth } from "@/lib/auth-context";
 import { formatAmountInput, formatBRL, formatShortDate, parseAmount, todayISO } from "@/lib/format";
 import { useSplit, useSplitAction, useSplitJoinOptions } from "@/lib/queries";
 import type { SplitDetail } from "@/lib/types";
+
+type Expense = SplitDetail["expenses"][number];
 
 function message(err: unknown, fallback: string) {
   return err instanceof ApiError ? err.message : fallback;
@@ -35,6 +38,13 @@ export function SplitDetailView({ id }: { id: string }) {
 function Loaded({ data }: { data: SplitDetail }) {
   const open = data.status === "open";
   const participating = data.my_participant_id !== null;
+  const [editing, setEditing] = useState<Expense | null>(null);
+  const formRef = useRef<HTMLDivElement>(null);
+
+  function startEdit(expense: Expense) {
+    setEditing(expense);
+    requestAnimationFrame(() => formRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }));
+  }
   return (
     <>
       <header className="mb-6">
@@ -56,10 +66,14 @@ function Loaded({ data }: { data: SplitDetail }) {
         <div className="space-y-4">
           <BalancesCard data={data} />
           <SettlementsCard data={data} />
-          {open && participating && <ExpenseForm data={data} />}
+          <div ref={formRef} className="scroll-mt-4">
+            {open && (participating || editing) && (
+              <ExpenseForm key={editing?.id ?? "new"} data={data} editing={editing} onDone={() => setEditing(null)} />
+            )}
+          </div>
         </div>
         <div className="space-y-4">
-          <ExpensesCard data={data} />
+          <ExpensesCard data={data} onEdit={startEdit} />
           <PaymentsCard data={data} />
           <ParticipantsCard data={data} />
           {open && participating && <InviteCard id={data.id} />}
@@ -150,15 +164,19 @@ function SettlementsCard({ data }: { data: SplitDetail }) {
   );
 }
 
-function ExpenseForm({ data }: { data: SplitDetail }) {
+function ExpenseForm({ data, editing, onDone }: { data: SplitDetail; editing: Expense | null; onDone: () => void }) {
   const add = useSplitAction(data.id, (body: object) =>
-    api<SplitDetail>(`/splits/${data.id}/expenses`, { method: "POST", json: body }),
+    editing
+      ? api<SplitDetail>(`/splits/${data.id}/expenses/${editing.id}`, { method: "PUT", json: body })
+      : api<SplitDetail>(`/splits/${data.id}/expenses`, { method: "POST", json: body }),
   );
-  const [description, setDescription] = useState("");
-  const [amount, setAmount] = useState("");
-  const [date, setDate] = useState(todayISO());
-  const [paidBy, setPaidBy] = useState(data.my_participant_id ?? "");
-  const [excluded, setExcluded] = useState<Set<string>>(new Set());
+  const [description, setDescription] = useState(editing?.description ?? "");
+  const [amount, setAmount] = useState(editing ? formatAmountInput(Number(editing.amount)) : "");
+  const [date, setDate] = useState(editing?.date ?? todayISO());
+  const [paidBy, setPaidBy] = useState(editing?.paid_by ?? data.my_participant_id ?? "");
+  const [excluded, setExcluded] = useState<Set<string>>(
+    new Set(editing && !editing.split_all ? data.participants.filter((p) => !editing.among.includes(p.id)).map((p) => p.id) : []),
+  );
   const [error, setError] = useState<string | null>(null);
 
   async function onSubmit(e: FormEvent<HTMLFormElement>) {
@@ -180,14 +198,15 @@ function ExpenseForm({ data }: { data: SplitDetail }) {
       setDescription("");
       setAmount("");
       setExcluded(new Set());
+      onDone();
     } catch (err) {
-      setError(message(err, "Não foi possível lançar a despesa."));
+      setError(message(err, editing ? "Não foi possível salvar a despesa." : "Não foi possível lançar a despesa."));
     }
   }
 
   return (
     <Card>
-      <h2 className="text-base font-semibold">Lançar despesa</h2>
+      <h2 className="text-base font-semibold">{editing ? "Editar despesa" : "Lançar despesa"}</h2>
       <form onSubmit={onSubmit} className="mt-3 space-y-3">
         <Field id="exp-desc" label="Descrição" placeholder="Mercado, pousada, gasolina…" value={description}
           onChange={(e) => setDescription(e.target.value)} maxLength={120} />
@@ -217,14 +236,20 @@ function ExpenseForm({ data }: { data: SplitDetail }) {
             </label>
           ))}
         </fieldset>
+        {excluded.size === 0 && (
+          <p className="text-xs text-zinc-500">Com todos marcados, quem entrar depois também divide esta despesa.</p>
+        )}
         {error && <Alert>{error}</Alert>}
-        <Button type="submit" loading={add.isPending} className="w-full">Lançar</Button>
+        <div className="flex gap-2">
+          <Button type="submit" loading={add.isPending} className="flex-1">{editing ? "Salvar" : "Lançar"}</Button>
+          {editing && <SecondaryButton type="button" onClick={onDone}>Cancelar</SecondaryButton>}
+        </div>
       </form>
     </Card>
   );
 }
 
-function ExpensesCard({ data }: { data: SplitDetail }) {
+function ExpensesCard({ data, onEdit }: { data: SplitDetail; onEdit: (expense: Expense) => void }) {
   const remove = useSplitAction(data.id, (expenseId: string) =>
     api<SplitDetail>(`/splits/${data.id}/expenses/${expenseId}`, { method: "DELETE" }),
   );
@@ -242,7 +267,7 @@ function ExpensesCard({ data }: { data: SplitDetail }) {
                 <p className="truncate text-sm font-medium text-zinc-900">{e.description}</p>
                 <p className="text-xs text-zinc-500">
                   {formatShortDate(e.date)} · {e.paid_by_name} pagou
-                  {e.among.length < data.participants.length && ` · dividida entre ${e.among.length}`}
+                  {!e.split_all && ` · só entre ${e.among.map((id) => data.participants.find((p) => p.id === id)?.name ?? "?").join(", ")}`}
                   {e.created_by_name && ` · lançada por ${e.created_by_name}`}
                 </p>
               </div>
@@ -254,9 +279,14 @@ function ExpensesCard({ data }: { data: SplitDetail }) {
                     Confirmar exclusão
                   </button>
                 ) : (
-                  <button type="button" className="text-xs text-zinc-400 hover:text-red-600" onClick={() => setConfirm(e.id)}>
-                    Excluir
-                  </button>
+                  <span className="flex justify-end gap-3">
+                    <button type="button" className="text-xs text-zinc-500 hover:text-brand-700" onClick={() => onEdit(e)}>
+                      Editar
+                    </button>
+                    <button type="button" className="text-xs text-zinc-400 hover:text-red-600" onClick={() => setConfirm(e.id)}>
+                      Excluir
+                    </button>
+                  </span>
                 ))}
               </div>
             </li>
@@ -367,9 +397,9 @@ function ParticipantsCard({ data }: { data: SplitDetail }) {
             <li key={p.id} className="text-sm">
               <div className="flex items-center gap-2">
                 <span className="min-w-0 flex-1 truncate font-medium text-zinc-900">{p.name}</span>
-                {open && p.household && mine && editing !== p.id && (
+                {open && mine && editing !== p.id && (
                   <button type="button" className="text-xs text-brand-600" onClick={() => setEditing(p.id)}>
-                    Quem participa
+                    {p.household ? "Quem participa" : "Acompanhantes"}
                   </button>
                 )}
                 {open && (data.is_owner || mine) && !(data.is_owner && mine) && (
@@ -390,9 +420,9 @@ function ParticipantsCard({ data }: { data: SplitDetail }) {
                   </button>
                 )}
               </div>
-              {p.household && (
+              {(p.household || p.weight > 1) && (
                 <p className="text-xs text-zinc-500">
-                  Família · {p.members.map((m) => m.name).join(", ")}
+                  {p.household ? "Família" : `${p.weight} pessoas`} · {p.members.map((m) => m.name).join(", ")}
                 </p>
               )}
               {editing === p.id && <HouseholdEditor data={data} participantId={p.id} onDone={() => setEditing(null)} />}
@@ -406,36 +436,44 @@ function ParticipantsCard({ data }: { data: SplitDetail }) {
 }
 
 function HouseholdEditor({ data, participantId, onDone }: { data: SplitDetail; participantId: string; onDone: () => void }) {
-  const options = useSplitJoinOptions();
   const part = data.participants.find((p) => p.id === participantId)!;
+  const options = useSplitJoinOptions(part.household);
   const family = options.data?.find((o) => o.workspace_id === part.household_workspace_id);
-  const [chosen, setChosen] = useState<Set<string>>(new Set(part.members.map((m) => m.user_id ?? "")));
-  const [error, setError] = useState<string | null>(null);
-  const save = useSplitAction(data.id, (ids: string[]) =>
-    api<SplitDetail>(`/splits/${data.id}/participants/${participantId}`, { method: "PATCH", json: { member_ids: ids } }),
+  const [chosen, setChosen] = useState<Set<string>>(
+    new Set(part.members.filter((m) => m.user_id).map((m) => m.user_id as string)),
   );
-  if (!family) return <p className="mt-2 text-xs text-zinc-500">Carregando família…</p>;
+  const [companions, setCompanions] = useState<string[]>(part.members.filter((m) => !m.user_id).map((m) => m.name));
+  const [error, setError] = useState<string | null>(null);
+  const save = useSplitAction(data.id, (body: object) =>
+    api<SplitDetail>(`/splits/${data.id}/participants/${participantId}`, { method: "PATCH", json: body }),
+  );
+  if (part.household && !family) return <p className="mt-2 text-xs text-zinc-500">Carregando família…</p>;
   return (
-    <div className="mt-2 space-y-1.5 rounded-xl bg-zinc-50 p-3">
-      {family.members.map((m) => (
-        <label key={m.user_id} className="flex items-center gap-2 text-sm">
-          <input type="checkbox" className="h-4 w-4 accent-brand-600" checked={chosen.has(m.user_id ?? "")}
-            disabled={m.user_id === part.user_id}
-            onChange={() => setChosen((prev) => {
-              const next = new Set(prev);
-              const key = m.user_id ?? "";
-              if (next.has(key)) next.delete(key); else next.add(key);
-              return next;
-            })} />
-          {m.name}
-        </label>
-      ))}
+    <div className="mt-2 space-y-3 rounded-xl bg-zinc-50 p-3">
+      {family && (
+        <div className="space-y-1.5">
+          {family.members.map((m) => (
+            <label key={m.user_id} className="flex items-center gap-2 text-sm">
+              <input type="checkbox" className="h-4 w-4 accent-brand-600" checked={chosen.has(m.user_id ?? "")}
+                disabled={m.user_id === part.user_id}
+                onChange={() => setChosen((prev) => {
+                  const next = new Set(prev);
+                  const key = m.user_id ?? "";
+                  if (next.has(key)) next.delete(key); else next.add(key);
+                  return next;
+                })} />
+              {m.name}
+            </label>
+          ))}
+        </div>
+      )}
+      <CompanionsInput value={companions} onChange={setCompanions} />
       {error && <Alert>{error}</Alert>}
       <div className="flex gap-2 pt-1">
         <Button type="button" loading={save.isPending} onClick={async () => {
           setError(null);
           try {
-            await save.mutateAsync([...chosen].filter(Boolean));
+            await save.mutateAsync({ member_ids: family ? [...chosen].filter(Boolean) : null, companions });
             onDone();
           } catch (err) {
             setError(message(err, "Não foi possível salvar."));
