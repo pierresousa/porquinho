@@ -2,6 +2,11 @@ import { expect, test, type APIRequestContext, type Page } from "@playwright/tes
 
 /** Dados parecidos com os reais (descrições longas, 12 meses, regras aprendidas) para pegar estouros de layout. */
 async function seed(request: APIRequestContext, email: string) {
+  // O amigo se cadastra primeiro: o cookie de sessão que fica é o do dono dos dados.
+  const friend = await request.post("/api/v1/auth/register", {
+    data: { name: "Amigo Com Nome Bem Comprido da Silva", email: `amigo-${email}`, password: "senha-forte-123" },
+  });
+  const friendHeaders = { Authorization: `Bearer ${(await friend.json()).access_token}` };
   const reg = await request.post("/api/v1/auth/register", {
     data: { name: "Layout Teste", email, password: "senha-forte-123" },
   });
@@ -52,6 +57,14 @@ async function seed(request: APIRequestContext, email: string) {
     await request.post("/api/v1/stocks/trades", { headers, data: t });
   }
   await request.post("/api/v1/stocks/incomes", { headers, data: { ticker: "HGLG11", kind: "rendimento", date: "2026-10-15", amount: "22.00" } });
+
+  // Divisão com um amigo convidado (ele entra só na divisão).
+  const split = await (await request.post("/api/v1/splits", { headers, data: { name: "Viagem de fim de ano para a praia com a turma toda" } })).json();
+  const invite = await (await request.post(`/api/v1/splits/${split.id}/invites`, { headers })).json();
+  await request.post(`/api/v1/split-invites/${invite.token}/accept`, { headers: friendHeaders, data: {} });
+  await request.post(`/api/v1/splits/${split.id}/expenses`, { headers, data: { description: "Pousada com café da manhã incluso e vista para o mar", amount: "1840.00" } });
+  await request.post(`/api/v1/splits/${split.id}/expenses`, { headers: friendHeaders, data: { description: "Mercado", amount: "312.45" } });
+  return split.id as string;
 }
 
 async function noHorizontalScroll(page: Page, where: string) {
@@ -61,12 +74,17 @@ async function noHorizontalScroll(page: Page, where: string) {
 
 test("telas cheias de dados cabem no celular", async ({ page }, testInfo) => {
   test.setTimeout(120_000);
-  await seed(page.request, `layout-${testInfo.project.name}-${Date.now()}@porquinho.com.br`);
+  const splitId = await seed(page.request, `layout-${testInfo.project.name}-${Date.now()}@porquinho.com.br`);
 
   await page.goto("/relatorios");
   await expect(page.getByRole("heading", { name: "Gastos por categoria" })).toBeVisible();
   for (const summary of await page.locator("summary").all()) await summary.click();
   await noHorizontalScroll(page, "Relatórios");
+
+  await page.goto(`/divisoes/${splitId}`);
+  await expect(page.getByRole("heading", { name: "Quem paga quem" })).toBeVisible();
+  await expect(page.getByText("paga", { exact: false }).first()).toBeVisible();
+  await noHorizontalScroll(page, "Divisão");
 
   await page.goto("/configuracoes");
   await expect(page.getByRole("heading", { name: "Configurações" })).toBeVisible();

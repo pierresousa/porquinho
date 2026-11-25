@@ -8,7 +8,18 @@ Gestão financeira pessoal, familiar e de investimentos — web responsiva (desk
 | `backend/` | FastAPI · SQLAlchemy 2 (async) · Alembic · Pydantic 2 | Render |
 | Banco | PostgreSQL 17 | Neon (ou Supabase) |
 
-## Estado atual: Fase 15
+## Estado atual: Fase 16
+
+**Fase 16 — divisão de despesas (estilo Splitwise)**
+- Crie uma **divisão** (viagem, churrasco, república), mande o **link de convite** e cada um
+  lança o que gastou. O Porquinho mostra o saldo de cada parte e **quem paga quem** com o menor
+  número de transferências; dá para marcar o pagamento como feito.
+- Despesas podem ser divididas entre todos ou só entre algumas partes.
+- **Família como uma parte só**: criando num grupo (ou entrando "com a família"), você escolhe
+  quem da família participa. Todos contam na conta, mas a família paga e recebe por quem a
+  cadastrou (o principal). Quem é da família também vê e lança.
+- O convite vale só para a divisão (14 dias, várias pessoas): ninguém entra no seu workspace
+  nem vê suas finanças.
 
 **Fase 15 — reserva compartilhada**
 - Num grupo, cada pessoa tem a **sua parte** da reserva: informa o próprio saldo, registra e
@@ -309,3 +320,4 @@ Ao criar models num módulo novo, importe-os em `backend/app/models.py`.
 | ✅ 13 | Reserva ligada ao extrato, cripto multirrede com alertas de golpe, ações e IR |
 | ✅ 14 | Login com Google, recuperação de senha, cripto em R$/US$, observabilidade (Sentry opcional) |
 | ✅ 15 | Reserva compartilhada: cada pessoa cuida da sua parte, todos veem tudo |
+| ✅ 16 | Divisão de despesas com amigos e famílias (estilo Splitwise) |

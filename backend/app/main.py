@@ -24,6 +24,8 @@ from app.modules.export.router import router as export_router
 from app.modules.financing.router import router as financing_router
 from app.modules.planning.router import router as planning_router
 from app.modules.reports.router import router as reports_router
+from app.modules.splits.router import invites_router as split_invites_router
+from app.modules.splits.router import router as splits_router
 from app.modules.stocks.router import router as stocks_router
 from app.modules.imports.router import router as imports_router
 from app.modules.investments.router import router as investments_router
@@ -133,5 +135,7 @@ api.include_router(financing_router)
 api.include_router(planning_router)
 api.include_router(reports_router)
 api.include_router(stocks_router)
+api.include_router(splits_router)
+api.include_router(split_invites_router)
 
 app.include_router(api)

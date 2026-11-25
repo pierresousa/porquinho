@@ -10,6 +10,9 @@ import {
 import { api, toQuery } from "./api";
 import { useAuth } from "./auth-context";
 import type {
+  SplitDetail,
+  SplitJoinOption,
+  SplitSummary,
   StockAssetType,
   StocksOverview,
   AddressResult,
@@ -770,5 +773,55 @@ export function useAuthProviders() {
       api<{ google: boolean; password_reset_email: boolean; app_url: string }>("/auth/providers", { auth: false }),
     staleTime: 10 * 60 * 1000,
     retry: 1,
+  });
+}
+
+// ------------------------------------------------------------- divisões
+// Não dependem do workspace ativo: valem para tudo de que o usuário participa.
+
+export function useSplits() {
+  const { user } = useAuth();
+  return useQuery({ queryKey: ["splits", user?.id], queryFn: () => api<SplitSummary[]>("/splits"), enabled: Boolean(user) });
+}
+
+export function useSplit(id: string) {
+  const { user } = useAuth();
+  return useQuery({
+    queryKey: ["splits", user?.id, id],
+    queryFn: () => api<SplitDetail>(`/splits/${id}`),
+    enabled: Boolean(user && id),
+  });
+}
+
+export function useSplitJoinOptions(enabled = true) {
+  const { user } = useAuth();
+  return useQuery({
+    queryKey: ["split-join-options", user?.id],
+    queryFn: () => api<SplitJoinOption[]>("/splits/join-options"),
+    enabled: Boolean(user) && enabled,
+  });
+}
+
+/** Mutação que devolve o detalhe atualizado da divisão. */
+export function useSplitAction<TInput>(id: string, fn: (input: TInput) => Promise<SplitDetail | void>) {
+  const { user } = useAuth();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: fn,
+    onSuccess: (data) => {
+      if (data) qc.setQueryData(["splits", user?.id, id], data);
+      else qc.invalidateQueries({ queryKey: ["splits", user?.id, id] });
+      qc.invalidateQueries({ queryKey: ["splits", user?.id], exact: true });
+    },
+  });
+}
+
+export function useCreateSplit() {
+  const { user } = useAuth();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (input: { name: string; member_ids: string[] | null }) =>
+      api<SplitDetail>("/splits", { method: "POST", json: input }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["splits", user?.id], exact: true }),
   });
 }

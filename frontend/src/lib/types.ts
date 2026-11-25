@@ -787,3 +787,73 @@ export interface StocksOverview {
   quotes_missing: string[];
   disclaimer: string;
 }
+
+// ------------------------------------------------------------- divisões
+
+export interface SplitMember {
+  user_id: string | null;
+  name: string;
+}
+
+export interface SplitParticipant {
+  id: string;
+  name: string;
+  user_id: string | null;
+  weight: number;
+  household: boolean;
+  household_workspace_id: string | null;
+  members: SplitMember[];
+  is_me: boolean;
+  paid: string;
+  share: string;
+  net: string;
+}
+
+export interface SplitSummary {
+  id: string;
+  name: string;
+  status: "open" | "closed";
+  workspace_name: string;
+  people: number;
+  parties: number;
+  total_spent: string;
+  my_net: string | null;
+  updated_at: string;
+}
+
+export interface SplitDetail extends SplitSummary {
+  is_owner: boolean;
+  my_participant_id: string | null;
+  created_by_name: string | null;
+  per_person: string | null;
+  participants: SplitParticipant[];
+  expenses: {
+    id: string;
+    description: string;
+    amount: string;
+    date: string;
+    paid_by: string;
+    paid_by_name: string;
+    among: string[];
+    shares: Record<string, string>;
+    created_by_name: string | null;
+    can_delete: boolean;
+  }[];
+  payments: {
+    id: string;
+    from_participant: string;
+    from_name: string;
+    to_participant: string;
+    to_name: string;
+    amount: string;
+    date: string;
+    can_delete: boolean;
+  }[];
+  settlements: { from_participant: string; from_name: string; to_participant: string; to_name: string; amount: string }[];
+}
+
+export interface SplitJoinOption {
+  workspace_id: string;
+  name: string;
+  members: SplitMember[];
+}
