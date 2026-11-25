@@ -2,6 +2,7 @@
 
 import {
   keepPreviousData,
+  useInfiniteQuery,
   useMutation,
   useQuery,
   useQueryClient,
@@ -175,11 +176,19 @@ export function previewImport(accountId: string, file: File, password?: string) 
   });
 }
 
+export const IMPORTS_PAGE = 10;
+
+/** Histórico paginado: 10 por vez, "Mostrar mais" busca as próximas. */
 export function useImports() {
   const ws = useWorkspaceKey();
-  return useQuery({
+  return useInfiniteQuery({
     queryKey: ["imports", ws],
-    queryFn: () => api<ImportBatch[]>("/imports"),
+    queryFn: ({ pageParam }) =>
+      api<ImportBatch[]>(`/imports${toQuery({ limit: IMPORTS_PAGE + 1, offset: pageParam })}`),
+    initialPageParam: 0,
+    // Pede 1 a mais só para saber se existe próxima página.
+    getNextPageParam: (last, pages) => (last.length > IMPORTS_PAGE ? pages.length * IMPORTS_PAGE : undefined),
+    select: (data) => data.pages.flatMap((page) => page.slice(0, IMPORTS_PAGE)),
   });
 }
 

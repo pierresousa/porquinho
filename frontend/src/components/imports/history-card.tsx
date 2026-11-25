@@ -64,6 +64,16 @@ export function HistoryCard() {
           </li>
         ))}
       </ul>
+      {imports.hasNextPage && (
+        <button
+          type="button"
+          onClick={() => imports.fetchNextPage()}
+          disabled={imports.isFetchingNextPage}
+          className="mt-2 w-full rounded-lg py-2 text-sm font-medium text-brand-600 hover:bg-brand-50 disabled:opacity-60"
+        >
+          {imports.isFetchingNextPage ? "Carregando…" : "Mostrar mais"}
+        </button>
+      )}
     </Card>
   );
 }
