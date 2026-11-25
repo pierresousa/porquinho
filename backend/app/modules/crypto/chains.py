@@ -48,6 +48,7 @@ CHAINS: dict[str, Chain] = {
             "0x6b175474e89094c44da98b954eedeac495271d0f": _usd("DAI", 18),
             "0x2260fac5e5542a773aa44fbcfedf7c193bc2c599": Token("WBTC", "BTC", 8),
             "0xc02aaa39b223fe8d0a0e5c4f27ead9083c756cc2": Token("WETH", "ETH", 18),
+            "0xcbb7c0000ab88b473b1f5afd9ef808440eed33bf": Token("cbBTC", "BTC", 8),
         },
     ),
     "arbitrum": Chain(
@@ -56,6 +57,10 @@ CHAINS: dict[str, Chain] = {
             "0xaf88d065e77c8cc2239327c5edb3a432268e5831": _usd("USDC", 6),
             "0xfd086bc7cd5c481dcc9c85ebe478a1c0b69fcbb9": _usd("USDT", 6),
             "0x82af49447d8a07e3bd95bd0d56f35241523fbab1": Token("WETH", "ETH", 18),
+            "0x2f2a2543b76a4166549f7aab2e75bef0aefc5b0f": Token("WBTC", "BTC", 8),
+            "0xff970a61a04b1ca14834a43f5de4533ebddb5cc8": _usd("USDC.e", 6),
+            "0xda10009cbd5d07dd0cecc66161fc93d7c9000da1": _usd("DAI", 18),
+            "0x912ce59144191c1204e64559fe8253a0e49e6548": Token("ARB", "ARB", 18),
         },
     ),
     "base": Chain(
@@ -63,6 +68,7 @@ CHAINS: dict[str, Chain] = {
         {
             "0x833589fcd6edb6e08f4c7c32d4f71b54bda02913": _usd("USDC", 6),
             "0x4200000000000000000000000000000000000006": Token("WETH", "ETH", 18),
+            "0xcbb7c0000ab88b473b1f5afd9ef808440eed33bf": Token("cbBTC", "BTC", 8),
         },
         source="routescan",
     ),
@@ -73,6 +79,7 @@ CHAINS: dict[str, Chain] = {
             "0x94b008aa00579c1307b0ef2c499ad98a8ce58e58": _usd("USDT", 6),
             "0x4200000000000000000000000000000000000006": Token("WETH", "ETH", 18),
             "0x4200000000000000000000000000000000000042": Token("OP", "OP", 18),
+            "0x68f180fcce6836688e9084f035309e29bf0a2095": Token("WBTC", "BTC", 8),
         },
         source="routescan",
     ),
@@ -83,6 +90,7 @@ CHAINS: dict[str, Chain] = {
             "0x9702230a8ea53601f5cd2dc00fdbc13d4df4a8c7": _usd("USDT", 6),
             "0x49d5c2bdffac6ce2bfdb6640f4f80f226bc10bab": Token("WETH.e", "ETH", 18),
             "0x152b9d0fdc40c096757f570a51e494bd4b943e50": Token("BTC.b", "BTC", 8),
+            "0x50b7545627a5162f82a992c33b87adc75187b52b": Token("WBTC.e", "BTC", 8),
         },
         source="routescan",
     ),
@@ -117,6 +125,10 @@ CHAINS: dict[str, Chain] = {
             "0x3c499c542cef5e3811e1192ce70d8cc03d5c3359": _usd("USDC", 6),
             "0xc2132d05d31c914a87c6611c10748aeb04b58e8f": _usd("USDT", 6),
             "0x7ceb23fd6bc0add59e62ac25578270cff1b9f619": Token("WETH", "ETH", 18),
+            "0x1bfd67037b42cf73acf2047067bd4f2c47d9bfd6": Token("WBTC", "BTC", 8),
+            "0x2791bca1f2de4661ed88a30c99a7a9449aa84174": _usd("USDC.e", 6),
+            "0x8f3cf7ad23cd3cadbd9735aff958023239c6a063": _usd("DAI", 18),
+            "0x0d500b1d8e8ef31e21c99d1db9a6444d3adf1270": Token("WPOL", "POL", 18),
         },
     ),
     "bsc": Chain(
@@ -124,6 +136,8 @@ CHAINS: dict[str, Chain] = {
         {
             "0x55d398326f99059ff775485246999027b3197955": _usd("USDT", 18),
             "0x8ac76a51cc950d9822d68b83fe1ad97b32cd580d": _usd("USDC", 18),
+            "0x7130d2a12b9bcbfae4f2634d864a1ee1ce3ead9c": Token("BTCB", "BTC", 18),
+            "0x2170ed0880ac9a755fd29b2688956bd959f933f8": Token("ETH", "ETH", 18),
         },
         source="routescan",
     ),
@@ -141,6 +155,7 @@ PRICE_SOURCES: dict[str, tuple[str | None, str]] = {
     "BNB": (None, "binancecoin"),
     "AVAX": ("AVAX-USD", "avalanche-2"),
     "OP": ("OP-USD", "optimism"),
+    "ARB": ("ARB-USD", "arbitrum"),
 }
 STABLE = "USD"
 

@@ -121,6 +121,23 @@ async def _fill_prices(session: AsyncSession, client, wallet_id: uuid.UUID) -> N
     await session.flush()
 
 
+async def _reclassify(session: AsyncSession, wallet_id: uuid.UUID, chain) -> None:
+    """Tokens que passaram a ser reconhecidos (ex.: WBTC na Arbitrum) ganham cotação retroativamente."""
+    if not chain.tokens:
+        return
+    rows = await session.scalars(
+        select(CryptoMovement).where(
+            CryptoMovement.wallet_id == wallet_id,
+            CryptoMovement.price_symbol.is_(None),
+            CryptoMovement.contract.in_(list(chain.tokens)),
+        )
+    )
+    for m in rows:
+        token = chain.tokens[m.contract]
+        m.asset, m.price_symbol = token.symbol, token.price_symbol
+    await session.flush()
+
+
 async def sync_wallet(session: AsyncSession, wallet: CryptoWallet) -> SyncOut:
     chain = CHAINS[wallet.chain]
     now = dt.datetime.now(dt.UTC)
@@ -158,6 +175,7 @@ async def sync_wallet(session: AsyncSession, wallet: CryptoWallet) -> SyncOut:
             ).on_conflict_do_nothing(constraint="uq_crypto_movements_identity")
             inserted = (await session.execute(stmt)).rowcount or 0
 
+        await _reclassify(session, wallet.id, chain)
         await _fill_prices(session, client, wallet.id)
 
     wallet.sync_cursor = result.cursor

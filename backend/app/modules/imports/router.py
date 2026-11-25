@@ -2,7 +2,7 @@ import uuid
 from typing import Annotated
 from urllib.parse import unquote
 
-from fastapi import APIRouter, Header, Request
+from fastapi import APIRouter, Header, Query, Request
 
 from app.core.deps import CurrentWorkspace, DbSession
 from app.modules.imports import service
@@ -48,9 +48,14 @@ async def commit(payload: ImportCommitIn, ctx: CurrentWorkspace, session: DbSess
     return result
 
 
-@router.get("", response_model=list[ImportBatchOut])
-async def list_imports(ctx: CurrentWorkspace, session: DbSession) -> list[ImportBatchOut]:
-    return await service.list_batches(session, ctx.workspace.id)
+@router.get("", response_model=list[ImportBatchOut], summary="Histórico de importações (mais recentes primeiro)")
+async def list_imports(
+    ctx: CurrentWorkspace,
+    session: DbSession,
+    limit: Annotated[int, Query(ge=1, le=100)] = 20,
+    offset: Annotated[int, Query(ge=0)] = 0,
+) -> list[ImportBatchOut]:
+    return await service.list_batches(session, ctx.workspace.id, limit, offset)
 
 
 @router.delete("/{batch_id}", summary="Desfaz uma importação")

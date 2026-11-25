@@ -278,3 +278,19 @@ async def test_address_discovery_scam_warnings_and_period(client, auth, monkeypa
     period = {a["asset"]: a for a in data["period"]["assets"]}
     assert period["ETH"]["buys"] == 1 and D(period["ETH"]["bought_quantity"]) == 1
     assert period["ETH"]["average_brl"] == "10000.00" and period["BTC"]["buys"] == 1
+
+
+def test_wbtc_on_l2s_is_recognized_not_flagged():
+    from app.modules.crypto.chains import CHAINS, IMITATED_SYMBOLS
+    from app.modules.crypto.providers.evm import parse
+
+    me = "0x" + "ab" * 20
+    for chain, contract in (
+        ("arbitrum", "0x2f2a2543B76A4166549F7aaB2e75Bef0aefC5B0f"),
+        ("polygon", "0x1BFD67037B42Cf73acF2047067bd4F2C47D9BfD6"),
+    ):
+        row = {**_tx("w1", 1, DAY1, "0x" + "cd" * 20, me, 589392), "contractAddress": contract,
+               "tokenSymbol": "WBTC", "tokenDecimal": "8"}
+        [mv] = parse(CHAINS[chain], me, [], [], [row])
+        assert (mv.asset, mv.price_symbol, mv.quantity) == ("WBTC", "BTC", Decimal("0.00589392"))
+        assert "WBTC" in IMITATED_SYMBOLS  # só contratos desconhecidos com esse nome viram alerta

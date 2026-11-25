@@ -350,13 +350,16 @@ async def commit(
 # ---------------------------------------------------------- histórico/undo
 
 
-async def list_batches(session: AsyncSession, workspace_id: uuid.UUID, limit: int = 20) -> list[ImportBatchOut]:
+async def list_batches(
+    session: AsyncSession, workspace_id: uuid.UUID, limit: int = 20, offset: int = 0
+) -> list[ImportBatchOut]:
     rows = await session.execute(
         select(ImportBatch, FinancialAccount.name, User.id, User.name)
         .join(FinancialAccount, FinancialAccount.id == ImportBatch.account_id)
         .outerjoin(User, User.id == ImportBatch.created_by)
         .where(ImportBatch.workspace_id == workspace_id)
-        .order_by(ImportBatch.created_at.desc())
+        .order_by(ImportBatch.created_at.desc(), ImportBatch.id)
+        .offset(offset)
         .limit(limit)
     )
     return [
