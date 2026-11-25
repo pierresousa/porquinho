@@ -835,6 +835,7 @@ export interface SplitDetail extends SplitSummary {
     paid_by: string;
     paid_by_name: string;
     among: string[];
+    split_all: boolean;
     shares: Record<string, string>;
     created_by_name: string | null;
     can_delete: boolean;

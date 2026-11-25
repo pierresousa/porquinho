@@ -63,7 +63,7 @@ async def _members(session: AsyncSession, workspace_id: uuid.UUID) -> list[User]
 
 async def _household(
     session: AsyncSession, user: User, workspace: Workspace, member_ids: list[uuid.UUID] | None
-) -> tuple[list[dict], int]:
+) -> list[dict]:
     """Membros da família escolhidos (o principal entra sempre)."""
     everyone = await _members(session, workspace.id)
     by_id = {u.id: u for u in everyone}
@@ -73,8 +73,26 @@ async def _household(
     unknown = wanted - set(by_id)
     if unknown:
         raise InvalidInput("Escolha só pessoas que fazem parte do grupo da família.")
-    chosen = [u for u in everyone if u.id in wanted]
-    return [{"user_id": str(u.id), "name": u.name} for u in chosen], len(chosen)
+    return [{"user_id": str(u.id), "name": u.name} for u in everyone if u.id in wanted]
+
+
+async def _people(
+    session: AsyncSession, user: User, workspace: Workspace | None, data: HouseholdIn
+) -> tuple[list[dict], int]:
+    """Quem a parte representa: você (ou a família escolhida) + acompanhantes sem conta."""
+    if workspace is not None:
+        members = await _household(session, user, workspace, data.member_ids)
+    else:
+        members = [{"user_id": str(user.id), "name": user.name}]
+    members += [{"user_id": None, "name": name} for name in data.companions]
+    if len(members) > 30:
+        raise InvalidInput("Uma parte pode representar no máximo 30 pessoas.")
+    return members, len(members)
+
+
+def _expense_among(e: SplitExpense, all_ids: list[uuid.UUID]) -> list[uuid.UUID]:
+    """Lista vazia = todos (inclusive quem entrou depois da despesa)."""
+    return [uuid.UUID(str(x)) for x in e.among] if e.among else list(all_ids)
 
 
 # ------------------------------------------------------------------ carregar
@@ -148,8 +166,9 @@ def _compute(data: Loaded):
     share: dict[uuid.UUID, Decimal] = defaultdict(lambda: ZERO)
     flow: dict[uuid.UUID, Decimal] = defaultdict(lambda: ZERO)
     expense_shares = {}
+    all_ids = [p.id for p in data.participants]
     for e in data.expenses:
-        among = [uuid.UUID(str(x)) for x in e.among]
+        among = _expense_among(e, all_ids)
         parts = split_amount(e.amount, [(pid, weights[pid]) for pid in among if pid in weights])
         expense_shares[e.id] = parts
         paid[e.paid_by] += e.amount
@@ -231,7 +250,8 @@ async def detail(session: AsyncSession, user: User, split_id: uuid.UUID) -> Spli
                 date=e.date,
                 paid_by=e.paid_by,
                 paid_by_name=pname(e.paid_by),
-                among=[uuid.UUID(str(x)) for x in e.among],
+                among=list(expense_shares[e.id]),
+                split_all=not e.among,
                 shares=expense_shares[e.id],
                 created_by_name=names.get(e.created_by),
                 can_delete=data.group.status == "open"
@@ -288,7 +308,7 @@ async def create(session: AsyncSession, user: User, workspace: Workspace, data: 
     session.add(group)
     await session.flush()
     if workspace.type == "group":
-        members, weight = await _household(session, user, workspace, data.member_ids)
+        members, weight = await _people(session, user, workspace, HouseholdIn(member_ids=data.member_ids))
         participant = SplitParticipant(
             split_group_id=group.id, user_id=user.id, display_name=f"{workspace.name} ({user.name.split(' ')[0]})",
             weight=weight, household_workspace_id=workspace.id, members=members,
@@ -333,10 +353,10 @@ async def update_household(
         raise NotFound("Parte não encontrada.")
     if part.user_id != user.id:
         raise Forbidden("Só quem responde por essa parte pode mudar quem participa.")
-    if part.household_workspace_id is None:
-        raise InvalidInput("Essa parte é individual.")
-    workspace = await session.get(Workspace, part.household_workspace_id)
-    part.members, part.weight = await _household(session, user, workspace, data.member_ids)
+    workspace = (
+        await session.get(Workspace, part.household_workspace_id) if part.household_workspace_id else None
+    )
+    part.members, part.weight = await _people(session, user, workspace, data)
     loaded.group.updated_at = _now()
     await session.flush()
 
@@ -363,24 +383,56 @@ async def remove_participant(session: AsyncSession, user: User, split_id: uuid.U
 # ------------------------------------------------------------ despesas e acertos
 
 
+def _validate_expense(loaded: Loaded, me: SplitParticipant | None, data: ExpenseIn) -> tuple[uuid.UUID, list[str]]:
+    ids = [p.id for p in loaded.participants]
+    paid_by = data.paid_by or (me.id if me else None)
+    if paid_by not in ids:
+        raise InvalidInput("Quem pagou precisa fazer parte da divisão.")
+    if data.among is None:
+        return paid_by, []
+    among = list(dict.fromkeys(data.among))
+    if not among or any(pid not in ids for pid in among):
+        raise InvalidInput("Escolha entre quem a despesa é dividida.")
+    if set(among) == set(ids):
+        return paid_by, []  # todos: quem entrar depois também divide
+    return paid_by, [str(x) for x in among]
+
+
 async def add_expense(session: AsyncSession, user: User, split_id: uuid.UUID, data: ExpenseIn) -> None:
     loaded = await _load(session, user, split_id)
     _require_open(loaded)
     me = _require_participant(loaded)
-    ids = {p.id for p in loaded.participants}
-    paid_by = data.paid_by or me.id
-    if paid_by not in ids:
-        raise InvalidInput("Quem pagou precisa fazer parte da divisão.")
-    among = list(dict.fromkeys(data.among or [p.id for p in loaded.participants]))
-    if not among or any(pid not in ids for pid in among):
-        raise InvalidInput("Escolha entre quem a despesa é dividida.")
+    paid_by, among = _validate_expense(loaded, me, data)
     session.add(
         SplitExpense(
             split_group_id=split_id, paid_by=paid_by, description=data.description, amount=data.amount,
-            date=data.date or dt.date.today(), among=[str(x) for x in among], created_by=user.id,
+            date=data.date or dt.date.today(), among=among, created_by=user.id,
         )
     )
     loaded.group.updated_at = _now()
+    await session.flush()
+
+
+def _can_change_expense(loaded: Loaded, user: User, expense: SplitExpense) -> bool:
+    me_id = loaded.me.id if loaded.me else None
+    return _is_owner(loaded, user) or expense.created_by == user.id or expense.paid_by == me_id
+
+
+async def update_expense(
+    session: AsyncSession, user: User, split_id: uuid.UUID, expense_id: uuid.UUID, data: ExpenseIn
+) -> None:
+    loaded = await _load(session, user, split_id)
+    _require_open(loaded)
+    expense = next((e for e in loaded.expenses if e.id == expense_id), None)
+    if expense is None:
+        raise NotFound("Despesa não encontrada.")
+    if not _can_change_expense(loaded, user, expense):
+        raise Forbidden("Só quem lançou, quem pagou ou quem criou a divisão pode editar.")
+    paid_by, among = _validate_expense(loaded, loaded.me, data.model_copy(update={"paid_by": data.paid_by or expense.paid_by}))
+    expense.paid_by, expense.among = paid_by, among
+    expense.description, expense.amount = data.description, data.amount
+    expense.date = data.date or expense.date
+    expense.updated_at = loaded.group.updated_at = _now()
     await session.flush()
 
 
@@ -390,8 +442,7 @@ async def delete_expense(session: AsyncSession, user: User, split_id: uuid.UUID,
     expense = next((e for e in loaded.expenses if e.id == expense_id), None)
     if expense is None:
         raise NotFound("Despesa não encontrada.")
-    me_id = loaded.me.id if loaded.me else None
-    if not (_is_owner(loaded, user) or expense.created_by == user.id or expense.paid_by == me_id):
+    if not _can_change_expense(loaded, user, expense):
         raise Forbidden("Só quem lançou, quem pagou ou quem criou a divisão pode excluir.")
     await session.delete(expense)
     loaded.group.updated_at = _now()
@@ -519,15 +570,15 @@ async def accept_invite(session: AsyncSession, user: User, raw: str, data: House
             raise InvalidInput("Escolha um grupo do Porquinho do qual você faz parte.")
         if any(p.household_workspace_id == workspace.id for p in participants):
             raise Conflict("Essa família já participa desta divisão.")
-        members, weight = await _household(session, user, workspace, data.member_ids)
+        members, weight = await _people(session, user, workspace, data)
         part = SplitParticipant(
             split_group_id=group.id, user_id=user.id, display_name=f"{workspace.name} ({user.name.split(' ')[0]})",
             weight=weight, household_workspace_id=workspace.id, members=members,
         )
     else:
+        members, weight = await _people(session, user, None, data)
         part = SplitParticipant(
-            split_group_id=group.id, user_id=user.id, display_name=user.name, weight=1,
-            members=[{"user_id": str(user.id), "name": user.name}],
+            split_group_id=group.id, user_id=user.id, display_name=user.name, weight=weight, members=members,
         )
     session.add(part)
     group.updated_at = _now()

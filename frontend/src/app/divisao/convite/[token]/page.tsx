@@ -5,6 +5,7 @@ import { useParams, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 
 import { PiggyLogo } from "@/components/icons";
+import { CompanionsInput } from "@/components/splits/companions-input";
 import { Splash } from "@/components/splash";
 import { Alert, Button, Segmented } from "@/components/ui";
 import { ApiError, api } from "@/lib/api";
@@ -37,6 +38,7 @@ export default function SplitInvitePage() {
   const [mode, setMode] = useState<"solo" | "family">("solo");
   const [familyId, setFamilyId] = useState("");
   const [excluded, setExcluded] = useState<Set<string>>(new Set());
+  const [companions, setCompanions] = useState<string[]>([]);
   const options = useSplitJoinOptions(status === "authenticated");
   const families = options.data ?? [];
   const family = families.find((f) => f.workspace_id === familyId) ?? families[0];
@@ -57,8 +59,9 @@ export default function SplitInvitePage() {
         ? {
             workspace_id: family.workspace_id,
             member_ids: family.members.filter((m) => m.user_id && !excluded.has(m.user_id)).map((m) => m.user_id),
+            companions,
           }
-        : {};
+        : { companions };
     try {
       const split = await api<SplitDetail>(`/split-invites/${encodeURIComponent(token)}/accept`, { method: "POST", json: body });
       router.replace(`/divisoes/${split.id}`);
@@ -137,6 +140,12 @@ export default function SplitInvitePage() {
                     })}
                   </div>
                 )}
+              </div>
+            )}
+
+            {status === "authenticated" && (
+              <div className="mt-4">
+                <CompanionsInput value={companions} onChange={setCompanions} />
               </div>
             )}
 

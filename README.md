@@ -14,7 +14,10 @@ Gestão financeira pessoal, familiar e de investimentos — web responsiva (desk
 - Crie uma **divisão** (viagem, churrasco, república), mande o **link de convite** e cada um
   lança o que gastou. O Porquinho mostra o saldo de cada parte e **quem paga quem** com o menor
   número de transferências; dá para marcar o pagamento como feito.
-- Despesas podem ser divididas entre todos ou só entre algumas partes.
+- Despesas podem ser divididas entre todos (inclusive quem entrar depois) ou só entre algumas
+  partes, e podem ser editadas depois de lançadas.
+- **Acompanhantes**: um amigo pode representar mais gente (esposa, filho…) — aparece como uma
+  parte, mas cada pessoa conta na divisão.
 - **Família como uma parte só**: criando num grupo (ou entrando "com a família"), você escolhe
   quem da família participa. Todos contam na conta, mas a família paga e recebe por quem a
   cadastrou (o principal). Quem é da família também vê e lança.

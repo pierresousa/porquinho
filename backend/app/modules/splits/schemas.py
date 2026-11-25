@@ -21,10 +21,15 @@ class SplitUpdate(BaseModel):
 
 
 class HouseholdIn(BaseModel):
-    """Entrar (ou atualizar a parte) como família: grupo do Porquinho + quem participa."""
+    """Entrar (ou atualizar a parte): sozinho ou como família, com acompanhantes.
+
+    - workspace_id/member_ids: grupo de família do Porquinho e quem dele participa.
+    - companions: pessoas sem conta que você representa (esposa, filho…); cada uma conta na divisão.
+    """
 
     workspace_id: uuid.UUID | None = None
     member_ids: list[uuid.UUID] | None = None
+    companions: Annotated[list[Name], Field(max_length=29)] = []
 
 
 class ExpenseIn(BaseModel):
@@ -32,7 +37,8 @@ class ExpenseIn(BaseModel):
     amount: Money
     date: dt.date | None = None
     paid_by: uuid.UUID | None = None  # padrão: a parte de quem lança
-    among: list[uuid.UUID] | None = None  # padrão: todas as partes
+    # None (ou todas as partes) = "todos", inclusive quem entrar depois.
+    among: list[uuid.UUID] | None = None
 
 
 class PaymentIn(BaseModel):
@@ -69,6 +75,7 @@ class ExpenseOut(BaseModel):
     paid_by: uuid.UUID
     paid_by_name: str
     among: list[uuid.UUID]
+    split_all: bool  # dividida entre todos (inclusive quem entra depois)
     shares: dict[uuid.UUID, Decimal]
     created_by_name: str | None
     can_delete: bool

@@ -83,6 +83,15 @@ async def add_expense(split_id: uuid.UUID, payload: ExpenseIn, user: CurrentUser
     return await service.detail(session, user, split_id)
 
 
+@router.put("/{split_id}/expenses/{expense_id}", response_model=SplitDetail)
+async def update_expense(
+    split_id: uuid.UUID, expense_id: uuid.UUID, payload: ExpenseIn, user: CurrentUser, session: DbSession
+) -> SplitDetail:
+    await service.update_expense(session, user, split_id, expense_id, payload)
+    await session.commit()
+    return await service.detail(session, user, split_id)
+
+
 @router.delete("/{split_id}/expenses/{expense_id}", response_model=SplitDetail)
 async def delete_expense(
     split_id: uuid.UUID, expense_id: uuid.UUID, user: CurrentUser, session: DbSession
