@@ -62,6 +62,11 @@ export default function RegisterPage() {
       <Button type="submit" loading={submitting} className="w-full">
         Criar conta
       </Button>
+      <p className="text-center text-xs leading-relaxed text-zinc-500">
+        Ao criar a conta, com e-mail ou com o Google, você concorda com os{" "}
+        <Link href="/termos" className="underline underline-offset-2 hover:text-zinc-700">termos de uso</Link> e a{" "}
+        <Link href="/privacidade" className="underline underline-offset-2 hover:text-zinc-700">política de privacidade</Link>.
+      </p>
       {slow && (
         <p className="text-center text-xs text-zinc-500">
           Acordando o servidor… pode levar até um minuto no primeiro acesso.

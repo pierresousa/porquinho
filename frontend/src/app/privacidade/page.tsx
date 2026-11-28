@@ -1,0 +1,222 @@
+import type { Metadata } from "next";
+
+import { CONTROLLER, Contact, LegalPage } from "@/components/landing/legal-page";
+
+export const metadata: Metadata = {
+  title: "Política de privacidade",
+  description: "Quais dados o Porquinho guarda, onde ficam, quem tem acesso e como pedir a exclusão.",
+};
+
+export default function PrivacyPage() {
+  return (
+    <LegalPage
+      title="Política de privacidade"
+      intro={
+        <>
+          <p>
+            <strong>Resumo:</strong> o Porquinho guarda os lançamentos dos seus extratos, nunca os arquivos. Os dados
+            ficam num banco de dados hospedado no <strong>Neon</strong>, sob controle de {CONTROLLER}, responsável pelo
+            Porquinho. Eles <strong>não são vendidos, não alimentam anúncios e não são repassados</strong> a ninguém.
+          </p>
+          <p className="mt-3">
+            Os dados não são criptografados de ponta a ponta: o responsável tem acesso técnico ao banco e se compromete a
+            usá-lo só para manter o serviço funcionando, atender pedidos seus ou cumprir a lei.
+          </p>
+        </>
+      }
+    >
+      <p>
+        Esta política segue a Lei Geral de Proteção de Dados (LGPD, Lei nº 13.709/2018) e explica o que acontece com
+        as informações de quem usa o Porquinho.
+      </p>
+
+      <h2 id="responsavel">Quem é o responsável</h2>
+      <p>
+        O controlador dos dados é <strong>{CONTROLLER}</strong>, pessoa física que desenvolve e mantém o Porquinho.
+        Dúvidas e pedidos sobre seus dados podem ser feitos <Contact />.
+      </p>
+
+      <h2 id="dados">Quais dados guardamos</h2>
+      <h3>Da sua conta</h3>
+      <ul>
+        <li>Nome e e-mail.</li>
+        <li>
+          Senha, guardada só como resumo Argon2 (um código que não permite descobrir a senha). Quem entra com o Google
+          não tem senha no Porquinho.
+        </li>
+        <li>Sessões abertas: data de criação, validade e o tipo de navegador, para você poder sair dos aparelhos.</li>
+      </ul>
+
+      <h3>Da sua vida financeira, o que você mesmo envia ou cadastra</h3>
+      <ul>
+        <li>Lançamentos dos extratos e faturas: data, descrição, valor, conta de origem e categoria.</li>
+        <li>Contas (banco e apelido), categorias, regras de classificação, metas de economia e contas fixas.</li>
+        <li>Salário e promessas de salário usadas no simulador de compras.</li>
+        <li>Reserva de emergência, operações com ações e FIIs, proventos e períodos de preço médio.</li>
+        <li>
+          Endereços <strong>públicos</strong> de carteiras cripto e as movimentações públicas dessas carteiras.
+        </li>
+        <li>
+          Dados financeiros de financiamentos (valor, prazo, taxa, parcelas). O nome, CPF, endereço e número do
+          contrato que aparecem no PDF <strong>não</strong> são guardados.
+        </li>
+        <li>Divisões de despesas: nomes dos participantes e acompanhantes, despesas e pagamentos entre vocês.</li>
+      </ul>
+
+      <h3>Técnicos</h3>
+      <ul>
+        <li>
+          Endereço IP, usado só na memória do servidor para limitar tentativas de login e de recuperação de senha. Não é
+          gravado no banco.
+        </li>
+        <li>
+          Registros de erro, para corrigir falhas. São enviados sem dados pessoais (sem IP, e-mail ou conteúdo dos
+          lançamentos).
+        </li>
+        <li>
+          No seu navegador: um cookie de sessão (para manter você conectado) e duas preferências no armazenamento local
+          (o espaço escolhido e a moeda da aba de cripto). Não usamos cookies de anúncio nem de rastreamento.
+        </li>
+      </ul>
+
+      <h2 id="nao-guardamos">O que não guardamos</h2>
+      <ul>
+        <li>
+          <strong>Os arquivos de extrato.</strong> PDFs, CSVs e OFXs são lidos na memória do servidor e descartados
+          assim que os lançamentos são extraídos.
+        </li>
+        <li>Senha do banco, token de acesso bancário ou qualquer acesso direto à sua conta bancária.</li>
+        <li>Chave privada ou frase de recuperação (seed) de carteiras cripto. O Porquinho nunca pede isso.</li>
+      </ul>
+
+      <h2 id="google">Login com o Google</h2>
+      <p>
+        Se você entrar com o Google, pedimos apenas as permissões básicas de identificação (<em>openid</em>,{" "}
+        <em>email</em> e <em>profile</em>). Com elas, o Google nos informa seu <strong>nome</strong>, seu{" "}
+        <strong>e-mail</strong>, se o e-mail foi verificado e um <strong>identificador da sua conta Google</strong>.
+        Guardamos o nome, o e-mail e esse identificador para reconhecer você nos próximos acessos.
+      </p>
+      <p>
+        O Porquinho <strong>não</strong> acessa seu Gmail, Google Drive, contatos, agenda, fotos ou qualquer outro dado
+        da sua conta Google, e não guarda a foto do perfil. Você pode remover o acesso a qualquer momento em{" "}
+        <a href="https://myaccount.google.com/connections" target="_blank" rel="noreferrer">
+          myaccount.google.com/connections
+        </a>
+        . O próprio Google trata os dados do login conforme a{" "}
+        <a href="https://policies.google.com/privacy" target="_blank" rel="noreferrer">
+          política de privacidade do Google
+        </a>
+        .
+      </p>
+
+      <h2 id="uso">Para que usamos os dados</h2>
+      <ul>
+        <li>Mostrar seus lançamentos, relatórios, metas, simulações e investimentos.</li>
+        <li>Sugerir categorias com base nas suas correções anteriores (o aprendizado é só da sua conta ou do seu grupo).</li>
+        <li>Enviar e-mails de serviço, como recuperação de senha. Não enviamos propaganda.</li>
+        <li>Manter o serviço seguro e corrigir erros.</li>
+      </ul>
+      <p>
+        A base legal é a execução do serviço que você pediu ao criar a conta (art. 7º, V, da LGPD) e, para segurança e
+        prevenção de abuso, o legítimo interesse (art. 7º, IX).
+      </p>
+
+      <h2 id="onde">Onde os dados ficam e quem participa</h2>
+      <p>
+        Para funcionar, o Porquinho usa alguns serviços de infraestrutura. Eles processam dados apenas para executar a
+        tarefa abaixo e não têm permissão para usá-los para outros fins:
+      </p>
+      <ul>
+        <li>
+          <strong>Neon</strong>: o banco de dados onde tudo fica guardado (servidores nos Estados Unidos, região AWS
+          us-east-1).
+        </li>
+        <li>
+          <strong>Render</strong>: o servidor que processa os extratos e as contas (Estados Unidos).
+        </li>
+        <li>
+          <strong>Vercel</strong>: hospeda as páginas do site.
+        </li>
+        <li>
+          <strong>Brevo</strong>: envia os e-mails de recuperação de senha (recebe seu nome e e-mail).
+        </li>
+        <li>
+          <strong>Google</strong>: login, se você escolher essa opção.
+        </li>
+        <li>
+          <strong>Sentry</strong>: registros de erro, sem dados pessoais.
+        </li>
+      </ul>
+      <p>
+        Para cotações e movimentações de carteiras, o Porquinho consulta fontes públicas (Etherscan, Routescan,
+        mempool.space, CoinGecko, Coinbase, Banco Central do Brasil, Yahoo Finance e brapi). Essas consultas levam
+        apenas o endereço público da carteira ou o código do ativo, nunca seu nome, e-mail ou valores.
+      </p>
+      <p>
+        Como esses serviços ficam fora do Brasil, há <strong>transferência internacional de dados</strong> (art. 33 da
+        LGPD), feita com provedores que adotam práticas de segurança reconhecidas no mercado.
+      </p>
+
+      <h2 id="compartilhamento">Quem mais vê seus dados dentro do Porquinho</h2>
+      <ul>
+        <li>
+          <strong>Ninguém, no seu espaço pessoal.</strong>
+        </li>
+        <li>
+          Num <strong>grupo</strong> (como o orçamento da família), todos os membros convidados veem os dados daquele
+          grupo. Os dados do seu espaço pessoal continuam só seus.
+        </li>
+        <li>
+          Numa <strong>divisão de despesas</strong>, os participantes veem só aquela divisão: nomes, despesas e
+          pagamentos. Nunca seus extratos ou outros dados.
+        </li>
+      </ul>
+      <p>
+        Fora isso, dados só seriam entregues a terceiros por ordem judicial ou obrigação legal, e você seria avisado
+        sempre que a lei permitir.
+      </p>
+
+      <h2 id="retencao">Por quanto tempo</h2>
+      <p>
+        Os dados ficam guardados enquanto sua conta existir. Você pode apagar lançamentos, importações, carteiras e
+        outros registros pelo próprio app. Ao pedir a exclusão da conta, todos os seus dados pessoais e os do seu espaço
+        pessoal são apagados em até 30 dias, inclusive das cópias de segurança do banco quando elas expirarem. Dados de
+        grupos permanecem para os demais membros.
+      </p>
+
+      <h2 id="direitos">Seus direitos</h2>
+      <p>Pela LGPD (art. 18), você pode, a qualquer momento:</p>
+      <ul>
+        <li>confirmar se tratamos seus dados e ter acesso a eles;</li>
+        <li>corrigir dados incompletos ou desatualizados;</li>
+        <li>pedir a exclusão da conta e dos dados;</li>
+        <li>
+          ter uma cópia dos seus dados: em Configurações você baixa as transações (CSV) ou um backup completo (JSON) a
+          qualquer momento;
+        </li>
+        <li>revogar o login com o Google e tirar dúvidas sobre o uso dos dados.</li>
+      </ul>
+      <p>
+        Faça o pedido <Contact />. A resposta vem em até 15 dias. Você também pode reclamar à Autoridade Nacional de
+        Proteção de Dados (ANPD).
+      </p>
+
+      <h2 id="seguranca">Segurança</h2>
+      <ul>
+        <li>Toda a comunicação usa conexão criptografada (HTTPS), e o banco aceita só conexões criptografadas.</li>
+        <li>Senhas com Argon2, sessões que expiram e limite de tentativas de login.</li>
+        <li>Links de recuperação de senha valem 30 minutos e só podem ser usados uma vez.</li>
+      </ul>
+      <p>
+        Nenhum sistema é totalmente imune a falhas. Se houver um incidente que possa afetar você, avisaremos e
+        comunicaremos a ANPD, como manda a lei.
+      </p>
+
+      <h2 id="mudancas">Mudanças nesta política</h2>
+      <p>
+        Se algo importante mudar, avisaremos no app ou por e-mail antes de a mudança valer. A data no topo desta página
+        mostra a versão atual.
+      </p>
+    </LegalPage>
+  );
+}
