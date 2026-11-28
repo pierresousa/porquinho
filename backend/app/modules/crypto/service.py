@@ -27,7 +27,7 @@ from app.modules.crypto.chains import (
     validate_address,
 )
 from app.modules.crypto.http import ProviderError, new_client
-from app.modules.crypto.models import CryptoMovement, CryptoWallet
+from app.modules.crypto.models import CryptoMovement, CryptoPeriod, CryptoWallet
 from app.modules.crypto.providers import bitcoin, evm
 from app.modules.crypto.schemas import (
     AddressIn,
@@ -38,6 +38,8 @@ from app.modules.crypto.schemas import (
     CryptoWarning,
     PeriodAsset,
     PeriodOut,
+    SavedPeriodIn,
+    SavedPeriodOut,
     PortfolioOut,
     SyncOut,
     WalletBalance,
@@ -229,6 +231,80 @@ def _lookalike(candidate: str, known: set[str]) -> str | None:
     return None
 
 
+def _period_assets(movements, priced_asset, suspicious, internal, start: dt.date, end: dt.date) -> list[PeriodAsset]:
+    """Compras (entradas) e saídas só dentro do período; o preço médio ignora o que havia antes."""
+    stats: dict[str, dict] = defaultdict(
+        lambda: {"buys": 0, "qty": ZERO, "brl": ZERO, "usd": ZERO, "sold": ZERO, "sold_brl": ZERO,
+                 "sold_usd": ZERO, "complete": True}
+    )
+    for m in movements:
+        day = m.occurred_at.astimezone(dt.UTC).date()
+        if not (start <= day <= end) or priced_asset.get(m.asset) is None or m.id in suspicious:
+            continue
+        if m.direction not in ("in", "out") or (m.tx_hash, m.asset) in internal:
+            continue
+        st = stats[m.asset]
+        if m.direction == "in":
+            st["buys"] += 1
+            st["qty"] += m.quantity
+            if m.price_brl is not None and m.price_usd is not None:
+                st["brl"] += m.quantity * m.price_brl
+                st["usd"] += m.quantity * m.price_usd
+            else:
+                st["complete"] = False
+        else:
+            st["sold"] += m.quantity
+            if m.price_brl is not None:
+                st["sold_brl"] += m.quantity * m.price_brl
+            if m.price_usd is not None:
+                st["sold_usd"] += m.quantity * m.price_usd
+    return sorted(
+        (
+            PeriodAsset(
+                asset=a,
+                buys=st["buys"],
+                bought_quantity=_clean(st["qty"]),
+                bought_brl=_round(st["brl"]) if st["complete"] else None,
+                bought_usd=_round(st["usd"]) if st["complete"] else None,
+                average_brl=_round(st["brl"] / st["qty"]) if st["complete"] and st["qty"] > 0 else None,
+                average_usd=_round(st["usd"] / st["qty"]) if st["complete"] and st["qty"] > 0 else None,
+                sold_quantity=_clean(st["sold"]),
+                sold_brl=_round(st["sold_brl"]),
+                sold_usd=_round(st["sold_usd"]),
+                complete=st["complete"],
+            )
+            for a, st in stats.items()
+        ),
+        key=lambda p: p.bought_brl or ZERO,
+        reverse=True,
+    )
+
+
+async def save_period(session: AsyncSession, workspace_id: uuid.UUID, user_id: uuid.UUID, data: SavedPeriodIn) -> CryptoPeriod:
+    period = CryptoPeriod(workspace_id=workspace_id, created_by=user_id, **data.model_dump())
+    session.add(period)
+    await session.flush()
+    return period
+
+
+async def _get_period(session: AsyncSession, workspace_id: uuid.UUID, period_id: uuid.UUID) -> CryptoPeriod:
+    period = await session.get(CryptoPeriod, period_id)
+    if period is None or period.workspace_id != workspace_id:
+        raise NotFound("Período não encontrado.")
+    return period
+
+
+async def update_period(session: AsyncSession, workspace_id: uuid.UUID, period_id: uuid.UUID, data: SavedPeriodIn) -> None:
+    period = await _get_period(session, workspace_id, period_id)
+    period.name, period.date_from, period.date_to = data.name, data.date_from, data.date_to
+    await session.flush()
+
+
+async def delete_period(session: AsyncSession, workspace_id: uuid.UUID, period_id: uuid.UUID) -> None:
+    await session.delete(await _get_period(session, workspace_id, period_id))
+    await session.flush()
+
+
 async def portfolio(
     session: AsyncSession,
     workspace_id: uuid.UUID,
@@ -403,59 +479,26 @@ async def portfolio(
             )
         )
 
+    def period_assets(start: dt.date, end: dt.date) -> list[PeriodAsset]:
+        return _period_assets(movements, priced_asset, suspicious, internal, start, end)
+
     period = None
     if date_from or date_to:
         start = date_from or dt.date(2009, 1, 1)
         end = date_to or dt.date.today()
-        stats: dict[str, dict] = defaultdict(
-            lambda: {"buys": 0, "qty": ZERO, "brl": ZERO, "usd": ZERO, "sold": ZERO, "sold_brl": ZERO,
-                     "sold_usd": ZERO, "complete": True}
+        period = PeriodOut(date_from=start, date_to=end, assets=period_assets(start, end))
+
+    saved = await session.scalars(
+        select(CryptoPeriod).where(CryptoPeriod.workspace_id == workspace_id).order_by(CryptoPeriod.date_from.desc())
+    )
+    today = dt.date.today()
+    saved_periods = [
+        SavedPeriodOut(
+            id=p.id, name=p.name, date_from=p.date_from, date_to=p.date_to or today, ongoing=p.date_to is None,
+            assets=period_assets(p.date_from, p.date_to or today),
         )
-        for m in movements:
-            day = m.occurred_at.astimezone(dt.UTC).date()
-            if not (start <= day <= end) or priced_asset.get(m.asset) is None or m.id in suspicious:
-                continue
-            if m.direction not in ("in", "out") or (m.tx_hash, m.asset) in internal:
-                continue
-            st = stats[m.asset]
-            if m.direction == "in":
-                st["buys"] += 1
-                st["qty"] += m.quantity
-                if m.price_brl is not None and m.price_usd is not None:
-                    st["brl"] += m.quantity * m.price_brl
-                    st["usd"] += m.quantity * m.price_usd
-                else:
-                    st["complete"] = False
-            else:
-                st["sold"] += m.quantity
-                if m.price_brl is not None:
-                    st["sold_brl"] += m.quantity * m.price_brl
-                if m.price_usd is not None:
-                    st["sold_usd"] += m.quantity * m.price_usd
-        period = PeriodOut(
-            date_from=start,
-            date_to=end,
-            assets=sorted(
-                (
-                    PeriodAsset(
-                        asset=a,
-                        buys=st["buys"],
-                        bought_quantity=_clean(st["qty"]),
-                        bought_brl=_round(st["brl"]) if st["complete"] else None,
-                        bought_usd=_round(st["usd"]) if st["complete"] else None,
-                        average_brl=_round(st["brl"] / st["qty"]) if st["complete"] and st["qty"] > 0 else None,
-                        average_usd=_round(st["usd"] / st["qty"]) if st["complete"] and st["qty"] > 0 else None,
-                        sold_quantity=_clean(st["sold"]),
-                        sold_brl=_round(st["sold_brl"]),
-                        sold_usd=_round(st["sold_usd"]),
-                        complete=st["complete"],
-                    )
-                    for a, st in stats.items()
-                ),
-                key=lambda p: p.bought_brl or ZERO,
-                reverse=True,
-            ),
-        )
+        for p in saved
+    ]
 
     value_total = sum((a.value_brl or ZERO for a in assets), ZERO)
     cost_total = sum((a.cost_basis_brl or ZERO for a in assets if a.value_brl is not None), ZERO)
@@ -473,6 +516,7 @@ async def portfolio(
         pnl_usd=_round(value_total_usd - cost_total_usd),
         prices_available=bool(quotes) or not symbols,
         period=period,
+        saved_periods=saved_periods,
         warnings=sorted(warnings, key=lambda w: w.date, reverse=True)[:50],
     )
 

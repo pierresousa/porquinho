@@ -10,11 +10,20 @@ import {
   useAddWallet,
   useCryptoChains,
   useCryptoPortfolio,
+  useDeleteCryptoPeriod,
   useDeleteWallet,
+  useSaveCryptoPeriod,
   useSyncStale,
   useSyncWallet,
 } from "@/lib/queries";
-import type { AddressResult, CryptoAsset, CryptoPortfolio, CryptoWallet } from "@/lib/types";
+import type {
+  AddressResult,
+  CryptoAsset,
+  CryptoPeriodAsset,
+  CryptoPortfolio,
+  CryptoSavedPeriod,
+  CryptoWallet,
+} from "@/lib/types";
 
 const CurrencyContext = createContext<Currency>("brl");
 const CURRENCY_KEY = "porquinho:crypto-currency";
@@ -222,12 +231,14 @@ function PeriodCard() {
           : { date_from: from, date_to: to };
   const portfolio = useCryptoPortfolio(range);
   const period = portfolio.data?.period;
-  const { fmt, pick, currency } = useMoney();
+  const [saving, setSaving] = useState(false);
 
   return (
     <Card className="lg:col-span-2">
-      <h2 className="text-base font-semibold">Preço médio das compras por período</h2>
-      <p className="mt-0.5 text-sm text-zinc-500">Quanto você comprou e a que preço médio, só no período escolhido.</p>
+      <h2 className="text-base font-semibold">Consulta rápida por período</h2>
+      <p className="mt-0.5 text-sm text-zinc-500">
+        Quanto você comprou e a que preço médio, só no período escolhido. Gostou? Salve para ver sempre.
+      </p>
       <div className="mt-3 flex flex-wrap items-end gap-2">
         {(
           [
@@ -260,55 +271,203 @@ function PeriodCard() {
             </label>
           </>
         )}
+        {!saving && (
+          <button type="button" onClick={() => setSaving(true)} className="px-2 py-1.5 text-sm font-medium text-brand-600 hover:text-brand-700">
+            Salvar este período
+          </button>
+        )}
       </div>
+      {saving && (
+        <PeriodForm
+          key={`${range.date_from}-${range.date_to}`}
+          initial={{ name: "", date_from: range.date_from, date_to: preset === "custom" && range.date_to !== todayISO() ? range.date_to : null }}
+          onDone={() => setSaving(false)}
+        />
+      )}
       {!period || period.assets.length === 0 ? (
         <p className="py-6 text-center text-sm text-zinc-500">
           {portfolio.isFetching ? "Calculando…" : "Nenhuma compra neste período."}
         </p>
       ) : (
-        <div className="relative mt-3 overflow-x-auto">
-          <table className="w-full min-w-[520px] text-sm">
-            <thead className="text-left text-xs text-zinc-500">
-              <tr>
-                <th className="py-2 pr-3 font-medium">Ativo</th>
-                <th className="py-2 pr-3 text-right font-medium">Compras</th>
-                <th className="py-2 pr-3 text-right font-medium">Qtd. comprada</th>
-                <th className="py-2 pr-3 text-right font-medium">Investido</th>
-                <th className="py-2 pr-3 text-right font-medium">Preço médio</th>
-                <th className="py-2 text-right font-medium">Vendido/enviado</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-zinc-100">
-              {period.assets.map((a) => (
-                <tr key={a.asset}>
-                  <td className="py-2 pr-3 font-semibold">{a.asset}</td>
-                  <td className="py-2 pr-3 text-right">{a.buys}</td>
-                  <td className="py-2 pr-3 text-right">{formatQty(a.bought_quantity)}</td>
-                  <td className="py-2 pr-3 text-right">{pick(a.bought_brl, a.bought_usd) ? fmt(pick(a.bought_brl, a.bought_usd)!) : "—"}</td>
-                  <td className="py-2 pr-3 text-right font-medium">
-                    {pick(a.average_brl, a.average_usd) ? (
-                      fmt(pick(a.average_brl, a.average_usd)!)
-                    ) : (
-                      <span className="text-xs text-zinc-400">sem cotação</span>
-                    )}
-                    {currency === "brl" && a.average_usd && (
-                      <span className="block text-xs font-normal text-zinc-500">{formatMoney(a.average_usd, "usd")}</span>
-                    )}
-                    {currency === "usd" && a.average_brl && (
-                      <span className="block text-xs font-normal text-zinc-500">{formatMoney(a.average_brl, "brl")}</span>
-                    )}
-                  </td>
-                  <td className="py-2 text-right">{Number(a.sold_quantity) > 0 ? formatQty(a.sold_quantity) : "—"}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <PeriodTable assets={period.assets} />
       )}
       <p className="mt-2 text-xs text-zinc-500">
         Conta como compra toda entrada na carteira (inclusive saques de corretora), pela cotação do dia. Transferências
         entre suas carteiras e movimentos suspeitos ficam de fora.
       </p>
+    </Card>
+  );
+}
+
+function PeriodTable({ assets }: { assets: CryptoPeriodAsset[] }) {
+  const { fmt, pick, currency } = useMoney();
+  return (
+    <div className="relative mt-3 overflow-x-auto">
+      <table className="w-full min-w-[520px] text-sm">
+        <thead className="text-left text-xs text-zinc-500">
+          <tr>
+            <th className="py-2 pr-3 font-medium">Ativo</th>
+            <th className="py-2 pr-3 text-right font-medium">Compras</th>
+            <th className="py-2 pr-3 text-right font-medium">Qtd. comprada</th>
+            <th className="py-2 pr-3 text-right font-medium">Investido</th>
+            <th className="py-2 pr-3 text-right font-medium">Preço médio</th>
+            <th className="py-2 text-right font-medium">Vendido/enviado</th>
+          </tr>
+        </thead>
+        <tbody className="divide-y divide-zinc-100">
+          {assets.map((a) => (
+            <tr key={a.asset}>
+              <td className="py-2 pr-3 font-semibold">{a.asset}</td>
+              <td className="py-2 pr-3 text-right">{a.buys}</td>
+              <td className="py-2 pr-3 text-right">{formatQty(a.bought_quantity)}</td>
+              <td className="py-2 pr-3 text-right">{pick(a.bought_brl, a.bought_usd) ? fmt(pick(a.bought_brl, a.bought_usd)!) : "—"}</td>
+              <td className="py-2 pr-3 text-right font-medium">
+                {pick(a.average_brl, a.average_usd) ? (
+                  fmt(pick(a.average_brl, a.average_usd)!)
+                ) : (
+                  <span className="text-xs text-zinc-400">sem cotação</span>
+                )}
+                {currency === "brl" && a.average_usd && (
+                  <span className="block text-xs font-normal text-zinc-500">{formatMoney(a.average_usd, "usd")}</span>
+                )}
+                {currency === "usd" && a.average_brl && (
+                  <span className="block text-xs font-normal text-zinc-500">{formatMoney(a.average_brl, "brl")}</span>
+                )}
+              </td>
+              <td className="py-2 text-right">{Number(a.sold_quantity) > 0 ? formatQty(a.sold_quantity) : "—"}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+function PeriodForm({
+  initial,
+  onDone,
+}: {
+  initial?: { id?: string; name: string; date_from: string; date_to: string | null };
+  onDone: () => void;
+}) {
+  const save = useSaveCryptoPeriod();
+  const [name, setName] = useState(initial?.name ?? "");
+  const [from, setFrom] = useState(initial?.date_from ?? `${new Date().getFullYear()}-01-01`);
+  const [ongoing, setOngoing] = useState(initial ? initial.date_to === null : true);
+  const [to, setTo] = useState(initial?.date_to ?? todayISO());
+  const [error, setError] = useState<string | null>(null);
+
+  async function onSubmit(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    setError(null);
+    if (!name.trim()) return setError("Dê um nome ao período (ex.: Acumulação 2022).");
+    if (!ongoing && to < from) return setError("A data final precisa ser depois da inicial.");
+    try {
+      await save.mutateAsync({ id: initial?.id, name: name.trim(), date_from: from, date_to: ongoing ? null : to });
+      onDone();
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "Não foi possível salvar o período.");
+    }
+  }
+
+  return (
+    <form onSubmit={onSubmit} className="mt-3 space-y-3 rounded-xl bg-zinc-50 p-3">
+      <Field id={`period-name-${initial?.id ?? "new"}`} label="Nome" placeholder="Acumulação 2022" value={name}
+        maxLength={60} onChange={(e) => setName(e.target.value)} />
+      <div className="flex flex-wrap items-end gap-3">
+        <label className="text-xs font-medium text-zinc-600">
+          De
+          <input type="date" value={from} onChange={(e) => e.target.value && setFrom(e.target.value)}
+            className="mt-1 block rounded-xl border border-zinc-200 bg-white px-3 py-1.5 text-sm" />
+        </label>
+        <label className="text-xs font-medium text-zinc-600">
+          Até
+          <input type="date" value={to} min={from} disabled={ongoing} onChange={(e) => e.target.value && setTo(e.target.value)}
+            className="mt-1 block rounded-xl border border-zinc-200 bg-white px-3 py-1.5 text-sm disabled:opacity-50" />
+        </label>
+        <label className="flex items-center gap-2 pb-2 text-sm text-zinc-700">
+          <input type="checkbox" className="h-4 w-4 accent-brand-600" checked={ongoing} onChange={(e) => setOngoing(e.target.checked)} />
+          Em andamento (até hoje)
+        </label>
+      </div>
+      {error && <Alert>{error}</Alert>}
+      <div className="flex gap-2">
+        <Button type="submit" loading={save.isPending}>Salvar período</Button>
+        <SecondaryButton type="button" onClick={onDone}>Cancelar</SecondaryButton>
+      </div>
+    </form>
+  );
+}
+
+function SavedPeriod({ period }: { period: CryptoSavedPeriod }) {
+  const [editing, setEditing] = useState(false);
+  const [confirm, setConfirm] = useState(false);
+  const remove = useDeleteCryptoPeriod();
+  const { fmt, pick } = useMoney();
+  const invested = period.assets.reduce((sum, a) => sum + Number(pick(a.bought_brl, a.bought_usd) ?? 0), 0);
+
+  return (
+    <section className="border-t border-zinc-100 pt-4 first:border-t-0 first:pt-0">
+      <div className="flex flex-wrap items-start gap-2">
+        <div className="min-w-0 flex-1">
+          <h3 className="font-semibold text-zinc-900">
+            {period.name}
+            {period.ongoing && (
+              <span className="ml-2 rounded-full bg-emerald-50 px-2 py-0.5 text-xs font-medium text-emerald-700">em andamento</span>
+            )}
+          </h3>
+          <p className="text-xs text-zinc-500">
+            {formatShortDate(period.date_from)} → {period.ongoing ? "hoje" : formatShortDate(period.date_to)}
+            {invested > 0 && ` · ${fmt(invested)} investidos`}
+          </p>
+        </div>
+        {!editing && (
+          <div className="flex gap-3 text-xs">
+            <button type="button" className="text-zinc-500 hover:text-brand-700" onClick={() => setEditing(true)}>Editar</button>
+            {confirm ? (
+              <button type="button" className="font-medium text-red-600" disabled={remove.isPending}
+                onClick={() => remove.mutate(period.id)}>Confirmar exclusão</button>
+            ) : (
+              <button type="button" className="text-zinc-400 hover:text-red-600" onClick={() => setConfirm(true)}>Excluir</button>
+            )}
+          </div>
+        )}
+      </div>
+      {editing ? (
+        <PeriodForm
+          initial={{ id: period.id, name: period.name, date_from: period.date_from, date_to: period.ongoing ? null : period.date_to }}
+          onDone={() => setEditing(false)}
+        />
+      ) : period.assets.length === 0 ? (
+        <p className="py-3 text-sm text-zinc-500">Nenhuma compra neste período.</p>
+      ) : (
+        <PeriodTable assets={period.assets} />
+      )}
+    </section>
+  );
+}
+
+function SavedPeriodsCard({ periods }: { periods: CryptoSavedPeriod[] }) {
+  const [adding, setAdding] = useState(false);
+  return (
+    <Card className="lg:col-span-2">
+      <div className="flex flex-wrap items-start justify-between gap-2">
+        <div>
+          <h2 className="text-base font-semibold">Seus períodos de preço médio</h2>
+          <p className="mt-0.5 text-sm text-zinc-500">
+            Salve fases da sua estratégia (uma acumulação antiga, a atual…) para ver sempre o preço médio de cada uma.
+          </p>
+        </div>
+        {!adding && <SecondaryButton onClick={() => setAdding(true)}>Novo período</SecondaryButton>}
+      </div>
+      {adding && <PeriodForm onDone={() => setAdding(false)} />}
+      {periods.length === 0 && !adding ? (
+        <p className="py-4 text-center text-sm text-zinc-500">Nenhum período salvo ainda.</p>
+      ) : (
+        <div className="mt-4 space-y-4">
+          {periods.map((p) => <SavedPeriod key={p.id} period={p} />)}
+        </div>
+      )}
     </Card>
   );
 }
@@ -545,6 +704,8 @@ function CryptoContent({ currency, onCurrency }: { currency: Currency; onCurrenc
       )}
 
       {data && <AssetsCard assets={data.assets} otherTokens={data.other_tokens} />}
+
+      {data && data.wallets.length > 0 && <SavedPeriodsCard periods={data.saved_periods ?? []} />}
 
       {data && data.wallets.length > 0 && <PeriodCard />}
 

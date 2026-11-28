@@ -83,3 +83,16 @@ class FxRate(Base):
 
     day: Mapped[dt.date] = mapped_column(Date, primary_key=True)
     usd_brl: Mapped[Decimal] = mapped_column(Numeric(12, 6))
+
+
+class CryptoPeriod(UUIDPkMixin, Base):
+    """Período salvo para acompanhar o preço médio das compras (ex.: "Acumulação 2022")."""
+
+    __tablename__ = "crypto_periods"
+
+    workspace_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("workspaces.id", ondelete="CASCADE"), index=True)
+    name: Mapped[str] = mapped_column(String(60))
+    date_from: Mapped[dt.date] = mapped_column(Date)
+    date_to: Mapped[dt.date | None] = mapped_column(Date)  # None = até hoje (período em andamento)
+    created_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    created_at: Mapped[dt.datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

@@ -11,6 +11,7 @@ import {
 import { api, toQuery } from "./api";
 import { useAuth } from "./auth-context";
 import type {
+  CryptoSavedPeriodInput,
   SplitDetail,
   SplitJoinOption,
   SplitSummary,
@@ -554,6 +555,18 @@ export function useSyncWallet() {
   return useCryptoMutation(({ id, full }: { id: string; full?: boolean }) =>
     api<SyncResult>(`/crypto/wallets/${id}/sync${full ? "?full=true" : ""}`, { method: "POST" }),
   );
+}
+
+export function useSaveCryptoPeriod() {
+  return useCryptoMutation(({ id, ...input }: CryptoSavedPeriodInput & { id?: string }) =>
+    id
+      ? api<void>(`/crypto/periods/${id}`, { method: "PUT", json: input })
+      : api<{ id: string }>("/crypto/periods", { method: "POST", json: input }),
+  );
+}
+
+export function useDeleteCryptoPeriod() {
+  return useCryptoMutation((id: string) => api<void>(`/crypto/periods/${id}`, { method: "DELETE" }));
 }
 
 export function useDeleteWallet() {

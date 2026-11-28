@@ -454,6 +454,7 @@ export interface CryptoPortfolio {
   pnl_usd: string;
   prices_available: boolean;
   period: { date_from: string; date_to: string; assets: CryptoPeriodAsset[] } | null;
+  saved_periods: CryptoSavedPeriod[];
   warnings: CryptoWarning[];
 }
 
@@ -857,4 +858,19 @@ export interface SplitJoinOption {
   workspace_id: string;
   name: string;
   members: SplitMember[];
+}
+
+export interface CryptoSavedPeriod {
+  id: string;
+  name: string;
+  date_from: string;
+  date_to: string;
+  ongoing: boolean;
+  assets: CryptoPeriodAsset[];
+}
+
+export interface CryptoSavedPeriodInput {
+  name: string;
+  date_from: string;
+  date_to: string | null;
 }

@@ -8,7 +8,7 @@ from app.modules.accounts.models import FinancialAccount
 from app.modules.auth.models import PasswordResetToken, RefreshToken, User
 from app.modules.categories.models import Category
 from app.modules.categorization.models import CategorizationFeedback, CategorizationRule
-from app.modules.crypto.models import CryptoMovement, CryptoWallet, FxRate, MarketPrice
+from app.modules.crypto.models import CryptoMovement, CryptoPeriod, CryptoWallet, FxRate, MarketPrice
 from app.modules.financing.models import Financing, FinancingEntry
 from app.modules.imports.models import ImportBatch
 from app.modules.investments.models import EmergencyReserve, ReserveMovement
@@ -25,6 +25,7 @@ __all__ = [
     "CategorizationRule",
     "Category",
     "CryptoMovement",
+    "CryptoPeriod",
     "CryptoWallet",
     "EmergencyReserve",
     "FinancialAccount",

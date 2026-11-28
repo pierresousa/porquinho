@@ -12,6 +12,7 @@ from app.modules.crypto.schemas import (
     BtcAnalysisOut,
     ChainOut,
     PortfolioOut,
+    SavedPeriodIn,
     SyncOut,
     WalletIn,
     WalletUpdate,
@@ -92,6 +93,27 @@ async def rename(wallet_id: uuid.UUID, payload: WalletUpdate, ctx: CurrentWorksp
 async def delete(wallet_id: uuid.UUID, ctx: CurrentWorkspace, session: DbSession) -> Response:
     wallet = await service.get_wallet(session, ctx.workspace.id, wallet_id)
     await service.delete_wallet(session, wallet)
+    await session.commit()
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.post("/periods", status_code=status.HTTP_201_CREATED, summary="Salvar período de preço médio")
+async def save_period(payload: SavedPeriodIn, ctx: CurrentWorkspace, session: DbSession) -> dict:
+    period = await service.save_period(session, ctx.workspace.id, ctx.user.id, payload)
+    await session.commit()
+    return {"id": str(period.id)}
+
+
+@router.put("/periods/{period_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def update_period(period_id: uuid.UUID, payload: SavedPeriodIn, ctx: CurrentWorkspace, session: DbSession) -> Response:
+    await service.update_period(session, ctx.workspace.id, period_id, payload)
+    await session.commit()
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.delete("/periods/{period_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def delete_period(period_id: uuid.UUID, ctx: CurrentWorkspace, session: DbSession) -> Response:
+    await service.delete_period(session, ctx.workspace.id, period_id)
     await session.commit()
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
