@@ -294,3 +294,27 @@ def test_wbtc_on_l2s_is_recognized_not_flagged():
         [mv] = parse(CHAINS[chain], me, [], [], [row])
         assert (mv.asset, mv.price_symbol, mv.quantity) == ("WBTC", "BTC", Decimal("0.00589392"))
         assert "WBTC" in IMITATED_SYMBOLS  # só contratos desconhecidos com esse nome viram alerta
+
+
+async def test_current_price_falls_back_when_coingecko_is_rate_limited():
+    def limited(request: httpx.Request) -> httpx.Response:
+        url = request.url
+        if url.host == "api.coingecko.com":
+            return httpx.Response(429, json={"status": {"error_code": 429}})
+        if url.host == "api.exchange.coinbase.com" and url.path == "/products/BTC-USD/ticker":
+            return httpx.Response(200, json={"price": "90000.50"})
+        if url.host == "api.coinbase.com" and url.path == "/v2/exchange-rates":
+            return httpx.Response(200, json={"data": {"currency": "USD", "rates": {"BRL": "5.40"}}})
+        return httpx.Response(404, json={})
+
+    pricing.clear_cache()
+    async with httpx.AsyncClient(transport=httpx.MockTransport(limited)) as client:
+        quotes = await pricing.current_prices(client, {"BTC", "USD"})
+    assert quotes["BTC"] == (Decimal("90000.50"), Decimal("90000.50") * Decimal("5.40"))
+    assert quotes["USD"] == (Decimal("1"), Decimal("5.40"))
+
+    # Tudo fora do ar: vale a última cotação boa (até 6 h).
+    async with httpx.AsyncClient(transport=httpx.MockTransport(lambda r: httpx.Response(503))) as client:
+        pricing._current_cache["BTC"] = (pricing.time.monotonic() - 120, Decimal("1"), Decimal("5"))
+        assert (await pricing.current_prices(client, {"BTC"}))["BTC"] == (Decimal("1"), Decimal("5"))
+    pricing.clear_cache()

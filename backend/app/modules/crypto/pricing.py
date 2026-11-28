@@ -197,17 +197,13 @@ async def usd_brl(session: AsyncSession, client: httpx.AsyncClient, days: set[dt
 
 _current_cache: dict[str, tuple[float, Decimal, Decimal]] = {}
 CURRENT_TTL = 60.0
+STALE_TTL = 6 * 3600.0  # se todas as fontes falharem, vale a última cotação boa de até 6 h
+COINBASE_TICKER_URL = "https://api.exchange.coinbase.com/products/{product}/ticker"
+COINBASE_RATES_URL = "https://api.coinbase.com/v2/exchange-rates"
 
 
-async def current_prices(client: httpx.AsyncClient, symbols: set[str]) -> dict[str, tuple[Decimal, Decimal]]:
-    """{símbolo: (usd, brl)} — inclui "USD" (stablecoins) via USDT."""
-    now = time.monotonic()
-    wanted = {s for s in symbols if s in PRICE_SOURCES or s == STABLE}
-    result = {s: (u, b) for s, (ts, u, b) in _current_cache.items() if s in wanted and now - ts < CURRENT_TTL}
-    missing = wanted - result.keys()
-    if not missing:
-        return result
-    ids = {("tether" if s == STABLE else PRICE_SOURCES[s][1]): s for s in missing}
+async def _coingecko_now(client: httpx.AsyncClient, symbols: set[str]) -> dict[str, tuple[Decimal, Decimal]]:
+    ids = {("tether" if s == STABLE else PRICE_SOURCES[s][1]): s for s in symbols}
     try:
         resp = await client.get(
             f"{COINGECKO_URL}/simple/price",
@@ -217,15 +213,84 @@ async def current_prices(client: httpx.AsyncClient, symbols: set[str]) -> dict[s
         resp.raise_for_status()
         data = resp.json()
     except (httpx.HTTPError, ValueError) as exc:
-        logger.warning("CoinGecko simple/price falhou: %s", type(exc).__name__)
-        return result
+        logger.warning("CoinGecko simple/price falhou: %s", getattr(getattr(exc, "response", None), "status_code", type(exc).__name__))
+        return {}
+    out = {}
     for coin_id, symbol in ids.items():
         quote = data.get(coin_id) or {}
         if "usd" in quote and "brl" in quote:
             usd = Decimal("1") if symbol == STABLE else Decimal(str(quote["usd"]))
-            brl = Decimal(str(quote["brl"]))
-            _current_cache[symbol] = (now, usd, brl)
-            result[symbol] = (usd, brl)
+            out[symbol] = (usd, Decimal(str(quote["brl"])))
+    return out
+
+
+async def _coinbase_usd(client: httpx.AsyncClient, product: str) -> Decimal | None:
+    try:
+        resp = await client.get(COINBASE_TICKER_URL.format(product=product))
+        resp.raise_for_status()
+        return Decimal(str(resp.json()["price"]))
+    except (httpx.HTTPError, ValueError, KeyError, ArithmeticError):
+        return None
+
+
+async def _usd_brl_now(client: httpx.AsyncClient, session: AsyncSession | None) -> Decimal | None:
+    """Dólar agora: Coinbase; na falta, a última PTAX guardada."""
+    try:
+        resp = await client.get(COINBASE_RATES_URL, params={"currency": "USD"})
+        resp.raise_for_status()
+        return Decimal(str(resp.json()["data"]["rates"]["BRL"]))
+    except (httpx.HTTPError, ValueError, KeyError, ArithmeticError):
+        pass
+    if session is not None:
+        return await session.scalar(select(FxRate.usd_brl).order_by(FxRate.day.desc()).limit(1))
+    return None
+
+
+async def _last_close(session: AsyncSession | None, symbol: str) -> Decimal | None:
+    if session is None:
+        return None
+    return await session.scalar(
+        select(MarketPrice.close_usd).where(MarketPrice.symbol == symbol).order_by(MarketPrice.day.desc()).limit(1)
+    )
+
+
+async def current_prices(
+    client: httpx.AsyncClient, symbols: set[str], session: AsyncSession | None = None
+) -> dict[str, tuple[Decimal, Decimal]]:
+    """{símbolo: (usd, brl)} — inclui "USD" (stablecoins).
+
+    Ordem: cache de 60 s → CoinGecko → Coinbase (preço em US$ + dólar) → último fechamento
+    guardado (o mesmo da análise do BTC) → última cotação boa de até 6 h. O plano grátis do
+    CoinGecko limita chamadas por IP e falha com frequência em servidores compartilhados.
+    """
+    now = time.monotonic()
+    wanted = {s for s in symbols if s in PRICE_SOURCES or s == STABLE}
+    result = {s: (u, b) for s, (ts, u, b) in _current_cache.items() if s in wanted and now - ts < CURRENT_TTL}
+    missing = wanted - result.keys()
+    if not missing:
+        return result
+
+    fresh = await _coingecko_now(client, missing)
+    missing -= fresh.keys()
+    if missing:
+        fx = next((b / u for u, b in fresh.values() if u), None) or await _usd_brl_now(client, session)
+        if fx is not None:
+            for symbol in sorted(missing):
+                if symbol == STABLE:
+                    usd = Decimal("1")
+                else:
+                    product = PRICE_SOURCES[symbol][0]
+                    usd = (await _coinbase_usd(client, product) if product else None) or await _last_close(session, symbol)
+                if usd is not None:
+                    fresh[symbol] = (usd, usd * fx)
+    for symbol, (usd, brl) in fresh.items():
+        _current_cache[symbol] = (now, usd, brl)
+        result[symbol] = (usd, brl)
+
+    for symbol in wanted - result.keys():
+        cached = _current_cache.get(symbol)
+        if cached and now - cached[0] < STALE_TTL:
+            result[symbol] = (cached[1], cached[2])
     return result
 
 
