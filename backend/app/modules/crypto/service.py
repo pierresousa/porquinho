@@ -327,7 +327,7 @@ async def portfolio(
 
     symbols = {sym for sym in priced_asset.values() if sym}
     async with new_client() as client:
-        quotes = await pricing.current_prices(client, symbols) if symbols else {}
+        quotes = await pricing.current_prices(client, symbols, session) if symbols else {}
 
     assets: list[AssetPosition] = []
     for asset, s in state.items():
