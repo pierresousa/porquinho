@@ -558,11 +558,10 @@ export function useSyncWallet() {
 }
 
 export function useSaveCryptoPeriod() {
-  return useCryptoMutation(({ id, ...input }: CryptoSavedPeriodInput & { id?: string }) =>
-    id
-      ? api<void>(`/crypto/periods/${id}`, { method: "PUT", json: input })
-      : api<{ id: string }>("/crypto/periods", { method: "POST", json: input }),
-  );
+  return useCryptoMutation(async ({ id, ...input }: CryptoSavedPeriodInput & { id?: string }): Promise<void> => {
+    if (id) await api<void>(`/crypto/periods/${id}`, { method: "PUT", json: input });
+    else await api<{ id: string }>("/crypto/periods", { method: "POST", json: input });
+  });
 }
 
 export function useDeleteCryptoPeriod() {
