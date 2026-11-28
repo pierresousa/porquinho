@@ -81,6 +81,18 @@ test("telas cheias de dados cabem no celular", async ({ page }, testInfo) => {
   for (const summary of await page.locator("summary").all()) await summary.click();
   await noHorizontalScroll(page, "Relatórios");
 
+  // No celular: Relatórios na barra de baixo; o resto no menu "Mais".
+  if (testInfo.project.name === "celular") {
+    await page.goto("/dashboard");
+    const bar = page.getByRole("navigation", { name: "Principal" });
+    await bar.getByRole("link", { name: "Relatórios" }).click();
+    await expect(page).toHaveURL(/\/relatorios/);
+    await bar.getByRole("button", { name: "Mais" }).click();
+    await page.getByRole("dialog").getByRole("link", { name: /Divisões/ }).click();
+    await expect(page).toHaveURL(/\/divisoes/);
+    await expect(bar.getByRole("button", { name: "Divisões" })).toBeVisible();
+  }
+
   await page.goto(`/divisoes/${splitId}`);
   await expect(page.getByRole("heading", { name: "Quem paga quem" })).toBeVisible();
   await expect(page.getByText("paga", { exact: false }).first()).toBeVisible();
