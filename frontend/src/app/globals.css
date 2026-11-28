@@ -12,6 +12,13 @@
   --color-brand-800: #921b43;
   --color-brand-900: #7a1b3b;
 
+  /* Identidade da vitrine (landing e páginas legais) */
+  --color-plum: #2b0f1e;
+  --color-paper: #fff8fa;
+  --color-mint: #12805c;
+  --color-coin: #f2b233;
+  --font-display: var(--font-bricolage), ui-sans-serif, system-ui, sans-serif;
+
   --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue",
     Arial, sans-serif;
 }
@@ -47,4 +54,81 @@ body {
 .grid > *,
 main {
   min-width: 0;
+}
+
+/* ------------------------------------------------------------ landing */
+
+/* Borda serrilhada de papel de extrato */
+.statement-paper {
+  --tooth: 12px;
+  mask:
+    linear-gradient(#000 0 0) top / 100% calc(100% - var(--tooth)) no-repeat,
+    conic-gradient(from -45deg at bottom, #0000, #000 1deg 89deg, #0000 90deg) bottom / calc(var(--tooth) * 2) var(--tooth) repeat-x;
+}
+
+@keyframes chip-in {
+  from {
+    opacity: 0;
+    transform: translateX(-6px) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes meter-fill {
+  from {
+    transform: scaleX(0);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .chip-in {
+    animation: chip-in 420ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  }
+  .meter-fill {
+    transform-origin: left;
+    animation: meter-fill 900ms cubic-bezier(0.2, 0.8, 0.2, 1) 2500ms both;
+  }
+}
+
+/* Texto corrido das páginas legais */
+.legal {
+  color: color-mix(in oklab, var(--color-plum) 82%, transparent);
+  line-height: 1.7;
+}
+.legal h2 {
+  margin-top: 2.75rem;
+  font-family: var(--font-display);
+  font-size: 1.5rem;
+  font-weight: 700;
+  letter-spacing: -0.015em;
+  color: var(--color-plum);
+  scroll-margin-top: 1.5rem;
+}
+.legal h3 {
+  margin-top: 1.5rem;
+  font-weight: 650;
+  color: var(--color-plum);
+}
+.legal p,
+.legal ul {
+  margin-top: 0.75rem;
+}
+.legal ul {
+  list-style: disc;
+  padding-left: 1.25rem;
+}
+.legal li + li {
+  margin-top: 0.4rem;
+}
+.legal strong {
+  color: var(--color-plum);
+  font-weight: 650;
+}
+.legal a {
+  color: var(--color-brand-700);
+  text-decoration: underline;
+  text-underline-offset: 2px;
 }

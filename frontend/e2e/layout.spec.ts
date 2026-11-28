@@ -111,3 +111,15 @@ test("telas cheias de dados cabem no celular", async ({ page }, testInfo) => {
   await expect(page.getByRole("heading", { name: "Imposto de renda mês a mês" })).toBeVisible();
   await noHorizontalScroll(page, "Investimentos/Ações/IR");
 });
+
+test("página inicial e páginas legais cabem no celular", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.getByRole("heading", { level: 1, name: "Seu extrato vira um plano." })).toBeVisible();
+  await noHorizontalScroll(page, "Início");
+  await page.getByRole("link", { name: "Ler a política de privacidade" }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "Política de privacidade" })).toBeVisible();
+  await noHorizontalScroll(page, "Privacidade");
+  await page.goto("/termos");
+  await expect(page.getByRole("heading", { level: 1, name: "Termos de uso" })).toBeVisible();
+  await noHorizontalScroll(page, "Termos");
+});
