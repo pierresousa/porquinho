@@ -279,6 +279,27 @@ async def test_address_discovery_scam_warnings_and_period(client, auth, monkeypa
     assert period["ETH"]["buys"] == 1 and D(period["ETH"]["bought_quantity"]) == 1
     assert period["ETH"]["average_brl"] == "10000.00" and period["BTC"]["buys"] == 1
 
+    # Períodos salvos: aparecem sempre no portfólio, sem precisar escolher datas.
+    day1 = DAY1.date().isoformat()
+    saved = await client.post(f"{API}/crypto/periods", json={"name": "Acumulação", "date_from": day1, "date_to": day1},
+                              headers=auth)
+    assert saved.status_code == 201, saved.text
+    ongoing = await client.post(f"{API}/crypto/periods", json={"name": "Agora", "date_from": "2026-03-05"}, headers=auth)
+    assert ongoing.status_code == 201
+    bad = await client.post(f"{API}/crypto/periods", json={"name": "x", "date_from": "2026-03-05", "date_to": "2026-03-01"},
+                            headers=auth)
+    assert bad.status_code == 422
+    data = (await client.get(f"{API}/crypto/portfolio", headers=auth)).json()
+    periods = {p["name"]: p for p in data["saved_periods"]}
+    assert periods["Acumulação"]["ongoing"] is False and periods["Agora"]["ongoing"] is True
+    acc = {a["asset"]: a for a in periods["Acumulação"]["assets"]}
+    assert acc["ETH"]["average_brl"] == "10000.00"
+    assert await client.put(f"{API}/crypto/periods/{periods['Agora']['id']}",
+                            json={"name": "Agora (2026)", "date_from": "2026-03-05"}, headers=auth)
+    assert (await client.delete(f"{API}/crypto/periods/{periods['Acumulação']['id']}", headers=auth)).status_code == 204
+    names = [p["name"] for p in (await client.get(f"{API}/crypto/portfolio", headers=auth)).json()["saved_periods"]]
+    assert names == ["Agora (2026)"]
+
 
 def test_wbtc_on_l2s_is_recognized_not_flagged():
     from app.modules.crypto.chains import CHAINS, IMITATED_SYMBOLS

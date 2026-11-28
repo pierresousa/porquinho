@@ -3,7 +3,7 @@ import uuid
 from decimal import Decimal
 from typing import Annotated
 
-from pydantic import BaseModel, StringConstraints
+from pydantic import BaseModel, StringConstraints, model_validator
 
 
 class ChainOut(BaseModel):
@@ -87,6 +87,24 @@ class PeriodOut(BaseModel):
     assets: list[PeriodAsset]
 
 
+class SavedPeriodIn(BaseModel):
+    name: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=60)]
+    date_from: dt.date
+    date_to: dt.date | None = None  # vazio = até hoje
+
+    @model_validator(mode="after")
+    def _order(self) -> "SavedPeriodIn":
+        if self.date_to is not None and self.date_to < self.date_from:
+            raise ValueError("A data final precisa ser depois da inicial.")
+        return self
+
+
+class SavedPeriodOut(PeriodOut):
+    id: uuid.UUID
+    name: str
+    ongoing: bool  # sem data final: vai até hoje
+
+
 class CryptoWarning(BaseModel):
     kind: str  # lookalike_address | fake_token
     chain: str
@@ -110,6 +128,7 @@ class PortfolioOut(BaseModel):
     pnl_usd: Decimal = Decimal("0")
     prices_available: bool
     period: PeriodOut | None = None
+    saved_periods: list[SavedPeriodOut] = []
     warnings: list[CryptoWarning] = []
 
 
