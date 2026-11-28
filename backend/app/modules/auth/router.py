@@ -13,16 +13,21 @@ from app.core.ratelimit import (
     record_login_failure,
 )
 from app.core.deps import CurrentUser, DbSession
-from app.modules.auth import google, service
+import uuid
+
+from app.modules.auth import google, privacy, service
 from app.modules.auth.models import User
 from app.modules.auth.schemas import (
     ChangePasswordIn,
+    DeleteAccountIn,
     ForgotPasswordIn,
     LoginIn,
     MeOut,
+    ProfileIn,
     ProvidersOut,
     RegisterIn,
     ResetPasswordIn,
+    SessionOut,
     TokenOut,
     UserOut,
 )
@@ -114,6 +119,7 @@ async def login(
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "E-mail ou senha incorretos.") from None
     clear_login_failures(email)
     tokens = await service.issue_tokens(session, user, _user_agent(request))
+    await privacy.purge_expired(session)
     await session.commit()
     _set_refresh_cookie(response, tokens)
     return _token_out(user, tokens)
@@ -291,4 +297,49 @@ async def google_callback(
     await session.commit()
     response = _app_redirect(next_path)
     _set_refresh_cookie(response, tokens)
+    return response
+
+
+# ------------------------------------------------- privacidade (LGPD, art. 18)
+
+
+@router.patch("/me", response_model=UserOut, summary="Corrigir o nome")
+async def update_me(payload: ProfileIn, user: CurrentUser, session: DbSession) -> UserOut:
+    await privacy.update_profile(session, user, payload.name)
+    await session.commit()
+    return UserOut.model_validate(user)
+
+
+@router.post("/accept-terms", status_code=status.HTTP_204_NO_CONTENT, summary="Aceitar a versão atual dos termos")
+async def accept_terms(user: CurrentUser, session: DbSession) -> Response:
+    await privacy.accept_terms(session, user)
+    await session.commit()
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.get("/me/data.json", summary="Cópia dos dados da sua conta")
+async def my_data(user: CurrentUser, session: DbSession) -> JSONResponse:
+    data = await privacy.export_account(session, user)
+    return JSONResponse(data, headers={"Content-Disposition": 'attachment; filename="porquinho-minha-conta.json"'})
+
+
+@router.get("/sessions", response_model=list[SessionOut], summary="Aparelhos conectados")
+async def sessions(user: CurrentUser, session: DbSession, refresh_token: RefreshCookie = None) -> list[SessionOut]:
+    return [SessionOut(**s) for s in await privacy.list_sessions(session, user, refresh_token)]
+
+
+@router.delete("/sessions/{session_id}", status_code=status.HTTP_204_NO_CONTENT, summary="Desconectar um aparelho")
+async def revoke(session_id: uuid.UUID, user: CurrentUser, session: DbSession) -> Response:
+    await privacy.revoke_session(session, user, session_id)
+    await session.commit()
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.post("/delete-account", status_code=status.HTTP_204_NO_CONTENT,
+             dependencies=[Depends(limit_by_ip("delete-account"))], summary="Excluir a conta e os dados")
+async def delete_account(payload: DeleteAccountIn, user: CurrentUser, session: DbSession) -> Response:
+    await privacy.delete_account(session, user, payload.password, payload.confirm_email)
+    await session.commit()
+    response = Response(status_code=status.HTTP_204_NO_CONTENT)
+    _clear_refresh_cookie(response)
     return response

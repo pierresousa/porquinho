@@ -1,4 +1,5 @@
 import uuid
+from datetime import datetime
 from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, EmailStr, StringConstraints
@@ -27,6 +28,7 @@ class UserOut(BaseModel):
     name: str
     email: str
     has_password: bool = True
+    needs_terms: bool = False  # termos/política mudaram desde o último aceite
 
 
 class TokenOut(BaseModel):
@@ -60,3 +62,21 @@ class ProvidersOut(BaseModel):
     google: bool
     password_reset_email: bool
     app_url: str  # endereço que o servidor usa nos links de e-mail e no retorno do Google
+
+
+class ProfileIn(BaseModel):
+    name: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=120)]
+
+
+class DeleteAccountIn(BaseModel):
+    password: str | None = None  # quem tem senha confirma com ela
+    confirm_email: str | None = None  # quem só usa o Google digita o e-mail
+
+
+class SessionOut(BaseModel):
+    id: uuid.UUID
+    started_at: datetime
+    last_used_at: datetime
+    expires_at: datetime
+    user_agent: str | None
+    current: bool

@@ -29,6 +29,11 @@ export default function LoginPage() {
       <h1 className="text-lg font-semibold">Entrar</h1>
       {(error ?? urlError) && <Alert>{error ?? urlError}</Alert>}
       <GoogleButton />
+      <p className="text-center text-xs leading-relaxed text-zinc-500">
+        Ao entrar com o Google pela primeira vez, você concorda com os{" "}
+        <Link href="/termos" className="underline underline-offset-2 hover:text-zinc-700">termos de uso</Link> e a{" "}
+        <Link href="/privacidade" className="underline underline-offset-2 hover:text-zinc-700">política de privacidade</Link>.
+      </p>
       <Field
         id="email"
         label="E-mail"

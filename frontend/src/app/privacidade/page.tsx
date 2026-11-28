@@ -33,7 +33,9 @@ export default function PrivacyPage() {
       <h2 id="responsavel">Quem é o responsável</h2>
       <p>
         O controlador dos dados é <strong>{CONTROLLER}</strong>, pessoa física que desenvolve e mantém o Porquinho.
-        Dúvidas e pedidos sobre seus dados podem ser feitos <Contact />.
+        Dúvidas e pedidos sobre seus dados podem ser feitos <Contact />. Como agente de tratamento de pequeno porte
+        (Resolução CD/ANPD nº 2/2022), o Porquinho não tem um encarregado (DPO) nomeado: esse canal cumpre o papel de
+        atendimento aos titulares.
       </p>
 
       <h2 id="dados">Quais dados guardamos</h2>
@@ -44,7 +46,11 @@ export default function PrivacyPage() {
           Senha, guardada só como resumo Argon2 (um código que não permite descobrir a senha). Quem entra com o Google
           não tem senha no Porquinho.
         </li>
-        <li>Sessões abertas: data de criação, validade e o tipo de navegador, para você poder sair dos aparelhos.</li>
+        <li>
+          Sessões abertas: data de criação, validade e o tipo de navegador, para você ver e desconectar aparelhos em
+          Configurações. Sessões vencidas são apagadas depois de 30 dias.
+        </li>
+        <li>Data e versão em que você aceitou estes termos e esta política.</li>
       </ul>
 
       <h3>Da sua vida financeira, o que você mesmo envia ou cadastra</h3>
@@ -66,8 +72,9 @@ export default function PrivacyPage() {
       <h3>Técnicos</h3>
       <ul>
         <li>
-          Endereço IP, usado só na memória do servidor para limitar tentativas de login e de recuperação de senha. Não é
-          gravado no banco.
+          Endereço IP, usado só na memória do servidor para limitar tentativas de login e de recuperação de senha. O
+          Porquinho não grava o IP no banco nem nos registros do servidor. O provedor de hospedagem pode manter
+          registros técnicos de acesso por poucos dias, como acontece com qualquer site.
         </li>
         <li>
           Registros de erro, para corrigir falhas. São enviados sem dados pessoais (sem IP, e-mail ou conteúdo dos
@@ -179,17 +186,21 @@ export default function PrivacyPage() {
       <h2 id="retencao">Por quanto tempo</h2>
       <p>
         Os dados ficam guardados enquanto sua conta existir. Você pode apagar lançamentos, importações, carteiras e
-        outros registros pelo próprio app. Ao pedir a exclusão da conta, todos os seus dados pessoais e os do seu espaço
-        pessoal são apagados em até 30 dias, inclusive das cópias de segurança do banco quando elas expirarem. Dados de
-        grupos permanecem para os demais membros.
+        outros registros pelo próprio app, e excluir a conta inteira em <strong>Configurações → Privacidade e seus
+        dados</strong>. A exclusão é imediata: some a conta, o espaço pessoal e os grupos em que só você participa.
+        Grupos com outras pessoas continuam para elas, e nas divisões de despesas seu nome passa a aparecer como
+        &ldquo;Conta excluída&rdquo;. As cópias de segurança automáticas do banco expiram sozinhas em até 30 dias.
       </p>
 
       <h2 id="direitos">Seus direitos</h2>
       <p>Pela LGPD (art. 18), você pode, a qualquer momento:</p>
       <ul>
-        <li>confirmar se tratamos seus dados e ter acesso a eles;</li>
-        <li>corrigir dados incompletos ou desatualizados;</li>
-        <li>pedir a exclusão da conta e dos dados;</li>
+        <li>
+          confirmar se tratamos seus dados e ter acesso a eles: em Configurações, &ldquo;Baixar dados da minha
+          conta&rdquo;;
+        </li>
+        <li>corrigir dados incompletos ou desatualizados (o nome você corrige em Configurações → Perfil);</li>
+        <li>excluir a conta e os dados, sozinho, em Configurações;</li>
         <li>
           ter uma cópia dos seus dados: em Configurações você baixa as transações (CSV) ou um backup completo (JSON) a
           qualquer momento;
@@ -197,7 +208,7 @@ export default function PrivacyPage() {
         <li>revogar o login com o Google e tirar dúvidas sobre o uso dos dados.</li>
       </ul>
       <p>
-        Faça o pedido <Contact />. A resposta vem em até 15 dias. Você também pode reclamar à Autoridade Nacional de
+        O que não estiver disponível no app pode ser pedido <Contact />. A resposta vem em até 15 dias. Você também pode reclamar à Autoridade Nacional de
         Proteção de Dados (ANPD).
       </p>
 
