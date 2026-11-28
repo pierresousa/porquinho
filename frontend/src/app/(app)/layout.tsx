@@ -5,6 +5,7 @@ import { useEffect, type ReactNode } from "react";
 
 import { BottomNav, MobileTopBar } from "@/components/layout/mobile-nav";
 import { Sidebar } from "@/components/layout/sidebar";
+import { TermsBanner } from "@/components/settings/privacy-cards";
 import { Splash } from "@/components/splash";
 import { useAuth } from "@/lib/auth-context";
 
@@ -28,6 +29,7 @@ export default function AppLayout({ children }: { children: ReactNode }) {
           key={activeWorkspace?.id}
           className="mx-auto w-full max-w-6xl flex-1 px-4 pb-28 pt-5 md:px-8 md:pb-10 md:pt-8"
         >
+          <TermsBanner />
           {children}
         </main>
       </div>

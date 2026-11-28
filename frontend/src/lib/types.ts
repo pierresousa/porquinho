@@ -9,6 +9,7 @@ export interface User {
   name: string;
   email: string;
   has_password?: boolean;
+  needs_terms?: boolean;
 }
 
 export interface Workspace {
@@ -873,4 +874,13 @@ export interface CryptoSavedPeriodInput {
   name: string;
   date_from: string;
   date_to: string | null;
+}
+
+export interface AuthSession {
+  id: string;
+  started_at: string;
+  last_used_at: string;
+  expires_at: string;
+  user_agent: string | null;
+  current: boolean;
 }

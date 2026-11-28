@@ -106,7 +106,8 @@ export default function TermsPage() {
 
       <h2 id="encerramento">8. Encerramento</h2>
       <p>
-        Você pode parar de usar o Porquinho e pedir a exclusão da conta a qualquer momento (<Contact />). Contas usadas
+        Você pode parar de usar o Porquinho e excluir a conta a qualquer momento, em Configurações → Privacidade e seus
+        dados. Contas usadas
         em violação a estes termos podem ser suspensas. Se o Porquinho for encerrado, você será avisado com
         antecedência de pelo menos 30 dias para pedir uma cópia dos seus dados.
       </p>
@@ -121,6 +122,11 @@ export default function TermsPage() {
       <p>
         Estes termos seguem as leis do Brasil. Fica eleito o foro do domicílio do usuário para resolver qualquer
         questão.
+      </p>
+
+      <h2 id="contato">11. Contato</h2>
+      <p>
+        Dúvidas sobre estes termos podem ser enviadas <Contact />.
       </p>
     </LegalPage>
   );

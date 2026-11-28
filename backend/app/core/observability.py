@@ -56,7 +56,18 @@ class RequestContextMiddleware:
             elapsed = (time.perf_counter() - started) * 1000
             # Só método, caminho e status — nunca corpo, query string ou cabeçalhos.
             level = logging.WARNING if elapsed > SLOW_MS or status >= 500 else logging.INFO
-            logger.log(level, "%s %s %s %.0fms rid=%s", scope.get("method"), path, status, elapsed, request_id)
+            logger.log(level, "%s %s %s %.0fms rid=%s", scope.get("method"), safe_path(path), status, elapsed, request_id)
+
+
+_UUID = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$", re.I)
+_SECRETISH = re.compile(r"^[A-Za-z0-9_\-]{32,}$")
+
+
+def safe_path(path: str) -> str:
+    """Esconde tokens de convite e afins que vêm no caminho (ex.: /split-invites/<token>)."""
+    return "/".join(
+        "***" if _SECRETISH.match(part) and not _UUID.match(part) else part for part in path.split("/")
+    )
 
 
 def init_sentry(dsn: str | None, environment: str) -> bool:

@@ -17,10 +17,19 @@ class User(UUIDPkMixin, TimestampMixin, Base):
     # Nulo para quem só entra com o Google (pode definir uma senha depois).
     password_hash: Mapped[str | None] = mapped_column(String(255))
     google_sub: Mapped[str | None] = mapped_column(String(64), unique=True)
+    # Registro de aceite dos termos/política (LGPD: transparência e prova do aceite).
+    terms_version: Mapped[str | None] = mapped_column(String(20))
+    terms_accepted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
     @property
     def has_password(self) -> bool:
         return self.password_hash is not None
+
+    @property
+    def needs_terms(self) -> bool:
+        from app.core.legal import TERMS_VERSION
+
+        return self.terms_version != TERMS_VERSION
 
 
 class RefreshToken(UUIDPkMixin, Base):

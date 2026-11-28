@@ -7,6 +7,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import get_settings
+from app.core.legal import TERMS_VERSION
 from app.core.security import (
     DUMMY_PASSWORD_HASH,
     create_access_token,
@@ -61,7 +62,10 @@ async def register_user(session: AsyncSession, name: str, email: str, password: 
     if await session.scalar(select(User.id).where(User.email == email)) is not None:
         raise EmailAlreadyRegistered
 
-    user = User(name=name.strip(), email=email, password_hash=hash_password(password))
+    user = User(
+        name=name.strip(), email=email, password_hash=hash_password(password),
+        terms_version=TERMS_VERSION, terms_accepted_at=datetime.now(UTC),
+    )
     session.add(user)
     try:
         await session.flush()
@@ -236,7 +240,10 @@ async def login_with_google(session: AsyncSession, sub: str, email: str, name: s
         user.google_sub = sub  # mesmo e-mail, verificado pelo Google: liga as contas
         await session.flush()
         return user
-    user = User(name=(name or email.split("@")[0]).strip()[:120], email=email, password_hash=None, google_sub=sub)
+    user = User(
+        name=(name or email.split("@")[0]).strip()[:120], email=email, password_hash=None, google_sub=sub,
+        terms_version=TERMS_VERSION, terms_accepted_at=datetime.now(UTC),
+    )
     session.add(user)
     await session.flush()
     await create_personal_workspace(session, user.id)
