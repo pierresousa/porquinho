@@ -30,7 +30,7 @@ async def update(goal_id: uuid.UUID, payload: GoalUpdate, ctx: CurrentWorkspace,
 
 @router.post("/{goal_id}/deposit", response_model=GoalsOut, summary="Guardar (ou retirar) um valor")
 async def deposit(goal_id: uuid.UUID, payload: DepositIn, ctx: CurrentWorkspace, session: DbSession) -> GoalsOut:
-    await service.deposit(session, ctx.workspace.id, goal_id, payload.amount)
+    await service.deposit(session, ctx, goal_id, payload.amount)
     await session.commit()
     return await service.overview(session, ctx)
 

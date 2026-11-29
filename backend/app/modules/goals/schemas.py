@@ -15,6 +15,7 @@ class GoalIn(BaseModel):
     target_amount: Money
     target_date: dt.date
     saved_amount: Annotated[Decimal, Field(ge=0, max_digits=14, decimal_places=2)] = Decimal("0")
+    in_reserve: bool = False
 
 
 class GoalUpdate(BaseModel):
@@ -23,6 +24,7 @@ class GoalUpdate(BaseModel):
     target_amount: Money | None = None
     target_date: dt.date | None = None
     saved_amount: Annotated[Decimal, Field(ge=0, max_digits=14, decimal_places=2)] | None = None
+    in_reserve: bool | None = None
 
 
 class DepositIn(BaseModel):
@@ -35,7 +37,9 @@ class GoalOut(BaseModel):
     icon: str | None
     target_amount: Decimal
     target_date: dt.date
-    saved_amount: Decimal
+    saved_amount: Decimal  # total guardado (fora da reserva + na reserva)
+    in_reserve: bool
+    reserve_amount: Decimal  # parte que está na reserva
     remaining: Decimal
     progress: Decimal  # 0–1
     months_left: int

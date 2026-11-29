@@ -47,6 +47,9 @@ class ReserveMovement(UUIDPkMixin, Base):
     # Aportes/resgates com data até a foto já estão dentro dela e não somam de novo.
     snapshot_balance: Mapped[Decimal | None] = mapped_column(Numeric(14, 2))
     transaction_original_kind: Mapped[str | None] = mapped_column(String(20))  # para desfazer o vínculo
+    # Dinheiro da reserva separado para um objetivo (viagem, carro…): conta no objetivo e sai da
+    # parte "livre" da reserva de emergência.
+    goal_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("savings_goals.id", ondelete="SET NULL"), index=True)
     note: Mapped[str | None] = mapped_column(String(200))
     created_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
     created_at: Mapped[dt.datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

@@ -16,6 +16,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.deps import WorkspaceContext
 from app.modules.goals.models import SavingsGoal
 from app.modules.goals.schemas import GoalIn, GoalOut, GoalsOut, GoalUpdate
+from app.modules.investments import service as reserve_service
+from app.modules.investments.schemas import MovementIn
 from app.modules.planning import service as planning
 from app.shared.errors import InvalidInput, NotFound
 
@@ -33,8 +35,9 @@ def months_left(today: dt.date, target: dt.date) -> int:
     return max(1, (target.year - today.year) * 12 + target.month - today.month)
 
 
-def _out(g: SavingsGoal, today: dt.date) -> GoalOut:
-    remaining = max(ZERO, g.target_amount - g.saved_amount)
+def _out(g: SavingsGoal, today: dt.date, in_reserve: Decimal = ZERO) -> GoalOut:
+    saved = g.saved_amount + in_reserve
+    remaining = max(ZERO, g.target_amount - saved)
     left = months_left(today, g.target_date)
     if remaining == 0:
         status = "achieved"
@@ -46,11 +49,12 @@ def _out(g: SavingsGoal, today: dt.date) -> GoalOut:
         total_months = max(1, months_left(created, g.target_date))
         elapsed = min(total_months, max(0, months_left(created, today) if today > created else 0))
         expected = g.target_amount * Decimal(elapsed) / Decimal(total_months)
-        status = "late" if g.saved_amount + Decimal("0.01") < expected * Decimal("0.9") else "on_track"
+        status = "late" if saved + Decimal("0.01") < expected * Decimal("0.9") else "on_track"
     return GoalOut(
         id=g.id, name=g.name, icon=g.icon, target_amount=g.target_amount, target_date=g.target_date,
-        saved_amount=g.saved_amount, remaining=remaining.quantize(CENT),
-        progress=min(Decimal(1), (g.saved_amount / g.target_amount)).quantize(RATE),
+        saved_amount=saved.quantize(CENT), in_reserve=g.in_reserve, reserve_amount=in_reserve.quantize(CENT),
+        remaining=remaining.quantize(CENT),
+        progress=min(Decimal(1), (saved / g.target_amount)).quantize(RATE),
         months_left=left, monthly_needed=(remaining / left).quantize(CENT) if remaining else ZERO,
         status=status, achieved_at=g.achieved_at,
     )
@@ -62,7 +66,8 @@ async def overview(session: AsyncSession, ctx: WorkspaceContext, today: dt.date 
         select(SavingsGoal).where(SavingsGoal.workspace_id == ctx.workspace.id)
         .order_by(SavingsGoal.achieved_at.is_not(None), SavingsGoal.target_date)
     ))
-    goals = [_out(g, today) for g in rows]
+    reserve = {k: a for k, (_, a) in (await reserve_service.goal_amounts(session, ctx.workspace.id)).items()}
+    goals = [_out(g, today, reserve.get(g.id, ZERO)) for g in rows]
     active = [g for g in goals if g.status not in ("achieved", "overdue")]
     needed = sum((g.monthly_needed for g in active), ZERO).quantize(CENT)
     surplus = fits = None
@@ -96,10 +101,15 @@ async def _get(session: AsyncSession, workspace_id: uuid.UUID, goal_id: uuid.UUI
     return g
 
 
-def _check_achieved(g: SavingsGoal) -> None:
-    if g.saved_amount >= g.target_amount and g.achieved_at is None:
+async def _reserve_part(session: AsyncSession, g: SavingsGoal) -> Decimal:
+    return (await reserve_service.goal_amounts(session, g.workspace_id)).get(g.id, (g, ZERO))[1]
+
+
+def _check_achieved(g: SavingsGoal, in_reserve: Decimal = ZERO) -> None:
+    saved = g.saved_amount + in_reserve
+    if saved >= g.target_amount and g.achieved_at is None:
         g.achieved_at = dt.datetime.now(dt.UTC)
-    elif g.saved_amount < g.target_amount:
+    elif saved < g.target_amount:
         g.achieved_at = None
 
 
@@ -118,16 +128,24 @@ async def update(session: AsyncSession, workspace_id: uuid.UUID, goal_id: uuid.U
     for field, value in data.model_dump(exclude_unset=True).items():
         if value is not None or field == "icon":
             setattr(g, field, value)
-    _check_achieved(g)
+    _check_achieved(g, await _reserve_part(session, g))
     await session.flush()
 
 
-async def deposit(session: AsyncSession, workspace_id: uuid.UUID, goal_id: uuid.UUID, amount: Decimal) -> None:
-    g = await _get(session, workspace_id, goal_id)
+async def deposit(session: AsyncSession, ctx: WorkspaceContext, goal_id: uuid.UUID, amount: Decimal) -> None:
+    """Guardar/retirar. Objetivo "na reserva": vira aporte/resgate da reserva ligado ao objetivo."""
+    g = await _get(session, ctx.workspace.id, goal_id)
+    if g.in_reserve:
+        kind = "deposit" if amount > 0 else "withdraw"
+        await reserve_service.add_movement(session, ctx, MovementIn(
+            kind=kind, amount=abs(amount), goal_id=g.id, note=f"Objetivo: {g.name}"[:200]))
+        _check_achieved(g, await _reserve_part(session, g))
+        await session.flush()
+        return
     if g.saved_amount + amount < 0:
         raise InvalidInput("Não dá para retirar mais do que está guardado.")
     g.saved_amount += amount
-    _check_achieved(g)
+    _check_achieved(g, await _reserve_part(session, g))
     await session.flush()
 
 

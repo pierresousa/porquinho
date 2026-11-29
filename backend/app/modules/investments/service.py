@@ -9,7 +9,7 @@ import re
 import uuid
 from decimal import Decimal
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.deps import WorkspaceContext
@@ -19,6 +19,7 @@ from app.modules.categorization.normalizer import merchant_key
 from app.modules.imports.parsing.text import normalize
 from app.modules.investments.models import EmergencyReserve, ReserveMovement
 from app.modules.investments.schemas import (
+    ReserveGoalOut,
     HolderOut,
     BalancePoint,
     Candidate,
@@ -147,6 +148,9 @@ async def summary(
     )
     moves = await _moves(session, workspace_id)
     balance = balance_at(moves)
+    goal_rows = await goal_amounts(session, workspace_id)
+    earmarked = q(min(balance, sum((a for _, a in goal_rows.values()), ZERO))) if balance > 0 else ZERO
+    free = q(balance - earmarked)
 
     if reserve.target_amount_override is not None:
         target = q(reserve.target_amount_override)
@@ -155,11 +159,12 @@ async def summary(
     else:
         target = None
 
-    progress = (balance / target).quantize(RATIO) if target else None
-    covered = (balance / monthly).quantize(Decimal("0.1")) if monthly > 0 else None
+    # A meta de emergência conta só a parte livre: o que está separado para objetivos tem destino.
+    progress = (free / target).quantize(RATIO) if target else None
+    covered = (free / monthly).quantize(Decimal("0.1")) if monthly > 0 else None
     if target is None:
         status = "no_target"
-    elif balance >= target:
+    elif free >= target:
         status = "reached"
     else:
         status = "building"
@@ -191,6 +196,8 @@ async def summary(
             mine=viewer_id is not None and m.holder_id == viewer_id,
             snapshot_balance=m.snapshot_balance,
             included_in=None if _is_snapshot(m) else included_in(moves, m),
+            goal_id=m.goal_id,
+            goal_name=goal_rows[m.goal_id][0].name if m.goal_id in goal_rows else None,
             transaction=(
                 LinkedTransaction(id=tx.id, date=tx.date, description=tx.description, amount=tx.amount,
                                   account=account or "")
@@ -236,14 +243,46 @@ async def summary(
         balance=balance,
         progress=progress,
         months_covered=covered,
-        remaining=max(target - balance, ZERO) if target is not None else None,
+        remaining=max(target - free, ZERO) if target is not None else None,
         status=status,
         movements=movements,
         history=history,
         holders=holders,
         total_deposited=q(total_saved),
         total_yield=q(total_yield),
+        earmarked=earmarked,
+        free_balance=free,
+        goals=[ReserveGoalOut(id=g.id, name=g.name, icon=g.icon, amount=q(a))
+               for g, a in goal_rows.values() if a > 0],
     )
+
+
+async def goal_amounts(session: AsyncSession, workspace_id: uuid.UUID) -> dict:
+    """{goal_id: (objetivo, quanto da reserva está separado para ele)} — aportes − resgates ligados."""
+    from app.modules.goals.models import SavingsGoal
+
+    rows = await session.execute(
+        select(SavingsGoal, func.coalesce(func.sum(ReserveMovement.amount), 0))
+        .join(ReserveMovement, ReserveMovement.goal_id == SavingsGoal.id)
+        .where(SavingsGoal.workspace_id == workspace_id)
+        .group_by(SavingsGoal.id)
+    )
+    return {g.id: (g, Decimal(a)) for g, a in rows}
+
+
+async def _check_goal(session: AsyncSession, workspace_id: uuid.UUID, goal_id: uuid.UUID | None,
+                      amount: Decimal) -> None:
+    if goal_id is None:
+        return
+    from app.modules.goals.models import SavingsGoal
+
+    goal = await session.get(SavingsGoal, goal_id)
+    if goal is None or goal.workspace_id != workspace_id:
+        raise NotFound("Objetivo não encontrado.")
+    if amount < 0:
+        current = (await goal_amounts(session, workspace_id)).get(goal_id, (goal, ZERO))[1]
+        if -amount > current:
+            raise InvalidInput("O resgate é maior do que o objetivo tem na reserva.")
 
 
 async def update_settings(session: AsyncSession, workspace_id: uuid.UUID, data: ReserveSettingsIn) -> None:
@@ -263,12 +302,14 @@ async def add_movement(session: AsyncSession, ctx: WorkspaceContext, data: Movem
         if _after_last_snapshot(mine, day) and amount > holder_balance(mine):
             raise InvalidInput("O resgate é maior que a sua parte da reserva.")
         amount = -amount
+    await _check_goal(session, ctx.workspace.id, data.goal_id, amount)
     movement = ReserveMovement(
         workspace_id=ctx.workspace.id,
         holder_id=ctx.user.id,
         date=day,
         amount=amount,
         kind=data.kind,
+        goal_id=data.goal_id,
         note=data.note or None,
         created_by=ctx.user.id,
         created_at=dt.datetime.now(dt.UTC),
@@ -391,6 +432,7 @@ async def link_transaction(session: AsyncSession, ctx: WorkspaceContext, data: L
     mine = _of(await _moves(session, ctx.workspace.id), ctx.user.id)
     if amount < 0 and _after_last_snapshot(mine, tx.date) and -amount > holder_balance(mine):
         raise InvalidInput("Esse resgate é maior que a sua parte da reserva. Informe antes o saldo que você tinha.")
+    await _check_goal(session, ctx.workspace.id, data.goal_id, amount)
     original = None
     if data.as_transfer and tx.kind in ("expense", "income", "refund"):
         original = tx.kind
@@ -403,6 +445,7 @@ async def link_transaction(session: AsyncSession, ctx: WorkspaceContext, data: L
         holder_id=ctx.user.id,
         transaction_id=tx.id,
         transaction_original_kind=original,
+        goal_id=data.goal_id,
         note=data.note or tx.description[:200],
         created_by=ctx.user.id,
         created_at=dt.datetime.now(dt.UTC),

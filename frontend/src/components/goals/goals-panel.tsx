@@ -34,7 +34,11 @@ function GoalForm({ goal, onDone }: { goal?: SavingsGoal; onDone: () => void }) 
   const [icon, setIcon] = useState(goal?.icon ?? "");
   const [target, setTarget] = useState(goal ? formatAmountInput(Number(goal.target_amount)) : "");
   const [date, setDate] = useState(goal?.target_date ?? "");
-  const [saved, setSaved] = useState(goal ? formatAmountInput(Number(goal.saved_amount)) : "");
+  // "Já guardado" é só a parte fora da reserva; a da reserva vem dos aportes ligados ao objetivo.
+  const [saved, setSaved] = useState(
+    goal ? formatAmountInput(Number(goal.saved_amount) - Number(goal.reserve_amount)) : "",
+  );
+  const [inReserve, setInReserve] = useState(goal?.in_reserve ?? false);
   const [error, setError] = useState<string | null>(null);
 
   async function onSubmit(e: FormEvent<HTMLFormElement>) {
@@ -48,6 +52,7 @@ function GoalForm({ goal, onDone }: { goal?: SavingsGoal; onDone: () => void }) 
       await save.mutateAsync({
         name: name.trim(), icon: icon.trim() || null, target_amount: amount.toFixed(2), target_date: date,
         saved_amount: (parseAmount(saved) ?? 0).toFixed(2),
+        in_reserve: inReserve,
       });
       onDone();
     } catch (err) {
@@ -68,9 +73,20 @@ function GoalForm({ goal, onDone }: { goal?: SavingsGoal; onDone: () => void }) 
           value={target} onChange={(e) => setTarget(e.target.value)} />
         <Field id={`goal-date-${goal?.id ?? "new"}`} label="Até quando" type="date" value={date}
           onChange={(e) => setDate(e.target.value)} />
-        <Field id={`goal-saved-${goal?.id ?? "new"}`} label="Já guardado (R$)" inputMode="decimal" placeholder="0,00"
-          value={saved} onChange={(e) => setSaved(e.target.value)} />
+        <Field id={`goal-saved-${goal?.id ?? "new"}`} label={inReserve ? "Guardado fora da reserva (R$)" : "Já guardado (R$)"}
+          inputMode="decimal" placeholder="0,00" value={saved} onChange={(e) => setSaved(e.target.value)} />
       </div>
+      <label className="flex items-start gap-2 text-sm text-zinc-700">
+        <input type="checkbox" checked={inReserve} onChange={(e) => setInReserve(e.target.checked)}
+          className="mt-0.5 h-4 w-4 rounded border-zinc-300 accent-brand-600" />
+        <span>
+          Guardar na reserva
+          <span className="block text-xs text-zinc-500">
+            O que você guardar aqui vira aporte na reserva, separado da parte de emergência. Aportes feitos na
+            reserva também podem ir para este objetivo.
+          </span>
+        </span>
+      </label>
       {error && <Alert>{error}</Alert>}
       <div className="flex gap-2">
         <Button type="submit" loading={save.isPending}>{goal ? "Salvar" : "Criar objetivo"}</Button>
@@ -114,6 +130,13 @@ function GoalCard({ goal }: { goal: SavingsGoal }) {
         <span className="font-semibold tabular-nums">{formatBRL(goal.saved_amount)}</span>
         <span className="text-zinc-500">{pct}%</span>
       </div>
+      {goal.in_reserve && (
+        <p className="text-xs text-zinc-500">
+          {formatBRL(goal.reserve_amount)} na reserva
+          {Number(goal.saved_amount) > Number(goal.reserve_amount) &&
+            ` · ${formatBRL(Number(goal.saved_amount) - Number(goal.reserve_amount))} fora`}
+        </p>
+      )}
       <div className="mt-1.5 h-2.5 overflow-hidden rounded-full bg-zinc-100" role="progressbar" aria-valuenow={pct}
         aria-valuemin={0} aria-valuemax={100} aria-label={`${goal.name}: ${pct}% guardado`}>
         <div className="h-full rounded-full bg-brand-500" style={{ width: `${Math.max(pct, 2)}%` }} />

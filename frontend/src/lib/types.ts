@@ -344,6 +344,8 @@ export interface ReserveMovement {
   holder_id: string | null;
   holder_name: string | null;
   mine: boolean;
+  goal_id?: string | null;
+  goal_name?: string | null;
 }
 
 export interface ReserveHolder {
@@ -384,6 +386,9 @@ export interface Reserve {
   total_deposited: string;
   total_yield: string;
   holders: ReserveHolder[];
+  earmarked: string;
+  free_balance: string;
+  goals: { id: string; name: string; icon: string | null; amount: string }[];
 }
 
 export interface CryptoChain {
@@ -1023,6 +1028,8 @@ export interface SavingsGoal {
   target_amount: string;
   target_date: string;
   saved_amount: string;
+  in_reserve: boolean;
+  reserve_amount: string;
   remaining: string;
   progress: string;
   months_left: number;

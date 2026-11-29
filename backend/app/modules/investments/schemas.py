@@ -16,6 +16,7 @@ class MovementIn(BaseModel):
     amount: Annotated[Decimal, Field(gt=0, max_digits=14, decimal_places=2)]
     date: dt.date | None = None  # padrão: hoje
     note: Annotated[str, StringConstraints(strip_whitespace=True, max_length=200)] | None = None
+    goal_id: uuid.UUID | None = None  # aporte/resgate de um objetivo guardado na reserva
 
 
 class LinkedTransaction(BaseModel):
@@ -39,6 +40,8 @@ class MovementOut(BaseModel):
     mine: bool = False  # a pessoa logada pode alterar
     snapshot_balance: Decimal | None = None  # saldo informado (em "Saldo inicial"/"Rendimento")
     included_in: dt.date | None = None  # aporte/resgate já contido no saldo informado nessa data
+    goal_id: uuid.UUID | None = None
+    goal_name: str | None = None
 
 
 class SetBalanceIn(BaseModel):
@@ -52,6 +55,7 @@ class LinkIn(BaseModel):
     transaction_id: uuid.UUID
     as_transfer: bool = True  # tira o lançamento das despesas/ganhos (vira transferência)
     note: Annotated[str, StringConstraints(strip_whitespace=True, max_length=200)] | None = None
+    goal_id: uuid.UUID | None = None
 
 
 class Candidate(BaseModel):
@@ -81,6 +85,13 @@ class HolderOut(BaseModel):
     last_update: dt.date | None  # último saldo informado ou movimentação
 
 
+class ReserveGoalOut(BaseModel):
+    id: uuid.UUID
+    name: str
+    icon: str | None
+    amount: Decimal  # quanto da reserva está separado para o objetivo
+
+
 class ReserveOut(BaseModel):
     target_months: int
     target_amount_override: Decimal | None
@@ -97,5 +108,8 @@ class ReserveOut(BaseModel):
     holders: list[HolderOut] = []
     total_deposited: Decimal  # saldo inicial + aportes − resgates
     total_yield: Decimal  # rendimentos/ajustes informados
+    earmarked: Decimal = Decimal("0")  # separado para objetivos (fora da conta de emergência)
+    free_balance: Decimal = Decimal("0")  # saldo − separado para objetivos
+    goals: list[ReserveGoalOut] = []
 
 
