@@ -16,19 +16,33 @@ export interface NavItem {
   label: string;
   shortLabel: string;
   icon: ComponentType<SVGProps<SVGSVGElement>>;
-  /** Aparece na barra inferior do celular. */
+  /** Na barra inferior do celular; os demais ficam no menu "Mais". */
   mobile: boolean;
+  /** Frase curta mostrada no menu "Mais". */
+  hint?: string;
 }
 
 export const NAV_ITEMS: NavItem[] = [
   { href: "/dashboard", label: "Dashboard", shortLabel: "Início", icon: HomeIcon, mobile: true },
   { href: "/transacoes", label: "Transações", shortLabel: "Extrato", icon: ListIcon, mobile: true },
-  { href: "/relatorios", label: "Relatórios", shortLabel: "Relatórios", icon: ChartBarIcon, mobile: false },
+  { href: "/relatorios", label: "Relatórios", shortLabel: "Relatórios", icon: ChartBarIcon, mobile: true },
   { href: "/planejamento", label: "Planejamento", shortLabel: "Planejar", icon: CalendarIcon, mobile: true },
-  { href: "/divisoes", label: "Divisões", shortLabel: "Divisões", icon: SplitIcon, mobile: true },
-  { href: "/importar", label: "Importar extrato", shortLabel: "Importar", icon: UploadIcon, mobile: false },
-  { href: "/investimentos", label: "Investimentos", shortLabel: "Investir", icon: TrendingIcon, mobile: true },
-  { href: "/configuracoes", label: "Configurações", shortLabel: "Ajustes", icon: SlidersIcon, mobile: false },
+  {
+    href: "/investimentos", label: "Investimentos", shortLabel: "Investir", icon: TrendingIcon, mobile: false,
+    hint: "Reserva, ações, FIIs e cripto",
+  },
+  {
+    href: "/divisoes", label: "Divisões", shortLabel: "Divisões", icon: SplitIcon, mobile: false,
+    hint: "Despesas divididas com amigos",
+  },
+  {
+    href: "/importar", label: "Importar extrato", shortLabel: "Importar", icon: UploadIcon, mobile: false,
+    hint: "Enviar extrato ou fatura",
+  },
+  {
+    href: "/configuracoes", label: "Configurações", shortLabel: "Ajustes", icon: SlidersIcon, mobile: false,
+    hint: "Contas, categorias, grupos e privacidade",
+  },
 ];
 
 export function isActive(pathname: string, href: string): boolean {
