@@ -137,3 +137,24 @@ class QuoteOut(BaseModel):
     name: str | None
     price: Decimal | None
     suggested_type: AssetType
+
+
+class B3Row(BaseModel):
+    date: dt.date
+    kind: Literal["buy", "sell", "split", "bonus", "dividendo", "jcp", "rendimento"]
+    ticker: str
+    quantity: Decimal | None
+    price: Decimal | None
+    amount: Decimal | None
+    duplicate: bool
+
+
+class B3ImportOut(BaseModel):
+    file_kind: Literal["negociacao", "movimentacao"]
+    new_trades: int
+    new_incomes: int
+    duplicates: int
+    ignored: dict[str, int]
+    rows: list[B3Row]  # até 200, mais recentes primeiro
+    error: str | None  # ex.: venda de ação que não estava na carteira
+    imported: bool
