@@ -357,7 +357,9 @@ async def portfolio(
     workspace_id: uuid.UUID,
     date_from: dt.date | None = None,
     date_to: dt.date | None = None,
+    until: dt.date | None = None,
 ) -> PortfolioOut:
+    """``until``: posição e custo como estavam no fim desse dia (usado no Imposto de Renda)."""
     wallets = list(
         await session.scalars(
             select(CryptoWallet).where(CryptoWallet.workspace_id == workspace_id).order_by(CryptoWallet.created_at)
@@ -367,7 +369,11 @@ async def portfolio(
         await session.scalars(
             select(CryptoMovement)
             .join(CryptoWallet, CryptoWallet.id == CryptoMovement.wallet_id)
-            .where(CryptoWallet.workspace_id == workspace_id)
+            .where(
+                CryptoWallet.workspace_id == workspace_id,
+                *([CryptoMovement.occurred_at < dt.datetime.combine(until + dt.timedelta(days=1), dt.time(), dt.UTC)]
+                  if until else []),
+            )
             .order_by(CryptoMovement.occurred_at, CryptoMovement.tx_hash, CryptoMovement.position)
         )
     )

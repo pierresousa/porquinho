@@ -1003,3 +1003,25 @@ export interface CryptoEntry {
   cost_usd: string | null;
   manual: boolean;
 }
+
+export interface WealthData {
+  parts: { key: "reserve" | "stocks" | "crypto" | "debts"; label: string; value: string; detail: string | null }[];
+  assets: string;
+  debts: string;
+  total: string;
+  change: string | null;
+  history: { month: string; assets: string; debts: string; total: string }[];
+  notes: string[];
+}
+
+export interface TaxReport {
+  year: number;
+  assets: { group: string; code: string | null; name: string; discrimination: string; previous: string; current: string }[];
+  incomes: { kind: "dividendo" | "rendimento" | "jcp"; ticker: string; amount: string }[];
+  incomes_total: Record<string, string>;
+  debts: { name: string; lender: string | null; previous: string; current: string; paid_in_year: string }[];
+  stock_months: { month: string; sales_acoes: string; result: string; exempt: boolean; darf: string; due_date: string | null }[];
+  darf_total: string;
+  exempt_profit_total: string;
+  notes: string[];
+}

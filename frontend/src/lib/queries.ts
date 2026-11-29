@@ -11,6 +11,8 @@ import {
 import { api, toQuery } from "./api";
 import { useAuth } from "./auth-context";
 import type {
+  TaxReport,
+  WealthData,
   CryptoEntry,
   GoalsData,
   BillSuggestion,
@@ -960,5 +962,21 @@ export function useGoalAction<TInput>(fn: (input: TInput) => Promise<GoalsData |
       if (data) qc.setQueryData(["goals", ws], data);
       else qc.invalidateQueries({ queryKey: ["goals", ws] });
     },
+  });
+}
+
+// ------------------------------------------------------------- patrimônio e IR
+
+export function useWealth() {
+  const ws = useWorkspaceKey();
+  return useQuery({ queryKey: ["wealth", ws], queryFn: () => api<WealthData>("/wealth") });
+}
+
+export function useTaxReport(year: number) {
+  const ws = useWorkspaceKey();
+  return useQuery({
+    queryKey: ["tax-report", ws, year],
+    queryFn: () => api<TaxReport>(`/tax-report${toQuery({ year })}`),
+    placeholderData: keepPreviousData,
   });
 }
