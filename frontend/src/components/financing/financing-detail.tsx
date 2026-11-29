@@ -195,32 +195,56 @@ function ExtraCard({ f }: { f: Detail }) {
 
 function PaidCard({ f }: { f: Detail }) {
   const down = Number(f.down_payment ?? 0);
+  const installments = Number(f.paid_installments_total);
+  const extras = Number(f.paid_extras_total);
   const total = down + Number(f.paid_so_far);
   const principal = Number(f.paid_principal);
   const charges = Number(f.paid_charges);
+  // Do que as prestações abateram de verdade: amortizado total − amortizações extras.
+  const fromInstallments = Math.max(0, principal - extras);
   const own = down + principal;
   const ownPct = total > 0 ? own / total : 0;
-  const rows: [string, number, string?][] = [
-    ["Entrada", down, f.down_payment ? undefined : "informe nas premissas"],
-    [`Prestações (${f.paid_installments})`, Number(f.paid_installments_total),
-      f.paid_confirmed ? `${f.paid_confirmed} conferidas no extrato` : "estimadas pelo contrato"],
-    ["Amortizações extras", Number(f.paid_extras_total)],
-  ];
+  const instPct = installments > 0 ? fromInstallments / installments : 0;
+
   return (
     <Card>
       <h2 className="text-base font-semibold">O que você já pagou</h2>
-      <p className="mt-0.5 text-sm text-zinc-500">Tudo o que saiu do bolso até hoje, e para onde foi.</p>
+      <p className="mt-0.5 text-sm text-zinc-500">Tudo o que saiu do bolso até hoje, e quanto disso abateu a dívida.</p>
       <div className="mt-4 grid gap-6 md:grid-cols-2">
-        <dl className="space-y-2 text-sm">
-          {rows.map(([label, value, hint]) => (
-            <div key={label} className="flex items-baseline justify-between gap-3">
+        <dl className="space-y-3 text-sm">
+          <div className="flex items-baseline justify-between gap-3">
+            <dt className="text-zinc-600">
+              Entrada
+              {!f.down_payment && <span className="block text-xs text-zinc-400">informe nas premissas</span>}
+            </dt>
+            <dd className="tabular-nums">{formatBRL(down)}</dd>
+          </div>
+          <div>
+            <div className="flex items-baseline justify-between gap-3">
               <dt className="text-zinc-600">
-                {label}
-                {hint && <span className="block text-xs text-zinc-400">{hint}</span>}
+                Prestações ({f.paid_installments})
+                <span className="block text-xs text-zinc-400">
+                  {f.paid_confirmed ? `${f.paid_confirmed} conferidas no extrato` : "estimadas pelo contrato"}
+                </span>
               </dt>
-              <dd className="tabular-nums">{formatBRL(value)}</dd>
+              <dd className="tabular-nums">{formatBRL(installments)}</dd>
             </div>
-          ))}
+            <div className="mt-1.5 flex h-1.5 overflow-hidden rounded-full bg-zinc-100" aria-hidden="true">
+              <div className="h-full bg-[var(--chart-series-1)]" style={{ width: `${instPct * 100}%` }} />
+              <div className="h-full bg-rose-300" style={{ width: `${(1 - instPct) * 100}%` }} />
+            </div>
+            <p className="mt-1 text-xs text-zinc-600">
+              abateu do saldo <strong className="tabular-nums">{formatBRL(fromInstallments)}</strong> ({formatPercent(instPct, 1)})
+              {" · "}juros, correção e seguros <strong className="tabular-nums">{formatBRL(Math.max(0, installments - fromInstallments))}</strong>
+            </p>
+          </div>
+          <div className="flex items-baseline justify-between gap-3">
+            <dt className="text-zinc-600">
+              Amortizações extras
+              <span className="block text-xs text-zinc-400">100% abate o saldo</span>
+            </dt>
+            <dd className="tabular-nums">{formatBRL(extras)}</dd>
+          </div>
           <div className="flex items-baseline justify-between gap-3 border-t border-zinc-200 pt-2 font-semibold">
             <dt>Total pago</dt>
             <dd className="tabular-nums">{formatBRL(total)}</dd>
@@ -233,15 +257,22 @@ function PaidCard({ f }: { f: Detail }) {
           </div>
           <dl className="mt-3 space-y-2 text-sm">
             <div className="flex items-baseline justify-between gap-3">
-              <dt className="flex items-center gap-2 text-zinc-700">
+              <dt className="flex items-center gap-2 font-medium text-zinc-800">
                 <span className="h-2.5 w-2.5 rounded-sm bg-[var(--chart-series-1)]" aria-hidden="true" />
                 Virou patrimônio
-                <span className="text-xs text-zinc-400">entrada + saldo amortizado</span>
               </dt>
               <dd className="font-semibold tabular-nums">{formatBRL(own)}</dd>
             </div>
-            <div className="flex items-baseline justify-between gap-3">
-              <dt className="flex items-center gap-2 text-zinc-700">
+            <div className="space-y-1 pl-[1.125rem] text-xs text-zinc-600">
+              <div className="flex justify-between gap-3"><span>entrada</span><span className="tabular-nums">{formatBRL(down)}</span></div>
+              <div className="flex justify-between gap-3"><span>amortizações extras</span><span className="tabular-nums">{formatBRL(Math.min(extras, principal))}</span></div>
+              <div className="flex justify-between gap-3">
+                <span>amortização das prestações</span>
+                <span className="font-semibold tabular-nums text-zinc-800">{formatBRL(fromInstallments)}</span>
+              </div>
+            </div>
+            <div className="flex items-baseline justify-between gap-3 pt-1">
+              <dt className="flex items-center gap-2 font-medium text-zinc-800">
                 <span className="h-2.5 w-2.5 rounded-sm bg-rose-300" aria-hidden="true" />
                 Juros, correção e seguros
               </dt>
@@ -249,8 +280,9 @@ function PaidCard({ f }: { f: Detail }) {
             </div>
           </dl>
           <p className="mt-3 text-xs text-zinc-500">
-            {formatPercent(ownPct)} do que você pagou já é seu. Amortizado = valor financiado − saldo devedor de hoje
-            {f.index_name ? ` (a correção pela ${f.index_name} aumenta o saldo e entra como custo)` : ""}.
+            {formatPercent(ownPct)} do que você pagou já é seu, mas só {formatPercent(instPct, 1)} das prestações abateu
+            a dívida até agora: no começo, quase toda a prestação é juros. Amortizado = valor financiado − saldo devedor
+            de hoje{f.index_name ? ` (a correção pela ${f.index_name} aumenta o saldo e entra como custo)` : ""}.
           </p>
         </div>
       </div>
