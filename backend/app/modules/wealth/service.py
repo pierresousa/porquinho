@@ -27,6 +27,7 @@ from app.modules.stocks.models import StockIncome
 from app.shared.errors import NotFound
 from app.modules.wealth.models import NetWorthSnapshot, WealthAsset
 from app.modules.wealth.schemas import (
+    CryptoTaxMonthOut,
     TaxAsset,
     TaxDebt,
     TaxIncome,
@@ -318,7 +319,18 @@ async def tax_report(session: AsyncSession, ctx: WorkspaceContext, year: int) ->
     if any(m.darf > 0 for m in months):
         notes.append("Meses com DARF: confira se foram pagos; o programa pede o imposto pago em Renda Variável.")
 
+    # ---- cripto: ganho de capital mês a mês
+    pf_all = await crypto.portfolio(session, ws)
+    crypto_months = [m for m in pf_all.tax_months if m.month.startswith(str(year))]
+    if any(not m.exempt for m in crypto_months):
+        notes.append("Cripto: meses com vendas acima de R$ 35 mil têm ganho tributável (DARF 4600); o ganho de "
+                      "capital vai no programa GCAP. Saídas que não foram venda podem ser marcadas na aba Cripto.")
+
     return TaxReportOut(
+        crypto_months=[CryptoTaxMonthOut(month=m.month, operations=m.operations, sales=m.sales, gain=m.gain,
+                                         exempt=m.exempt, tax=m.tax, due_date=m.due_date, incomplete=m.incomplete)
+                       for m in crypto_months],
+        crypto_tax_total=q(sum((m.tax for m in crypto_months), ZERO)),
         year=year, assets=assets, incomes=incomes, incomes_total={k: q(v) for k, v in totals.items()},
         debts=debts, stock_months=stock_months, darf_total=q(sum((m.darf for m in months), ZERO)),
         exempt_profit_total=q(sum((m.exempt_profit for m in months), ZERO)), notes=notes,

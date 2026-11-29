@@ -3,7 +3,7 @@ import uuid
 from datetime import datetime
 from decimal import Decimal
 
-from sqlalchemy import Date, DateTime, ForeignKey, Numeric, String, func
+from sqlalchemy import Date, DateTime, ForeignKey, Numeric, SmallInteger, String, func
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.core.db import Base
@@ -33,6 +33,9 @@ class FinancialAccount(UUIDPkMixin, TimestampMixin, Base):
     )
     # Titular: de quem é a conta. Lançamentos importados contam para essa pessoa, não para quem importou.
     owner_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    # Cartão: limite e dia de vencimento da fatura (opcionais).
+    card_limit: Mapped[Decimal | None] = mapped_column(Numeric(14, 2))
+    card_due_day: Mapped[int | None] = mapped_column(SmallInteger)
     archived_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 

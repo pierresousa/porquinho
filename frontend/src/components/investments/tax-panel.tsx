@@ -152,6 +152,44 @@ export function TaxPanel() {
             )}
           </Card>
 
+          <Card>
+            <h2 className="text-base font-semibold">Cripto mês a mês</h2>
+            <p className="mt-0.5 text-sm text-zinc-500">
+              Ganho isento quando o total vendido no mês fica até R$ 35 mil · DARF (código 4600) no ano:{" "}
+              {formatBRL(data.crypto_tax_total)}
+            </p>
+            {data.crypto_months.length === 0 ? (
+              <p className="mt-2 text-sm text-zinc-500">Nenhuma venda de cripto encontrada no ano.</p>
+            ) : (
+              <div className="relative mt-3 overflow-x-auto">
+                <table className="w-full min-w-[480px] text-sm">
+                  <thead className="text-left text-xs text-zinc-500">
+                    <tr>
+                      <th className="py-2 pr-3 font-medium">Mês</th>
+                      <th className="py-2 pr-3 text-right font-medium">Vendido</th>
+                      <th className="py-2 pr-3 text-right font-medium">Ganho</th>
+                      <th className="py-2 text-right font-medium">DARF</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-zinc-100">
+                    {data.crypto_months.map((m) => (
+                      <tr key={m.month}>
+                        <td className="py-2 pr-3">
+                          {formatMonthShort(m.month)}{m.exempt ? " · isento" : ""}{m.incomplete ? " · sem custo em parte" : ""}
+                        </td>
+                        <td className="py-2 pr-3 text-right tabular-nums">{formatBRL(m.sales)}</td>
+                        <td className="py-2 pr-3 text-right tabular-nums">{formatBRL(m.gain)}</td>
+                        <td className="py-2 text-right tabular-nums">
+                          {Number(m.tax) > 0 ? `${formatBRL(m.tax)}${m.due_date ? ` (até ${formatShortDate(m.due_date)})` : ""}` : "—"}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </Card>
+
           <ul className="space-y-1 text-xs text-zinc-500">
             {data.notes.map((n) => <li key={n}>• {n}</li>)}
           </ul>

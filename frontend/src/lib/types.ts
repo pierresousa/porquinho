@@ -43,6 +43,8 @@ export interface Account {
   type: AccountType;
   institution: Institution;
   owner?: { id: string; name: string } | null;
+  card_limit?: string | null;
+  card_due_day?: number | null;
   archived_at: string | null;
 }
 
@@ -461,6 +463,30 @@ export interface CryptoPortfolio {
   period: { date_from: string; date_to: string; assets: CryptoPeriodAsset[] } | null;
   saved_periods: CryptoSavedPeriod[];
   warnings: CryptoWarning[];
+  tax_months: CryptoTaxMonth[];
+}
+
+export interface CryptoTaxMonth {
+  month: string;
+  operations: number;
+  sales: string;
+  gain: string;
+  loss?: string;
+  exempt: boolean;
+  tax: string;
+  due_date: string | null;
+  incomplete: boolean;
+}
+
+export interface CryptoSale {
+  movement_id: string;
+  date: string;
+  asset: string;
+  quantity: string;
+  proceeds: string | null;
+  cost: string | null;
+  gain: string | null;
+  counterparty: string | null;
 }
 
 export interface AddressResult {
@@ -1039,6 +1065,8 @@ export interface TaxReport {
   stock_months: { month: string; sales_acoes: string; result: string; exempt: boolean; darf: string; due_date: string | null }[];
   darf_total: string;
   exempt_profit_total: string;
+  crypto_months: CryptoTaxMonth[];
+  crypto_tax_total: string;
   notes: string[];
 }
 
@@ -1103,4 +1131,33 @@ export interface AccountBalanceView {
   as_of: string | null;
   snapshots: { id: string; date: string; amount: string; source: "manual" | "statement" }[];
   gaps: { date_from: string; date_to: string; expected: string; reported: string; diff: string; text: string }[];
+}
+
+export interface CardInvoice {
+  closing: string;
+  period_start: string | null;
+  due: string;
+  due_estimated: boolean;
+  total: string;
+  purchases: number;
+  installments: string;
+  status: "paid" | "open" | "overdue";
+  paid_on: string | null;
+}
+
+export interface CardOverview {
+  account_id: string;
+  name: string;
+  institution: Institution;
+  limit: string | null;
+  due_day: number | null;
+  invoices: CardInvoice[];
+  open_total: string;
+  open_count: number;
+  next_closing: string | null;
+  future: { month: string; amount: string }[];
+  future_total: string;
+  used: string;
+  available: string | null;
+  future_share: string | null;
 }

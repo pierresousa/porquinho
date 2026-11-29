@@ -116,6 +116,33 @@ class CryptoWarning(BaseModel):
     message: str
 
 
+class CryptoTaxMonth(BaseModel):
+    month: str
+    operations: int
+    sales: Decimal  # total alienado no mês (R$)
+    gain: Decimal
+    loss: Decimal
+    exempt: bool  # vendas do mês até R$ 35 mil
+    tax: Decimal
+    due_date: dt.date | None
+    incomplete: bool
+
+
+class CryptoSaleOut(BaseModel):
+    movement_id: uuid.UUID
+    date: dt.datetime
+    asset: str
+    quantity: Decimal
+    proceeds: Decimal | None
+    cost: Decimal | None
+    gain: Decimal | None
+    counterparty: str | None
+
+
+class NotSaleIn(BaseModel):
+    not_sale: bool
+
+
 class PortfolioOut(BaseModel):
     assets: list[AssetPosition]
     other_tokens: int  # tokens sem cotação (ex.: airdrops), escondidos dos totais
@@ -130,6 +157,8 @@ class PortfolioOut(BaseModel):
     period: PeriodOut | None = None
     saved_periods: list[SavedPeriodOut] = []
     warnings: list[CryptoWarning] = []
+    tax_months: list[CryptoTaxMonth] = []
+    sales: list[CryptoSaleOut] = Field(default_factory=list, exclude=True)  # para /crypto/sales
 
 
 class AddressIn(BaseModel):

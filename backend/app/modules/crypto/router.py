@@ -15,7 +15,9 @@ from app.modules.crypto.schemas import (
     BtcAnalysisOut,
     ChainOut,
     PortfolioOut,
+    CryptoSaleOut,
     EntryCostIn,
+    NotSaleIn,
     EntryOut,
     SavedPeriodIn,
     SyncOut,
@@ -121,6 +123,20 @@ async def entries(asset: str, ctx: CurrentWorkspace, session: DbSession) -> list
 @router.put("/entries/{movement_id}/cost", status_code=status.HTTP_204_NO_CONTENT, summary="Informar quanto pagou")
 async def set_cost(movement_id: uuid.UUID, payload: EntryCostIn, ctx: CurrentWorkspace, session: DbSession) -> Response:
     await service.set_entry_cost(session, ctx.workspace.id, movement_id, payload.cost_brl, payload.cost_usd)
+    await session.commit()
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.get("/sales", response_model=list[CryptoSaleOut], summary="Saídas tratadas como venda (IR), de um mês")
+async def sales(month: str, ctx: CurrentWorkspace, session: DbSession) -> list[CryptoSaleOut]:
+    pf = await service.portfolio(session, ctx.workspace.id)
+    return [x for x in pf.sales if x.date.astimezone(dt.UTC).strftime("%Y-%m") == month]
+
+
+@router.put("/movements/{movement_id}/not-sale", status_code=status.HTTP_204_NO_CONTENT,
+            summary="Marcar uma saída como \"não foi venda\" (fica fora do ganho de capital)")
+async def not_sale(movement_id: uuid.UUID, payload: NotSaleIn, ctx: CurrentWorkspace, session: DbSession) -> Response:
+    await service.set_not_sale(session, ctx.workspace.id, movement_id, payload.not_sale)
     await session.commit()
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 

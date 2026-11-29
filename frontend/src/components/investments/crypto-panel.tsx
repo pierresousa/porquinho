@@ -5,17 +5,19 @@ import { createContext, useContext, useEffect, useRef, useState, type FormEvent 
 import { Sheet } from "@/components/sheet";
 import { Alert, Button, Card, Field, SecondaryButton, Segmented, SelectField } from "@/components/ui";
 import { ApiError } from "@/lib/api";
-import { formatBRL, formatMoney, formatPercent, formatShortDate, parseAmount, todayISO, type Currency } from "@/lib/format";
+import { formatBRL, formatMonthShort, formatMoney, formatPercent, formatShortDate, parseAmount, todayISO, type Currency } from "@/lib/format";
 import {
   useAddAddress,
   useAddWallet,
   useCryptoChains,
   useCryptoEntries,
   useCryptoPortfolio,
+  useCryptoSales,
   useDeleteCryptoPeriod,
   useDeleteWallet,
   useSaveCryptoPeriod,
   useSetEntryCost,
+  useSetNotSale,
   useSyncStale,
   useSyncWallet,
 } from "@/lib/queries";
@@ -25,6 +27,7 @@ import type {
   CryptoPeriodAsset,
   CryptoPortfolio,
   CryptoSavedPeriod,
+  CryptoTaxMonth,
   CryptoWallet,
 } from "@/lib/types";
 
@@ -596,6 +599,88 @@ function WarningsCard({ data }: { data: CryptoPortfolio }) {
   );
 }
 
+function SalesSheet({ month, onClose }: { month: string | null; onClose: () => void }) {
+  const sales = useCryptoSales(month);
+  const setNotSale = useSetNotSale();
+  return (
+    <Sheet open={!!month} onClose={onClose} title={month ? `Vendas de ${formatMonthShort(month)}` : ""}>
+      <p className="text-sm text-zinc-600">
+        Cada envio para um endereço que não é seu conta como venda, troca ou pagamento. Se foi só para a sua conta
+        numa corretora, marque como &quot;não foi venda&quot;.
+      </p>
+      {sales.isPending ? (
+        <div className="mt-3 h-20 animate-pulse rounded-xl bg-zinc-100" />
+      ) : (
+        <ul className="mt-3 divide-y divide-zinc-100">
+          {(sales.data ?? []).map((s) => (
+            <li key={s.movement_id} className="py-2.5 text-sm">
+              <div className="flex items-baseline justify-between gap-3">
+                <span>{formatShortDate(s.date.slice(0, 10))} · {formatQty(s.quantity)} {s.asset}</span>
+                <span className="font-semibold tabular-nums">{s.proceeds ? formatBRL(s.proceeds) : "sem cotação"}</span>
+              </div>
+              <p className="text-xs text-zinc-500">
+                Custo médio {s.cost ? formatBRL(s.cost) : "desconhecido"}
+                {s.gain && ` · ${Number(s.gain) >= 0 ? "ganho" : "perda"} de ${formatBRL(Math.abs(Number(s.gain)))}`}
+              </p>
+              {s.counterparty && <p className="break-all font-mono text-[11px] text-zinc-500">para {s.counterparty}</p>}
+              <button type="button" disabled={setNotSale.isPending}
+                onClick={() => setNotSale.mutate({ id: s.movement_id, not_sale: true })}
+                className="mt-1 text-xs font-medium text-brand-600">
+                Não foi venda
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </Sheet>
+  );
+}
+
+function TaxCard({ months }: { months: CryptoTaxMonth[] }) {
+  const [open, setOpen] = useState<string | null>(null);
+  if (months.length === 0) return null;
+  const recent = [...months].reverse().slice(0, 12);
+  return (
+    <Card className="lg:col-span-2">
+      <h2 className="text-base font-semibold">Imposto sobre vendas</h2>
+      <p className="mt-0.5 text-sm text-zinc-500">
+        Se o total vendido no mês (todas as criptos) passa de R$ 35 mil, o ganho do mês paga 15% (DARF 4600, até o
+        último dia útil do mês seguinte). Até R$ 35 mil, é isento.
+      </p>
+      <ul className="mt-3 divide-y divide-zinc-100">
+        {recent.map((m) => (
+          <li key={m.month}>
+            <button type="button" onClick={() => setOpen(m.month)}
+              className="flex w-full items-baseline justify-between gap-3 py-2.5 text-left text-sm">
+              <span>
+                <span className="font-medium">{formatMonthShort(m.month)}</span>
+                <span className="block text-xs text-zinc-500">
+                  {m.operations} saída(s) · vendido {formatBRL(m.sales)} · ganho {formatBRL(m.gain)}
+                  {m.incomplete && " · parte sem custo"}
+                </span>
+              </span>
+              <span className="shrink-0 text-right">
+                {m.exempt ? (
+                  <span className="text-xs font-medium text-emerald-700">Isento</span>
+                ) : (
+                  <>
+                    <span className="block font-semibold tabular-nums">{formatBRL(m.tax)}</span>
+                    {m.due_date && <span className="text-xs text-zinc-500">até {formatShortDate(m.due_date)}</span>}
+                  </>
+                )}
+              </span>
+            </button>
+          </li>
+        ))}
+      </ul>
+      <p className="mt-2 text-xs text-zinc-500">
+        Estimativa. Corretora no exterior segue outra regra (sem isenção, apuração anual).
+      </p>
+      <SalesSheet month={open} onClose={() => setOpen(null)} />
+    </Card>
+  );
+}
+
 function WalletRow({ wallet }: { wallet: CryptoWallet }) {
   const { fmt, pick } = useMoney();
   const sync = useSyncWallet();
@@ -797,6 +882,8 @@ function CryptoContent({ currency, onCurrency }: { currency: Currency; onCurrenc
       {data && data.wallets.length > 0 && <SavedPeriodsCard periods={data.saved_periods ?? []} />}
 
       {data && data.wallets.length > 0 && <PeriodCard />}
+
+      {data && <TaxCard months={data.tax_months ?? []} />}
 
       {data && <WarningsCard data={data} />}
 

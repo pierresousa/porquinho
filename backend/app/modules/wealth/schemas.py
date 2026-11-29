@@ -85,6 +85,17 @@ class TaxMonth(BaseModel):
     due_date: dt.date | None
 
 
+class CryptoTaxMonthOut(BaseModel):
+    month: str
+    operations: int
+    sales: Decimal
+    gain: Decimal
+    exempt: bool
+    tax: Decimal
+    due_date: dt.date | None
+    incomplete: bool
+
+
 class TaxReportOut(BaseModel):
     year: int
     assets: list[TaxAsset]
@@ -94,4 +105,6 @@ class TaxReportOut(BaseModel):
     stock_months: list[TaxMonth]
     darf_total: Decimal
     exempt_profit_total: Decimal
+    crypto_months: list[CryptoTaxMonthOut] = []
+    crypto_tax_total: Decimal = Decimal("0")
     notes: list[str]
