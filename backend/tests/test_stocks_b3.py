@@ -44,7 +44,7 @@ async def test_import_trades_incomes_and_split(client, auth):
     done = (await _send(client, auth, trades, False)).json()
     assert done["imported"] is True
     [pos] = (await client.get(f"{API}/stocks", headers=auth)).json()["positions"]
-    assert (pos["ticker"], pos["quantity"].rstrip("0").rstrip(".")) == ("PETR4", "55")
+    assert (pos["ticker"], float(pos["quantity"])) == ("PETR4", 55)
 
     # De novo: tudo já existe.
     again = (await _send(client, auth, trades, True)).json()
@@ -56,7 +56,7 @@ async def test_import_trades_incomes_and_split(client, auth):
     data = (await client.get(f"{API}/stocks", headers=auth)).json()
     [pos] = data["positions"]
     # Desdobro: tinha 55, recebeu 55 → 110.
-    assert pos["quantity"].rstrip("0").rstrip(".") == "110"
+    assert float(pos["quantity"]) == 110
     assert len(data["incomes"]) == 2
 
 
