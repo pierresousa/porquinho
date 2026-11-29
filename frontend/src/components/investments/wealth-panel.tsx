@@ -114,8 +114,11 @@ function GoodsCard({ goods }: { goods: WealthGood[] }) {
                   <div className="min-w-0 flex-1">
                     <p className="font-medium text-zinc-900">{g.name}</p>
                     <p className="text-xs text-zinc-500">
-                      {g.purchase_value ? `pago ${formatBRL(g.purchase_value)}` : "sem valor de compra"}
-                      {g.purchase_date ? ` em ${formatShortDate(g.purchase_date)}` : ""}
+                      {g.purchase_value
+                        ? `pago ${formatBRL(g.purchase_value)}${g.purchase_date ? ` em ${formatShortDate(g.purchase_date)}` : ""}`
+                        : g.purchase_date
+                          ? `comprado em ${formatShortDate(g.purchase_date)} (informe quanto pagou para o IR)`
+                          : "sem valor de compra"}
                       {g.financing_name
                         ? ` · financiado (${g.financing_name}): já pago ${formatBRL(g.financing_paid ?? 0)}, falta ${formatBRL(g.financing_balance ?? 0)}`
                         : ""}
@@ -193,16 +196,55 @@ export function WealthPanel() {
       <Card>
         <h2 className="text-base font-semibold">Do que é feito</h2>
         <ul className="mt-4 space-y-4">
-          {parts.map((p) => (
+          {data.goods.map((g) => {
+            const owed = withDebts && g.financing_id ? Number(g.financing_balance ?? 0) : 0;
+            const net = Number(g.value) - owed;
+            const icon = KINDS.find((k) => k.value === g.kind)?.icon;
+            return (
+              <li key={g.id}>
+                <div className="flex items-baseline justify-between gap-3 text-sm">
+                  <span className="min-w-0">
+                    <span className="font-medium text-zinc-800">
+                      {icon} {g.name}
+                    </span>
+                    {g.financing_id && (
+                      <span className="ml-2 rounded-full bg-rose-50 px-2 py-0.5 text-[11px] font-medium text-rose-700">
+                        financiado
+                      </span>
+                    )}
+                    {owed > 0 && (
+                      <span className="block text-xs text-zinc-500">
+                        vale {formatBRL(g.value)} − {formatBRL(owed)} ainda devidos ({g.financing_name})
+                      </span>
+                    )}
+                    {g.financing_id && !withDebts && (
+                      <span className="block text-xs text-zinc-500">
+                        valor cheio; ainda faltam {formatBRL(g.financing_balance ?? 0)} do financiamento
+                      </span>
+                    )}
+                  </span>
+                  <span className="shrink-0 text-right">
+                    <span className="block font-semibold tabular-nums">{formatBRL(net)}</span>
+                    {owed > 0 && <span className="block text-xs text-zinc-500">já é seu</span>}
+                  </span>
+                </div>
+                <div className="mt-1.5 flex h-1.5 overflow-hidden rounded-full bg-zinc-100" aria-hidden="true">
+                  <div className="h-full bg-violet-500" style={{ width: `${Math.min(100, (Math.max(net, 0) / assets) * 100)}%` }} />
+                  {owed > 0 && (
+                    <div className="h-full bg-rose-200" style={{ width: `${Math.min(100, (owed / assets) * 100)}%` }} />
+                  )}
+                </div>
+              </li>
+            );
+          })}
+          {parts.filter((p) => p.key !== "goods" && p.key !== "debts").map((p) => (
             <li key={p.key}>
               <div className="flex items-baseline justify-between gap-3 text-sm">
                 <span className="min-w-0">
                   <span className="font-medium text-zinc-800">{p.label}</span>
                   {p.detail && <span className="block truncate text-xs text-zinc-500">{p.detail}</span>}
                 </span>
-                <span className={`shrink-0 font-semibold tabular-nums ${p.key === "debts" ? "text-rose-700" : ""}`}>
-                  {p.key === "debts" && Number(p.value) > 0 ? "−" : ""}{formatBRL(p.value)}
-                </span>
+                <span className="shrink-0 font-semibold tabular-nums">{formatBRL(p.value)}</span>
               </div>
               <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-zinc-100" aria-hidden="true">
                 <div className={`h-full rounded-full ${TONE[p.key]}`}
@@ -211,6 +253,11 @@ export function WealthPanel() {
             </li>
           ))}
         </ul>
+        {withDebts && hasLinked && (
+          <p className="mt-3 text-xs text-zinc-500">
+            Nos bens financiados, a parte clara da barra é o que ainda falta pagar e já foi descontada do total.
+          </p>
+        )}
         <ul className="mt-4 space-y-1 text-xs text-zinc-500">
           {data.notes.map((n) => <li key={n}>{n}</li>)}
         </ul>
