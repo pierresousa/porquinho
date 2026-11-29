@@ -549,6 +549,7 @@ function useReserveMutation<TInput>(fn: (input: TInput) => Promise<Reserve | voi
     onSuccess: (data) => {
       if (data) qc.setQueryData(["reserve", ws], data);
       else qc.invalidateQueries({ queryKey: ["reserve", ws] });
+      qc.invalidateQueries({ queryKey: ["goals", ws] }); // aportes podem ser de um objetivo
     },
   });
 }
@@ -561,7 +562,10 @@ export function useUpdateReserve() {
 
 export function useAddReserveMovement() {
   return useReserveMutation(
-    (input: { kind: "opening" | "deposit" | "withdraw"; amount: string; date: string | null; note: string | null }) =>
+    (input: {
+      kind: "opening" | "deposit" | "withdraw"; amount: string; date: string | null; note: string | null;
+      goal_id?: string | null;
+    }) =>
       api<Reserve>("/investments/reserve/movements", { method: "POST", json: input }),
   );
 }
@@ -1099,6 +1103,7 @@ export function useGoalAction<TInput>(fn: (input: TInput) => Promise<GoalsData |
     onSuccess: (data) => {
       if (data) qc.setQueryData(["goals", ws], data);
       else qc.invalidateQueries({ queryKey: ["goals", ws] });
+      qc.invalidateQueries({ queryKey: ["reserve", ws] }); // objetivo guardado na reserva
     },
   });
 }

@@ -18,6 +18,7 @@ import {
 } from "@/lib/format";
 import {
   useAddReserveMovement,
+  useGoals,
   useDeleteReserveMovement,
   useLinkReserve,
   useReserve,
@@ -150,6 +151,9 @@ function HoldersCard({ data }: { data: Reserve }) {
 function MovementForm({ empty, isGroup }: { empty: boolean; isGroup: boolean }) {
   const add = useAddReserveMovement();
   const setBalance = useSetReserveBalance();
+  const goals = useGoals();
+  const reserveGoals = (goals.data?.goals ?? []).filter((g) => g.in_reserve);
+  const [goalId, setGoalId] = useState("");
   const [kind, setKind] = useState<Mode>(empty ? "balance" : "deposit");
   const [amount, setAmount] = useState("");
   const [date, setDate] = useState(todayISO());
@@ -166,7 +170,9 @@ function MovementForm({ empty, isGroup }: { empty: boolean; isGroup: boolean }) 
     }
     try {
       if (kind === "balance") await setBalance.mutateAsync({ balance: value.toFixed(2), date: date || null });
-      else await add.mutateAsync({ kind, amount: value.toFixed(2), date: date || null, note: note.trim() || null });
+      else await add.mutateAsync({
+        kind, amount: value.toFixed(2), date: date || null, note: note.trim() || null, goal_id: goalId || null,
+      });
       setAmount("");
       setNote("");
     } catch (err) {
@@ -214,6 +220,18 @@ function MovementForm({ empty, isGroup }: { empty: boolean; isGroup: boolean }) 
           />
           <Field id="mv-date" label="Data" type="date" max={todayISO()} value={date} onChange={(e) => setDate(e.target.value)} />
         </div>
+        {kind !== "balance" && reserveGoals.length > 0 && (
+          <label className="block text-sm font-medium text-zinc-700" htmlFor="mv-goal">
+            Para qual objetivo?
+            <select id="mv-goal" value={goalId} onChange={(e) => setGoalId(e.target.value)}
+              className="mt-1 block w-full rounded-lg border border-zinc-200 bg-white px-3 py-2 text-sm font-normal">
+              <option value="">Nenhum (emergência)</option>
+              {reserveGoals.map((g) => (
+                <option key={g.id} value={g.id}>{g.icon ? `${g.icon} ` : ""}{g.name}</option>
+              ))}
+            </select>
+          </label>
+        )}
         {kind !== "balance" && <Field
           id="mv-note"
           label="Observação (opcional)"
@@ -347,6 +365,13 @@ export function ReservePanel() {
               {target !== null ? `de ${formatBRL(target)}` : "Meta ainda sem base de cálculo"}
               {data.months_covered !== null ? ` · cobre ${data.months_covered.replace(".", ",")} meses de gastos` : ""}
             </p>
+            {Number(data.earmarked) > 0 && (
+              <p className="mt-1 text-sm text-zinc-600">
+                {formatBRL(data.free_balance)} livres para emergência ·{" "}
+                {formatBRL(data.earmarked)} separados para{" "}
+                {data.goals.map((g) => `${g.icon ? `${g.icon} ` : ""}${g.name} (${formatBRL(g.amount)})`).join(", ")}
+              </p>
+            )}
           </div>
           {!editing && (
             <SecondaryButton onClick={() => setEditing(true)} className="shrink-0">
@@ -457,7 +482,7 @@ export function ReservePanel() {
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-sm">
                     {KIND_LABEL[m.kind] ?? (Number(m.amount) > 0 ? "Aporte" : "Resgate")}
-                    {m.note && !m.transaction ? ` · ${m.note}` : ""}
+                    {m.goal_name ? ` · 🎯 ${m.goal_name}` : m.note && !m.transaction ? ` · ${m.note}` : ""}
                     {isGroup && m.holder_name ? (
                       <span className="text-xs text-zinc-400"> · {m.holder_name.split(" ")[0]}</span>
                     ) : null}
