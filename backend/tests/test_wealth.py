@@ -34,8 +34,9 @@ async def test_wealth_and_tax_report(client, auth):
     parts = {p["key"]: D(p["value"]) for p in data["parts"]}
     assert parts["reserve"] == D("5000.00")
     assert parts["stocks"] == D("100") * D("38.5") + D("10") * D("160")  # cotações do teste de ações
-    assert parts["debts"] < D("12000")  # já pagou parcelas
-    assert D(data["total"]) == parts["reserve"] + parts["stocks"] + parts["crypto"] - parts["debts"]
+    # Sem bem ligado: entra o que já foi pago (amortizado), não a dívida.
+    assert parts["debts"] == 0 and D("0") < parts["paid"] < D("12000")
+    assert D(data["total"]) == parts["reserve"] + parts["stocks"] + parts["crypto"] + parts["paid"]
     assert len(data["history"]) == 1 and data["change"] is None
 
     ir = (await client.get(f"{API}/tax-report", params={"year": 2026}, headers=auth)).json()

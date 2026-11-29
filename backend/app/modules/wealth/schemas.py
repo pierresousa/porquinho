@@ -24,10 +24,11 @@ class WealthAssetOut(WealthAssetIn):
     id: uuid.UUID
     financing_name: str | None = None
     financing_balance: Decimal | None = None
+    financing_paid: Decimal | None = None  # entrada + amortizado
 
 
 class WealthPart(BaseModel):
-    key: Literal["goods", "reserve", "stocks", "crypto", "debts"]
+    key: Literal["goods", "paid", "reserve", "stocks", "crypto", "debts"]
     label: str
     value: Decimal
     detail: str | None = None
