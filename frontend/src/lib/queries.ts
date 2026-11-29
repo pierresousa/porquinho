@@ -13,6 +13,8 @@ import { useAuth } from "./auth-context";
 import type {
   SplitParts,
   TagSummary,
+  DueCalendar,
+  MonthReview,
   CardOverview,
   CryptoSale,
   AccountBalanceView,
@@ -1001,6 +1003,49 @@ export function useBudgets(month: string) {
 export function useAnomalies() {
   const ws = useWorkspaceKey();
   return useQuery({ queryKey: ["anomalies", ws], queryFn: () => api<SpendingAnomaly[]>("/insights/anomalies") });
+}
+
+export function useDueCalendar(month: string) {
+  const ws = useWorkspaceKey();
+  return useQuery({
+    queryKey: ["calendar", ws, month],
+    queryFn: () => api<DueCalendar>(`/calendar${toQuery({ month })}`),
+export function useMonthReview(month: string) {
+  const ws = useWorkspaceKey();
+  return useQuery({
+    queryKey: ["review", ws, month],
+    queryFn: () => api<MonthReview>(`/insights/review${toQuery({ month })}`),
+    placeholderData: keepPreviousData,
+  });
+}
+
+function useReviewMutation<TInput>(fn: (input: TInput) => Promise<unknown>) {
+  const ws = useWorkspaceKey();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: fn,
+    onSuccess: () => {
+      for (const key of ["review", "transactions", "dashboard", "categorization"]) {
+        qc.invalidateQueries({ queryKey: [key, ws] });
+      }
+    },
+  });
+}
+
+export function useReviewCategorize() {
+  return useReviewMutation(({ id, category_id }: { id: string; category_id: string }) =>
+    api(`/transactions/${id}`, { method: "PATCH", json: { category_id } }),
+  );
+}
+
+export function useReviewDeleteTx() {
+  return useReviewMutation((id: string) => api<void>(`/transactions/${id}`, { method: "DELETE" }));
+}
+
+export function useNotDuplicate() {
+  return useReviewMutation((key: string) =>
+    api<void>("/insights/review/not-duplicate", { method: "POST", json: { key } }),
+  );
 }
 
 export function useMonthClose(month: string) {

@@ -1179,4 +1179,60 @@ export interface TagSummary {
   income: string;
   first_date: string;
   last_date: string;
+export interface DueEvent {
+  key: string;
+  date: string;
+  kind: "bill" | "card" | "financing" | "darf";
+  title: string;
+  amount: string;
+  status: "paid" | "due" | "past";
+  estimated: boolean;
+  note: string | null;
+  url: string;
+}
+
+export interface DueCalendar {
+  month: string;
+  events: DueEvent[];
+  total_due: string;
+export interface ReviewTx {
+  id: string;
+  date: string;
+  description: string;
+  amount: string;
+  kind: TransactionKind;
+  account: string;
+  imported: boolean;
+}
+
+export interface MonthReview {
+  month: string;
+  uncategorized_count: number;
+  uncategorized: ReviewTx[];
+  duplicates: { key: string; a: ReviewTx; b: ReviewTx }[];
+  bill_suggestions: { key: string; description: string; amount: string; day_of_month: number }[];
+  bill_suggestions_count: number;
+  statements: { account_id: string; account_name: string; text: string }[];
+  previous_month: string;
+  previous_headline: string | null;
+  open_items: number;
+}
+
+export interface B3Import {
+  file_kind: "negociacao" | "movimentacao";
+  new_trades: number;
+  new_incomes: number;
+  duplicates: number;
+  ignored: Record<string, number>;
+  rows: {
+    date: string;
+    kind: "buy" | "sell" | "split" | "bonus" | "dividendo" | "jcp" | "rendimento";
+    ticker: string;
+    quantity: string | null;
+    price: string | null;
+    amount: string | null;
+    duplicate: boolean;
+  }[];
+  error: string | null;
+  imported: boolean;
 }

@@ -3,18 +3,21 @@
 import calendar
 import datetime as dt
 import uuid
+from collections import Counter
 from decimal import Decimal
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.deps import WorkspaceContext
-from app.modules.stocks import engine
+from app.modules.stocks import b3, engine
 from app.modules.stocks.engine import Trade, q
 from app.modules.stocks.models import StockIncome, StockTrade
 from app.modules.stocks.quotes import get_quotes
 from app.modules.stocks.schemas import (
     AllocationOut,
+    B3ImportOut,
+    B3Row,
     IncomeIn,
     IncomeOut,
     PositionOut,
@@ -262,4 +265,110 @@ async def overview(
         quotes_as_of=max((qt.fetched_at for qt in quotes.values()), default=None),
         quotes_missing=sorted(t for t in open_positions if t not in quotes),
         disclaimer=DISCLAIMER,
+    )
+
+
+# ---------------------------------------------------------------- importação da B3
+
+def _trade_key(ticker: str, side: str, date: dt.date, qty: Decimal, price: Decimal) -> tuple:
+    return (ticker, side, date, Decimal(qty).quantize(Decimal("0.000001")), Decimal(price).quantize(Decimal("0.0001")))
+
+
+def _income_key(ticker: str, kind: str, date: dt.date, amount: Decimal) -> tuple:
+    return (ticker, kind, date, Decimal(amount).quantize(Decimal("0.01")))
+
+
+async def import_b3(session: AsyncSession, ctx: WorkspaceContext, data: bytes, dry_run: bool) -> B3ImportOut:
+    try:
+        parsed = b3.parse(data)
+    except b3.B3FormatError as exc:
+        raise InvalidInput(str(exc)) from None
+    ws = ctx.workspace.id
+    existing = await _trades(session, ws)
+    incomes = list(await session.scalars(select(StockIncome).where(StockIncome.workspace_id == ws)))
+    types = {t.ticker: t.asset_type for t in existing}
+
+    # Multiconjunto: duas compras iguais no mesmo dia são legítimas; só o excedente é novo.
+    seen_trades = Counter(_trade_key(t.ticker, t.side, t.date, t.quantity, t.price) for t in existing if t.side != "split")
+    seen_splits = Counter((t.ticker, t.date) for t in existing if t.side == "split")
+    seen_incomes = Counter(_income_key(i.ticker, i.kind, i.date, i.amount) for i in incomes)
+
+    rows: list[B3Row] = []
+    new_trades: list[Trade] = []
+    new_incomes: list[StockIncome] = []
+    duplicates = 0
+
+    def take(counter: Counter, key: tuple) -> bool:
+        if counter[key] > 0:
+            counter[key] -= 1
+            return True
+        return False
+
+    for t in sorted(parsed.trades, key=lambda t: t.date):
+        dup = take(seen_trades, _trade_key(t.ticker, t.side, t.date, t.quantity, t.price))
+        duplicates += dup
+        rows.append(B3Row(date=t.date, kind=t.side, ticker=t.ticker, quantity=t.quantity, price=t.price,
+                          amount=q(t.quantity * t.price), duplicate=dup))
+        if not dup:
+            types.setdefault(t.ticker, suggest_type(t.ticker))
+            new_trades.append(Trade(t.ticker, types[t.ticker], t.side, t.date, t.quantity, t.price, ZERO))
+
+    for e in sorted(parsed.events, key=lambda e: e.date):
+        if e.kind == "bonificacao":
+            dup = take(seen_trades, _trade_key(e.ticker, "buy", e.date, e.quantity, e.price))
+            duplicates += dup
+            rows.append(B3Row(date=e.date, kind="bonus", ticker=e.ticker, quantity=e.quantity, price=e.price,
+                              amount=q(e.quantity * e.price), duplicate=dup))
+            if not dup:
+                types.setdefault(e.ticker, suggest_type(e.ticker))
+                new_trades.append(Trade(e.ticker, types[e.ticker], "buy", e.date, e.quantity, e.price, ZERO))
+            continue
+        # Desdobro: a B3 informa as ações recebidas; o fator sai da posição antes da data.
+        dup = take(seen_splits, (e.ticker, e.date))
+        duplicates += dup
+        rows.append(B3Row(date=e.date, kind="split", ticker=e.ticker, quantity=e.quantity, price=None, amount=None,
+                          duplicate=dup))
+        if dup:
+            continue
+        held = ZERO
+        for t in sorted([*map(_to_trade, existing), *new_trades], key=lambda t: t.date):
+            if t.ticker != e.ticker or t.date >= e.date:
+                continue
+            held = held * t.quantity if t.side == "split" else held + (t.quantity if t.side == "buy" else -t.quantity)
+        if held > 0:
+            types.setdefault(e.ticker, suggest_type(e.ticker))
+            new_trades.append(Trade(e.ticker, types[e.ticker], "split", e.date, (held + e.quantity) / held, ZERO, ZERO))
+
+    for i in sorted(parsed.incomes, key=lambda i: i.date):
+        dup = take(seen_incomes, _income_key(i.ticker, i.kind, i.date, i.amount))
+        duplicates += dup
+        rows.append(B3Row(date=i.date, kind=i.kind, ticker=i.ticker, quantity=None, price=None, amount=i.amount,
+                          duplicate=dup))
+        if not dup:
+            new_incomes.append(StockIncome(workspace_id=ws, created_by=ctx.user.id, ticker=i.ticker, kind=i.kind,
+                                           date=i.date, amount=i.amount, note="B3"))
+
+    error = None
+    try:
+        _check_holdings([*map(_to_trade, existing), *new_trades])
+    except InvalidInput as exc:
+        error = (f"{exc.message} Importe antes a planilha de negociação do período anterior "
+                 "(ou lance a compra à mão) e tente de novo.")
+
+    imported = False
+    if not dry_run:
+        if error:
+            raise InvalidInput(error)
+        for t in new_trades:
+            session.add(StockTrade(workspace_id=ws, created_by=ctx.user.id, ticker=t.ticker, asset_type=t.asset_type,
+                                   side=t.side, date=t.date, quantity=t.quantity.quantize(Decimal("0.000001")),
+                                   price=t.price, fees=ZERO, note="B3"))
+        session.add_all(new_incomes)
+        await session.flush()
+        imported = True
+
+    rows.sort(key=lambda r: r.date, reverse=True)
+    return B3ImportOut(
+        file_kind=parsed.kind, new_trades=len(new_trades), new_incomes=len(new_incomes), duplicates=duplicates,
+        ignored=parsed.ignored, rows=rows[:200], error=error, imported=imported,
     )
