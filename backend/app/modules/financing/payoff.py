@@ -127,7 +127,13 @@ def simulate(f, state: State, *, extra: Decimal = ZERO, fgts: tuple[Decimal, Dec
                 amount += fgts_balance
                 fgts_balance = ZERO
             fgts_balance += fgts_deposit
+        if invest_rate_annual is None:
+            amount += spare
+        amount = min(amount, current.balance)
+        if amount > CENT:
+            _, current = engine.run(current, extras=[Extra(end, amount, "term")], until=end, **params)
         if invest_rate_annual is not None:
+            # FGTS (se houver) já abateu o saldo; a sobra do mês vai para o investimento.
             gain = pot * pot_rate
             earnings += gain
             pot += gain + spare
@@ -135,11 +141,6 @@ def simulate(f, state: State, *, extra: Decimal = ZERO, fgts: tuple[Decimal, Dec
                 pot -= current.balance
                 current = State(ZERO, 0, current.next_due, current.next_number)
                 break
-        else:
-            amount += spare
-        amount = min(amount, current.balance)
-        if amount > CENT:
-            _, current = engine.run(current, extras=[Extra(end, amount, "term")], until=end, **params)
     return end, months, q(charges), q(earnings)
 
 
@@ -173,6 +174,9 @@ def compare(f, state: State, extra: Decimal, selic: Decimal, ir_pct: Decimal,
         if extra > 0:
             out.append(_scenario("fgts_amortize", "FGTS + amortizar todo mês", "As duas estratégias juntas.",
                                  simulate(f, state, extra=extra, fgts=fgts, budget=budget)))
+            out.append(_scenario("fgts_invest", "FGTS + juntar na Selic e quitar",
+                                 "O FGTS amortiza a cada 2 anos e o extra fica rendendo até dar para quitar.",
+                                 simulate(f, state, extra=extra, fgts=fgts, invest_rate_annual=net, budget=budget)))
     return out
 
 
