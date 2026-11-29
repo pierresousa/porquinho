@@ -51,6 +51,8 @@ class SplitExpense(UUIDPkMixin, TimestampMixin, Base):
     amount: Mapped[Decimal] = mapped_column(Numeric(14, 2))
     date: Mapped[dt.date] = mapped_column(Date)
     among: Mapped[list] = mapped_column(JSON)  # ids das partes que dividem esta despesa
+    # Veio de um lançamento do extrato ("Dividir"): evita lançar duas vezes.
+    transaction_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("transactions.id", ondelete="SET NULL"))
     created_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
 
 

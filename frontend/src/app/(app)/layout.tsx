@@ -6,6 +6,7 @@ import { useEffect, type ReactNode } from "react";
 import { BottomNav, MobileTopBar } from "@/components/layout/mobile-nav";
 import { Sidebar } from "@/components/layout/sidebar";
 import { TermsBanner } from "@/components/settings/privacy-cards";
+import { QuickAdd } from "@/components/transactions/quick-add";
 import { Splash } from "@/components/splash";
 import { useAuth } from "@/lib/auth-context";
 
@@ -33,6 +34,7 @@ export default function AppLayout({ children }: { children: ReactNode }) {
           {children}
         </main>
       </div>
+      <QuickAdd />
       <BottomNav />
     </div>
   );

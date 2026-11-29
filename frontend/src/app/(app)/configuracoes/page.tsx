@@ -7,6 +7,7 @@ import { CategorizationCard } from "@/components/settings/categorization-card";
 import { GroupManageCard } from "@/components/settings/group-manage-card";
 import { GroupsCard } from "@/components/settings/groups-card";
 import { PrivacyCard, ProfileCard, SessionsCard } from "@/components/settings/privacy-cards";
+import { PushCard } from "@/components/settings/push-card";
 import { DataCard, PasswordCard } from "@/components/settings/security-data-card";
 import { PageHeader } from "@/components/ui";
 import { useAuth, workspaceLabel } from "@/lib/auth-context";
@@ -35,6 +36,7 @@ export default function SettingsPage() {
         <PasswordCard />
 
         <ProfileCard />
+        <PushCard />
         <SessionsCard />
         <PrivacyCard />
 

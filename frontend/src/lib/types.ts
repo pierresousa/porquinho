@@ -846,6 +846,7 @@ export interface SplitDetail extends SplitSummary {
     paid_by_name: string;
     among: string[];
     split_all: boolean;
+    transaction_id?: string | null;
     shares: Record<string, string>;
     created_by_name: string | null;
     can_delete: boolean;
@@ -1024,4 +1025,12 @@ export interface TaxReport {
   darf_total: string;
   exempt_profit_total: string;
   notes: string[];
+}
+
+export interface MemberSpending {
+  user_id: string | null;
+  name: string;
+  expense: string;
+  income: string;
+  share: string;
 }

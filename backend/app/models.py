@@ -15,6 +15,7 @@ from app.modules.goals.models import SavingsGoal
 from app.modules.insights.models import CategoryBudget
 from app.modules.investments.models import EmergencyReserve, ReserveMovement
 from app.modules.planning.models import BillSuggestionDismissal, RecurringBill
+from app.modules.push.models import AppSecret, PushSubscription
 from app.modules.reminders.models import NotificationLog
 from app.modules.salary.models import SalaryPromise
 from app.modules.splits.models import SplitExpense, SplitGroup, SplitInvite, SplitParticipant, SplitPayment
@@ -24,6 +25,7 @@ from app.modules.wealth.models import NetWorthSnapshot
 from app.modules.workspaces.models import Workspace, WorkspaceInvite, WorkspaceMember
 
 __all__ = [
+    "AppSecret",
     "BillSuggestionDismissal",
     "CategoryBudget",
     "Base",
@@ -42,6 +44,7 @@ __all__ = [
     "MarketPrice",
     "NetWorthSnapshot",
     "NotificationLog",
+    "PushSubscription",
     "PasswordResetToken",
     "RecurringBill",
     "RefreshToken",

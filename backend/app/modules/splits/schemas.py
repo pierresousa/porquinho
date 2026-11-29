@@ -39,6 +39,7 @@ class ExpenseIn(BaseModel):
     paid_by: uuid.UUID | None = None  # padrão: a parte de quem lança
     # None (ou todas as partes) = "todos", inclusive quem entrar depois.
     among: list[uuid.UUID] | None = None
+    transaction_id: uuid.UUID | None = None  # lançamento do extrato que originou a despesa
 
 
 class PaymentIn(BaseModel):
@@ -76,6 +77,7 @@ class ExpenseOut(BaseModel):
     paid_by_name: str
     among: list[uuid.UUID]
     split_all: bool  # dividida entre todos (inclusive quem entra depois)
+    transaction_id: uuid.UUID | None = None
     shares: dict[uuid.UUID, Decimal]
     created_by_name: str | None
     can_delete: bool

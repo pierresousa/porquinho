@@ -81,6 +81,10 @@ export default function PrivacyPage() {
           lançamentos).
         </li>
         <li>
+          Se você ativar as notificações num aparelho, o endereço de entrega que o navegador gera (do serviço de
+          notificações do Google, Apple ou Mozilla). Ele não identifica você e é apagado ao desativar.
+        </li>
+        <li>
           No seu navegador: um cookie de sessão (para manter você conectado) e duas preferências no armazenamento local
           (o espaço escolhido e a moeda da aba de cripto). Não usamos cookies de anúncio nem de rastreamento.
         </li>

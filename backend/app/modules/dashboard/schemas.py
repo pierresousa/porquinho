@@ -1,3 +1,4 @@
+import uuid
 import datetime as dt
 from decimal import Decimal
 from typing import Literal
@@ -60,3 +61,11 @@ class DashboardOut(BaseModel):
     by_category: list[CategorySlice]
     monthly: list[MonthPoint]
     daily: list[DayPoint]
+
+
+class MemberSpending(BaseModel):
+    user_id: uuid.UUID | None
+    name: str
+    expense: Decimal
+    income: Decimal
+    share: Decimal  # fatia das despesas (0–1)

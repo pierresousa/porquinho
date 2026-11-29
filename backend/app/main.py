@@ -27,6 +27,7 @@ from app.modules.reports.router import router as reports_router
 from app.modules.goals.router import router as goals_router
 from app.modules.wealth.router import router as wealth_router
 from app.modules.insights.router import router as insights_router
+from app.modules.push.router import router as push_router
 from app.modules.reminders.router import router as reminders_router
 from app.modules.splits.router import invites_router as split_invites_router
 from app.modules.splits.router import router as splits_router
@@ -144,6 +145,7 @@ api.include_router(insights_router)
 api.include_router(reminders_router)
 api.include_router(goals_router)
 api.include_router(wealth_router)
+api.include_router(push_router)
 api.include_router(split_invites_router)
 
 app.include_router(api)
