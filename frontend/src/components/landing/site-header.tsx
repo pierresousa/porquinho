@@ -9,9 +9,11 @@ export function SiteHeader() {
   const { status } = useAuth();
   return (
     <header className="mx-auto flex w-full max-w-6xl items-center gap-4 px-5 py-5 sm:px-8">
-      <Link href="/" className="flex items-center gap-2.5 rounded-lg focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-brand-600">
+      <Link href="/" aria-label="Porquinho Finance, página inicial" className="flex items-center gap-2.5 rounded-lg focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-brand-600">
         <PiggyLogo className="h-9 w-9" />
-        <span className="font-display text-xl font-bold tracking-tight text-plum">Porquinho</span>
+        <span className="font-display text-xl font-bold tracking-tight text-plum">
+          Porquinho <span className="font-semibold text-brand-600">Finance</span>
+        </span>
       </Link>
       <nav className="ml-auto hidden items-center gap-6 text-sm text-plum/75 md:flex" aria-label="Seções">
         <a href="#como-funciona" className="hover:text-plum">Como funciona</a>

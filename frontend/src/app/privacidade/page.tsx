@@ -4,7 +4,8 @@ import { CONTROLLER, Contact, LegalPage } from "@/components/landing/legal-page"
 
 export const metadata: Metadata = {
   title: "Política de privacidade",
-  description: "Quais dados o Porquinho guarda, onde ficam, quem tem acesso e como pedir a exclusão.",
+  description: "Quais dados o Porquinho Finance guarda, onde ficam, quem tem acesso e como pedir a exclusão.",
+  alternates: { canonical: "/privacidade" },
 };
 
 export default function PrivacyPage() {

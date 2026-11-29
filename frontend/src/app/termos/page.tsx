@@ -5,7 +5,8 @@ import { CONTROLLER, Contact, LegalPage } from "@/components/landing/legal-page"
 
 export const metadata: Metadata = {
   title: "Termos de uso",
-  description: "As regras para usar o Porquinho.",
+  description: "As regras para usar o Porquinho Finance.",
+  alternates: { canonical: "/termos" },
 };
 
 export default function TermsPage() {

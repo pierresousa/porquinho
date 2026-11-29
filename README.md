@@ -1,6 +1,8 @@
-# 🐷 Porquinho
+# 🐷 Porquinho Finance
 
 Gestão financeira pessoal, familiar e de investimentos — web responsiva (desktop e celular).
+
+**Acesse:** https://porquinho-finance.vercel.app
 
 | Camada | Stack | Hospedagem (free) |
 |---|---|---|
@@ -344,3 +346,11 @@ Ao criar models num módulo novo, importe-os em `backend/app/models.py`.
 | ✅ 19 | Objetivos com prazo |
 | ✅ 20 | xpub, custo real cripto, patrimônio total e Imposto de Renda |
 | ✅ 21 | Quem gastou, dividir pelo extrato, lançamento rápido e notificações |
+
+## SEO
+
+- Endereço público em `NEXT_PUBLIC_SITE_URL` (padrão `https://porquinho-finance.vercel.app`): usado em
+  metadados, `sitemap.xml`, `robots.txt` e na imagem de compartilhamento (`/opengraph-image`).
+- Telas com login, convites e redefinição de senha ficam fora dos buscadores (`robots.txt` + `X-Robots-Tag`).
+- Google Search Console: verifique o domínio com a variável `NEXT_PUBLIC_GOOGLE_SITE_VERIFICATION` (o código
+  da meta tag) na Vercel e envie `https://porquinho-finance.vercel.app/sitemap.xml`.
