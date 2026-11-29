@@ -79,6 +79,20 @@ class ProjectionMonth(BaseModel):
     meets_goal: bool | None
 
 
+class DayToDayOut(BaseModel):
+    """Como os gastos do dia a dia foram calculados (médias mensais)."""
+
+    total: Decimal  # todas as despesas
+    installments: Decimal  # parcelas de compras encontradas
+    bills: Decimal  # contas fixas encontradas nos extratos
+    financing: Decimal  # prestações encontradas nos extratos
+    day_to_day: Decimal
+    bills_found: list[str]
+    bills_missing: list[str]  # cadastradas, mas não achadas nos extratos
+    financing_found: list[str]
+    financing_missing: list[str]
+
+
 class ProjectionBaseline(BaseModel):
     average_expense: Decimal  # média dos últimos meses completos, sem parcelas
     average_income: Decimal
@@ -88,6 +102,7 @@ class ProjectionBaseline(BaseModel):
     variable_estimate: Decimal
     variable_source: Literal["auto", "manual"]
     goal_pct: Decimal | None
+    day_to_day: DayToDayOut | None = None
 
 
 class ProjectionOut(BaseModel):

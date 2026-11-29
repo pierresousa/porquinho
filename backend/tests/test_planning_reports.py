@@ -60,22 +60,30 @@ async def test_projection_combines_everything(client, auth):
               "start_month": _month(-3).isoformat()},
         headers=auth,
     )
-    # Média de gastos (sem parcelas) = 5.000 nos 3 meses completos anteriores.
+    # 5.000/mês nos 3 meses completos: aluguel, academia e moto (que a projeção conta à parte)
+    # e 1.833,81 de gastos do dia a dia.
     for offset in (-3, -2, -1):
-        await _tx(client, auth, acc, _month(offset).replace(day=10), "-5000.00", "expense")
+        month = _month(offset)
+        await _tx(client, auth, acc, month.replace(day=10), "-2000.00", "expense", "PIX ALUGUEL")
+        await _tx(client, auth, acc, month.replace(day=6), "-100.00", "expense", "SMARTFIT")
+        await _tx(client, auth, acc, month.replace(day=11), "-1066.19", "expense", "DEB AUT FINANC")
+        await _tx(client, auth, acc, month.replace(day=20), "-1833.81", "expense", "MERCADO")
     # Parcela 1/3 no mês passado → 2 parcelas: mês atual e próximo.
     await _tx(client, auth, acc, _month(-1).replace(day=3), "-300.00", "expense", "Sofá",
               installment_no=1, installment_total=3)
-    await client.post(f"{API}/bills", json={"description": "Aluguel", "amount": "2000.00"}, headers=auth)
+    await client.post(f"{API}/bills", json={"description": "Aluguel", "amount": "2000.00", "day_of_month": 10},
+                      headers=auth)
     await client.post(
         f"{API}/bills",
-        json={"description": "Academia", "amount": "100.00", "end_month": _month(2).isoformat()},
+        json={"description": "Academia", "amount": "100.00", "day_of_month": 5, "end_month": _month(2).isoformat()},
         headers=auth,
     )
+    await client.post(f"{API}/bills", json={"description": "Seguro", "amount": "50.00", "day_of_month": 25,
+                                            "end_month": _month(0).isoformat()}, headers=auth)
     await client.post(
         f"{API}/financings",
         json={"name": "Moto", "principal": "12000.00", "annual_rate": "12", "term_months": 12,
-              "first_due": _month(1).replace(day=10).isoformat()},
+              "first_due": _month(-3).replace(day=10).isoformat()},
         headers=auth,
     )
 
@@ -85,8 +93,13 @@ async def test_projection_combines_everything(client, auth):
     base = data["baseline"]
     assert base["average_expense"] == "5000.00" and base["months_used"] == 3
     assert base["bills_monthly"] == "2100.00" and base["financing_monthly"] == "1066.19"
-    # 5.000 − 2.100 − 1.066,19 de gastos do dia a dia
+    # Cada conta e prestação foi achada no extrato e saiu da média; o que sobra é o dia a dia.
     assert base["variable_estimate"] == "1833.81" and base["variable_source"] == "auto"
+    d2d = base["day_to_day"]
+    assert (d2d["total"], d2d["installments"], d2d["bills"], d2d["financing"]) == (
+        "5100.00", "100.00", "2100.00", "1066.19")
+    assert d2d["bills_found"] == ["Academia", "Aluguel"] and d2d["financing_found"] == ["Moto"]
+    assert d2d["bills_missing"] == ["Seguro"]  # cadastrada, mas sem lançamento parecido: não sai da média
 
     m1, m2, m3 = data["months"][:3]
     assert m1["month"] == _month(1).strftime("%Y-%m")
