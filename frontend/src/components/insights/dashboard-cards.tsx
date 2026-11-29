@@ -5,7 +5,7 @@ import Link from "next/link";
 import { BudgetBar } from "@/components/insights/budget-bar";
 import { Card } from "@/components/ui";
 import { formatBRL } from "@/lib/format";
-import { useAnomalies, useBudgets, useMonthClose } from "@/lib/queries";
+import { useAnomalies, useBudgets, useMonthClose, useMonthReview } from "@/lib/queries";
 
 /** Orçamentos do mês atual, os mais apertados primeiro. */
 export function BudgetsSummaryCard({ month }: { month: string }) {
@@ -78,6 +78,24 @@ export function MonthCloseBanner({ month }: { month: string }) {
         <p className="font-semibold">{data.headline}</p>
       </div>
       <span className="shrink-0 rounded-full bg-white/15 px-3 py-1 text-sm font-medium">Ver resumo</span>
+    </Link>
+  );
+}
+
+/** Atalho para a revisão do mês quando há pendências. */
+export function ReviewNudge({ month }: { month: string }) {
+  const { data } = useMonthReview(month);
+  if (!data) return null;
+  const parts = [
+    data.uncategorized_count > 0 && `${data.uncategorized_count} sem categoria`,
+    data.duplicates.length > 0 && `${data.duplicates.length} possível(is) duplicata(s)`,
+    data.bill_suggestions_count > 0 && `${data.bill_suggestions_count} conta(s) fixa(s) sugerida(s)`,
+  ].filter(Boolean);
+  if (parts.length === 0) return null; // extratos pendentes já aparecem nos lembretes
+  return (
+    <Link href="/revisao" className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-zinc-200 bg-white px-4 py-3 text-sm shadow-sm hover:bg-zinc-50">
+      <span className="text-zinc-700">Revisão do mês: {parts.join(", ")}.</span>
+      <span className="font-medium text-brand-600">Revisar</span>
     </Link>
   );
 }

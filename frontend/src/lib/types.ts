@@ -1161,3 +1161,26 @@ export interface CardOverview {
   available: string | null;
   future_share: string | null;
 }
+
+export interface ReviewTx {
+  id: string;
+  date: string;
+  description: string;
+  amount: string;
+  kind: TransactionKind;
+  account: string;
+  imported: boolean;
+}
+
+export interface MonthReview {
+  month: string;
+  uncategorized_count: number;
+  uncategorized: ReviewTx[];
+  duplicates: { key: string; a: ReviewTx; b: ReviewTx }[];
+  bill_suggestions: { key: string; description: string; amount: string; day_of_month: number }[];
+  bill_suggestions_count: number;
+  statements: { account_id: string; account_name: string; text: string }[];
+  previous_month: string;
+  previous_headline: string | null;
+  open_items: number;
+}

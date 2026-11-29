@@ -82,3 +82,49 @@ class MonthCloseOut(BaseModel):
     budgets_kept: int
     budgets_over: list[BudgetOut]
     headline: str
+
+
+class ReviewTx(BaseModel):
+    id: uuid.UUID
+    date: dt.date
+    description: str
+    amount: Decimal
+    kind: str
+    account: str
+    imported: bool
+
+
+class DuplicatePair(BaseModel):
+    key: str
+    a: ReviewTx
+    b: ReviewTx
+
+
+class ReviewBill(BaseModel):
+    key: str
+    description: str
+    amount: Decimal
+    day_of_month: int
+
+
+class ReviewStatement(BaseModel):
+    account_id: uuid.UUID
+    account_name: str
+    text: str
+
+
+class ReviewOut(BaseModel):
+    month: str
+    uncategorized_count: int
+    uncategorized: list[ReviewTx]
+    duplicates: list[DuplicatePair]
+    bill_suggestions: list[ReviewBill]
+    bill_suggestions_count: int
+    statements: list[ReviewStatement]
+    previous_month: str
+    previous_headline: str | None
+    open_items: int  # quantos dos quatro blocos ainda têm pendência
+
+
+class DismissDuplicateIn(BaseModel):
+    key: str

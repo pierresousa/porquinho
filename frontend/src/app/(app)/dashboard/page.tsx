@@ -6,7 +6,7 @@ import { useState } from "react";
 import { CategoryBreakdown } from "@/components/dashboard/category-breakdown";
 import { GoalCard } from "@/components/dashboard/goal-card";
 import { MembersCards } from "@/components/dashboard/members-card";
-import { AnomaliesCard, BudgetsSummaryCard, MonthCloseBanner } from "@/components/insights/dashboard-cards";
+import { AnomaliesCard, BudgetsSummaryCard, MonthCloseBanner, ReviewNudge } from "@/components/insights/dashboard-cards";
 import { RemindersCard } from "@/components/insights/reminders-card";
 import { MonthlyChart } from "@/components/dashboard/monthly-chart";
 import { PaceChart } from "@/components/dashboard/pace-chart";
@@ -59,6 +59,7 @@ export default function DashboardPage() {
 
       {isCurrent && <RemindersCard />}
       {isCurrent && now.getDate() <= 10 && <MonthCloseBanner month={lastMonthKey} />}
+      {isCurrent && <ReviewNudge month={currentKey} />}
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         {stats.map((stat) => (

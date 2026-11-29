@@ -133,6 +133,12 @@ export const CardIcon = (p: IconProps) => (
   </Icon>
 );
 
+export const CheckListIcon = (p: IconProps) => (
+  <Icon {...p}>
+    <path d="m4 6.5 1.5 1.5L8.5 5M4 13.5l1.5 1.5 3-3M11.5 7h8.5M11.5 14h8.5M4 19.5h16" />
+  </Icon>
+);
+
 export const ChevronDownIcon = (p: IconProps) => (
   <Icon {...p}>
     <path d="m6 9 6 6 6-6" />
