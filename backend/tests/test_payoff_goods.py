@@ -14,6 +14,7 @@ def test_amortizing_beats_selic_when_financing_costs_more():
     s = {x.key: x for x in payoff.compare(sac, state, D("1000"), D("15"), D("15"), (D("20000"), D("560")))}
     assert s["amortize"].months < s["base"].months and s["amortize"].net_cost < s["invest"].net_cost
     assert s["fgts_amortize"].months < s["amortize"].months < s["fgts"].months < s["base"].months
+    assert s["fgts_invest"].months < s["invest"].months  # o FGTS ajuda a quitar antes
     assert "Amortizar costuma ganhar" in payoff.verdict(sac, D("15"), D("15"))
 
     cheap = SimpleNamespace(system="price", annual_rate=D("9"), index_monthly_pct=D("0"), monthly_fees=D("0"))
@@ -38,7 +39,7 @@ async def test_payoff_endpoint_fgts_down_payment_and_goods(client, auth):
     assert resp.status_code == 200, resp.text
     data = resp.json()
     keys = [s["key"] for s in data["scenarios"]]
-    assert keys == ["base", "amortize", "invest", "fgts", "fgts_amortize"]
+    assert keys == ["base", "amortize", "invest", "fgts", "fgts_amortize", "fgts_invest"]
     assert data["selic_source"] == "manual" and data["fgts_balance"] == "25000.00"
     assert sum(s["best"] for s in data["scenarios"]) == 1
     assert all(s["months_saved"] > 0 for s in data["scenarios"][1:])

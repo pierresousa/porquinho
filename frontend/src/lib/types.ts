@@ -1043,7 +1043,7 @@ export interface MemberSpending {
 }
 
 export interface PayoffScenario {
-  key: "base" | "amortize" | "invest" | "fgts" | "fgts_amortize";
+  key: "base" | "amortize" | "invest" | "fgts" | "fgts_amortize" | "fgts_invest";
   title: string;
   note: string;
   end: string | null;

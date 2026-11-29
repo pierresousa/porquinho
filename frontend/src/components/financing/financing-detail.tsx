@@ -229,8 +229,8 @@ function PayoffCard({ f }: { f: Detail }) {
     <Card>
       <h2 className="text-base font-semibold">Quitar mais cedo</h2>
       <p className="mt-0.5 text-sm text-zinc-500">
-        Compara, com o mesmo dinheiro saindo do bolso: amortizar todo mês, juntar na Selic e quitar de uma vez, e usar o
-        FGTS a cada 2 anos.
+        Compara, com o mesmo dinheiro saindo do bolso: amortizar todo mês, juntar na Selic e quitar de uma vez, usar o
+        FGTS a cada 2 anos e as combinações com o FGTS.
       </p>
       <div className="mt-3 grid gap-3 sm:grid-cols-3">
         <Field id="po-extra" label="Quanto a mais por mês (R$)" inputMode="decimal" placeholder="0,00" value={extra}
