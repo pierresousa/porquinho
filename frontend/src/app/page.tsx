@@ -13,7 +13,7 @@ export const metadata: Metadata = {
     "Envie o extrato do Itaú, Nubank ou Inter e veja para onde vai o seu dinheiro, quanto sobra no mês e quanto cabe naquela compra. Para você, para a família e para seus investimentos.",
 };
 
-const BANKS = ["Itaú", "Nubank", "Inter", "Sicoob", "Caixa"];
+const BANKS = ["Itaú", "Nubank", "Inter", "Bradesco", "Banco do Brasil", "Santander", "C6", "Sicoob", "Caixa"];
 
 const STEPS = [
   {

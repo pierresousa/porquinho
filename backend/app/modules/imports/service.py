@@ -54,7 +54,9 @@ from app.shared.errors import (
 MAX_UPLOAD_BYTES = 5 * 1024 * 1024
 MANUAL_DAYS = 2  # tolerância de data entre lançamento manual e o do extrato
 CENT = Decimal("0.01")
-INSTITUTION_LABEL = {"nubank": "Nubank", "itau": "Itaú", "inter": "Inter", "other": "outro banco"}
+INSTITUTION_LABEL = {"nubank": "Nubank", "itau": "Itaú", "inter": "Inter", "bradesco": "Bradesco",
+                     "bb": "Banco do Brasil", "santander": "Santander", "c6": "C6", "sicoob": "Sicoob",
+                     "caixa": "Caixa", "other": "outro banco"}
 
 
 # ------------------------------------------------------------------ upload

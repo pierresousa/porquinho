@@ -97,7 +97,8 @@ def add_months(day: dt.date, months: int) -> dt.date:
 def checking_kind(description: str, amount: Decimal) -> str:
     """Tipo de um lançamento de conta corrente a partir da descrição e do sinal."""
     n = normalize(description)
-    if "pagamento de fatura" in n or "fatura paga" in n or "pagto fatura" in n:
+    if ("pagamento de fatura" in n or "fatura paga" in n or "pagto fatura" in n
+            or re.search(r"\b(pagto|pgto|pag|pagamento) (de )?(cartao|fat)\b", n)):
         return "card_payment"
     if re.search(r"\b(aplicacao|resgate|aplic aut|rdb|cdb|poupanca|caixinha)\b", n):
         return "transfer"

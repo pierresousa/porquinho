@@ -1,13 +1,14 @@
 """Detecta banco/formato do arquivo e chama o leitor certo."""
 
-from app.modules.imports.parsing import inter, itau, nubank, ofx
+from app.modules.imports.parsing import banks, inter, itau, nubank, ofx
 from app.modules.imports.parsing.pdf import column_blocks, page_texts, with_pdf
 from app.modules.imports.parsing.text import normalize
 from app.modules.imports.parsing.types import ParsedStatement, StatementError
 
 SUPPORTED_HINT = (
     "Hoje aceitamos: Nubank (CSV e PDF da conta e da fatura), Itaú (PDF do extrato e da "
-    "fatura), Inter (PDF e CSV da conta, PDF da fatura) e arquivos OFX de qualquer banco."
+    "fatura), Inter (PDF e CSV da conta, PDF da fatura), C6 (CSV da fatura) e OFX de qualquer banco "
+    "(Bradesco, Banco do Brasil, Santander, C6, Sicoob, Caixa…)."
 )
 
 
@@ -66,6 +67,8 @@ def parse_statement(data: bytes, password: str | None = None) -> ParsedStatement
         return ofx.parse_ofx(text)
 
     first_line = text.lstrip("﻿").lstrip().splitlines()[0] if text.strip() else ""
+    if banks.is_c6_card_csv(first_line):
+        return banks.parse_c6_card_csv(text.lstrip("\ufeff").lstrip())
     if nubank.is_card_csv(first_line):
         return nubank.parse_card_csv(text.lstrip("﻿"))
     if nubank.is_checking_csv(first_line):

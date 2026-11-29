@@ -8,7 +8,7 @@ import html
 import re
 from decimal import Decimal, InvalidOperation
 
-from app.modules.imports.parsing import inter, itau, nubank
+from app.modules.imports.parsing import banks, inter, itau, nubank
 from app.modules.imports.parsing.text import checking_kind, collapse, normalize, parse_installment
 from app.modules.imports.parsing.types import ParsedStatement, ParsedTransaction, StatementError
 
@@ -38,7 +38,7 @@ def _institution(text: str) -> str:
         return "itau"
     if bank_id == "77" or "intermedium" in org or "banco inter" in org:
         return "inter"
-    return "other"
+    return banks.institution_from(bank_id, org) or "other"
 
 
 def parse_ofx(text: str) -> ParsedStatement:
@@ -81,7 +81,7 @@ def parse_ofx(text: str) -> ParsedStatement:
                 action = raw_description.split(":")[0].strip() if ":" in raw_description else ""
                 description = f"{action} · {name}" if name and action else inter.clean_description(raw_description)
             else:
-                description = raw_description
+                description = banks.clean_description(raw_description)
             tx = ParsedTransaction(day, amount, description, checking_kind(raw_description, amount))
 
         tx.external_id = (_tag(block, "FITID") or "")[:100] or None
