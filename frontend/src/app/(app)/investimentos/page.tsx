@@ -6,19 +6,23 @@ import { BtcAnalysisPanel } from "@/components/investments/btc-analysis-panel";
 import { CryptoPanel } from "@/components/investments/crypto-panel";
 import { ReservePanel } from "@/components/investments/reserve-panel";
 import { StocksPanel } from "@/components/investments/stocks-panel";
+import { TaxPanel } from "@/components/investments/tax-panel";
+import { WealthPanel } from "@/components/investments/wealth-panel";
 import { PageHeader } from "@/components/ui";
 
-type Tab = "reserva" | "acoes" | "cripto" | "analise";
+type Tab = "patrimonio" | "reserva" | "acoes" | "cripto" | "analise" | "ir";
 
 const TABS: { id: Tab; label: string; badge?: string }[] = [
+  { id: "patrimonio", label: "Patrimônio" },
   { id: "reserva", label: "Reserva" },
   { id: "acoes", label: "Ações" },
   { id: "cripto", label: "Cripto" },
   { id: "analise", label: "Análise BTC" },
+  { id: "ir", label: "Imposto de Renda" },
 ];
 
 export default function InvestmentsPage() {
-  const [tab, setTab] = useState<Tab>("reserva");
+  const [tab, setTab] = useState<Tab>("patrimonio");
 
   return (
     <>
@@ -46,12 +50,14 @@ export default function InvestmentsPage() {
         ))}
       </div>
 
+      {tab === "patrimonio" && <WealthPanel />}
       {tab === "reserva" && <ReservePanel />}
 
       {tab === "acoes" && <StocksPanel />}
 
       {tab === "cripto" && <CryptoPanel />}
       {tab === "analise" && <BtcAnalysisPanel />}
+      {tab === "ir" && <TaxPanel />}
     </>
   );
 }
