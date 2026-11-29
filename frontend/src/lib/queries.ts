@@ -11,6 +11,7 @@ import {
 import { api, toQuery } from "./api";
 import { useAuth } from "./auth-context";
 import type {
+  DueCalendar,
   MonthReview,
   CardOverview,
   CryptoSale,
@@ -974,6 +975,15 @@ export function useBudgets(month: string) {
 export function useAnomalies() {
   const ws = useWorkspaceKey();
   return useQuery({ queryKey: ["anomalies", ws], queryFn: () => api<SpendingAnomaly[]>("/insights/anomalies") });
+}
+
+export function useDueCalendar(month: string) {
+  const ws = useWorkspaceKey();
+  return useQuery({
+    queryKey: ["calendar", ws, month],
+    queryFn: () => api<DueCalendar>(`/calendar${toQuery({ month })}`),
+    placeholderData: keepPreviousData,
+  });
 }
 
 export function useMonthReview(month: string) {
