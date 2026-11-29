@@ -11,6 +11,7 @@ import {
 import { api, toQuery } from "./api";
 import { useAuth } from "./auth-context";
 import type {
+  GoalsData,
   BillSuggestion,
   ImportReminder,
   BudgetsData,
@@ -917,4 +918,24 @@ export function useSetBudget() {
 
 export function useDeleteBudget() {
   return useBudgetMutation((categoryId: string) => api<void>(`/budgets/${categoryId}`, { method: "DELETE" }));
+}
+
+// ------------------------------------------------------------- objetivos
+
+export function useGoals() {
+  const ws = useWorkspaceKey();
+  return useQuery({ queryKey: ["goals", ws], queryFn: () => api<GoalsData>("/goals") });
+}
+
+/** Toda mutação de objetivo devolve a visão completa atualizada. */
+export function useGoalAction<TInput>(fn: (input: TInput) => Promise<GoalsData | void>) {
+  const ws = useWorkspaceKey();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: fn,
+    onSuccess: (data) => {
+      if (data) qc.setQueryData(["goals", ws], data);
+      else qc.invalidateQueries({ queryKey: ["goals", ws] });
+    },
+  });
 }

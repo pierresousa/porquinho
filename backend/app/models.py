@@ -11,6 +11,7 @@ from app.modules.categorization.models import CategorizationFeedback, Categoriza
 from app.modules.crypto.models import CryptoMovement, CryptoPeriod, CryptoWallet, FxRate, MarketPrice
 from app.modules.financing.models import Financing, FinancingEntry
 from app.modules.imports.models import ImportBatch
+from app.modules.goals.models import SavingsGoal
 from app.modules.insights.models import CategoryBudget
 from app.modules.investments.models import EmergencyReserve, ReserveMovement
 from app.modules.planning.models import BillSuggestionDismissal, RecurringBill
@@ -44,6 +45,7 @@ __all__ = [
     "RefreshToken",
     "ReserveMovement",
     "SalaryPromise",
+    "SavingsGoal",
     "SplitExpense",
     "SplitGroup",
     "SplitInvite",

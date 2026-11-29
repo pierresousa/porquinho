@@ -968,3 +968,26 @@ export interface ImportReminder {
   kind: "card" | "checking";
   text: string;
 }
+
+export interface SavingsGoal {
+  id: string;
+  name: string;
+  icon: string | null;
+  target_amount: string;
+  target_date: string;
+  saved_amount: string;
+  remaining: string;
+  progress: string;
+  months_left: number;
+  monthly_needed: string;
+  status: "achieved" | "on_track" | "late" | "overdue";
+  achieved_at: string | null;
+}
+
+export interface GoalsData {
+  goals: SavingsGoal[];
+  monthly_needed: string;
+  projected_surplus: string | null;
+  fits: "yes" | "tight" | "no" | null;
+  text: string;
+}

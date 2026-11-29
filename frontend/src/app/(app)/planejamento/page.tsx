@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 
 import { FinancingPanel } from "@/components/financing/financing-panel";
+import { GoalsPanel } from "@/components/goals/goals-panel";
 import { BudgetsPanel } from "@/components/insights/budgets-panel";
 import { BillSuggestionsCard } from "@/components/planning/bill-suggestions-card";
 import { BillsCard } from "@/components/planning/bills-card";
@@ -11,10 +12,11 @@ import { PromisesCard } from "@/components/simulator/promises-card";
 import { SimulatorPanel } from "@/components/simulator/simulator-panel";
 import { PageHeader } from "@/components/ui";
 
-type Tab = "projecao" | "orcamentos" | "contas" | "financiamentos" | "simulador";
+type Tab = "projecao" | "objetivos" | "orcamentos" | "contas" | "financiamentos" | "simulador";
 
 const TABS: { id: Tab; label: string }[] = [
   { id: "projecao", label: "Projeção" },
+  { id: "objetivos", label: "Objetivos" },
   { id: "orcamentos", label: "Orçamentos" },
   { id: "contas", label: "Contas fixas e renda" },
   { id: "financiamentos", label: "Financiamentos" },
@@ -37,7 +39,7 @@ export default function PlanningPage() {
 
   return (
     <>
-      <PageHeader title="Planejamento" subtitle="O que vem pela frente: renda, limites, contas, parcelas e financiamentos." />
+      <PageHeader title="Planejamento" subtitle="O que vem pela frente: objetivos, limites, contas, parcelas e financiamentos." />
 
       <div role="tablist" aria-label="Planejamento" className="relative mb-4 flex gap-1 overflow-x-auto rounded-xl bg-zinc-100 p-1 sm:w-fit">
         {TABS.map((t) => (
@@ -57,6 +59,7 @@ export default function PlanningPage() {
       </div>
 
       {tab === "projecao" && <ProjectionPanel onGoTo={go} />}
+      {tab === "objetivos" && <GoalsPanel />}
       {tab === "orcamentos" && <BudgetsPanel />}
       {tab === "contas" && (
         <div className="grid gap-4 lg:grid-cols-2">
