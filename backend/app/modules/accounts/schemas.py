@@ -1,8 +1,10 @@
+import datetime as dt
 import uuid
 from datetime import datetime
+from decimal import Decimal
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, StringConstraints
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
 AccountType = Literal["checking", "credit_card", "cash"]
 Institution = Literal["nubank", "itau", "inter", "other"]
@@ -37,3 +39,33 @@ class AccountOut(BaseModel):
     institution: Institution
     owner: OwnerRef | None = None
     archived_at: datetime | None
+
+
+class BalanceIn(BaseModel):
+    date: dt.date
+    amount: Annotated[Decimal, Field(max_digits=14, decimal_places=2)]  # pode ser negativo (cheque especial)
+
+
+class SnapshotOut(BaseModel):
+    id: uuid.UUID
+    date: dt.date
+    amount: Decimal
+    source: Literal["manual", "statement"]
+
+
+class GapOut(BaseModel):
+    date_from: dt.date
+    date_to: dt.date
+    expected: Decimal
+    reported: Decimal
+    diff: Decimal
+    text: str
+
+
+class AccountBalanceOut(BaseModel):
+    account_id: uuid.UUID
+    account_name: str
+    estimate: Decimal | None  # saldo estimado em ``as_of``
+    as_of: dt.date | None
+    snapshots: list[SnapshotOut]
+    gaps: list[GapOut]

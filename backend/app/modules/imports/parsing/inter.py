@@ -29,6 +29,7 @@ from app.modules.imports.parsing.types import ParsedStatement, ParsedTransaction
 
 LONG_DATE = r"(\d{1,2}) de ([A-Za-zçÇ]{3,})\.?(?: de)? (\d{4})"
 _DAY_HEADER = re.compile(rf"^{LONG_DATE}\b.*saldo do dia", re.IGNORECASE)
+_DAY_BALANCE = re.compile(rf"saldo do dia:?\s*(-?)\s*R\$ ?(-?)\s*({BR_AMOUNT})", re.IGNORECASE)
 _CHECKING_ROW = re.compile(rf"^(.+?)\s+(-?)R\$ ?({BR_AMOUNT})\s+-?R\$ ?{BR_AMOUNT}$")
 _CARD_ROW = re.compile(rf"^{LONG_DATE}\s+(.+?)\s+(?:-\s+)?(\+\s*)?R\$ ?({BR_AMOUNT})$")
 _PERIOD = re.compile(r"Per[ií]odo:?\s*(\d{2}/\d{2}/\d{4})\s*a\s*(\d{2}/\d{2}/\d{4})", re.IGNORECASE)
@@ -72,10 +73,15 @@ def parse_checking_pdf(pages: list[str]) -> ParsedStatement:
     period = _PERIOD.search(text)
     txs: list[ParsedTransaction] = []
     day: dt.date | None = None
+    balances: dict[dt.date, Decimal] = {}
     for line in (collapse(x) for x in text.splitlines()):
         header = _DAY_HEADER.match(line)
         if header:
             day = _long_date(*header.groups())
+            saldo = _DAY_BALANCE.search(line)
+            if day and saldo:
+                value = parse_br_amount(saldo.group(3))
+                balances[day] = -value if "-" in (saldo.group(1) + saldo.group(2)) else value
             continue
         if day is None:
             continue
@@ -91,10 +97,12 @@ def parse_checking_pdf(pages: list[str]) -> ParsedStatement:
         txs.append(ParsedTransaction(day, amount, clean_description(raw), checking_kind(raw, amount)))
     if not txs:
         raise StatementError("Não encontrei lançamentos neste extrato do Inter.")
+    last = max(balances) if balances else None
     return ParsedStatement(
         "inter", "checking", "pdf", txs,
         _br_date(period.group(1)) if period else min(t.date for t in txs),
         _br_date(period.group(2)) if period else max(t.date for t in txs),
+        balance=(last, balances[last]) if last else None,
     )
 
 

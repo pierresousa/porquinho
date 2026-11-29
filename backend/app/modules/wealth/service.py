@@ -17,6 +17,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.deps import WorkspaceContext
+from app.modules.accounts import balances as account_balances
 from app.modules.crypto import service as crypto
 from app.modules.financing import service as financing
 from app.modules.investments import service as reserve
@@ -95,7 +96,10 @@ async def overview(session: AsyncSession, ctx: WorkspaceContext, today: dt.date 
     unlinked = [f for f in fins if f.id not in linked]
     paid_value = q(sum((paid_equity(f, balances[f.id]) for f in unlinked), ZERO))
 
-    assets = goods_value + paid_value + reserve_value + stocks_value + crypto_value
+    views = [v for v in await account_balances.workspace_views(session, ws) if v.estimate is not None]
+    cash_value = q(sum((v.estimate for v in views), ZERO))
+
+    assets = goods_value + paid_value + cash_value + reserve_value + stocks_value + crypto_value
     total = q(assets - debts)
     parts = [
         WealthPart(key="goods", label="Bens (imóveis, veículos…)", value=goods_value,
@@ -103,6 +107,8 @@ async def overview(session: AsyncSession, ctx: WorkspaceContext, today: dt.date 
         WealthPart(key="paid", label="Já pago dos financiamentos", value=paid_value,
                    detail=" · ".join(f"{f.name}: entrada {_brl(f.down_payment or ZERO)} + amortizado "
                                      f"{_brl(q(f.principal - balances[f.id]))}" for f in unlinked) or None),
+        WealthPart(key="cash", label="Dinheiro em conta", value=cash_value,
+                   detail=" · ".join(f"{v.account.name}: {_brl(v.estimate)} em {v.as_of:%d/%m}" for v in views) or None),
         WealthPart(key="reserve", label="Reserva de emergência", value=reserve_value),
         WealthPart(key="stocks", label="Ações e FIIs", value=stocks_value,
                    detail=f"{len(st.positions)} ativo(s)" if st.positions else None),
@@ -119,8 +125,8 @@ async def overview(session: AsyncSession, ctx: WorkspaceContext, today: dt.date 
     if snap is None:
         snap = NetWorthSnapshot(workspace_id=ws, month=month)
         session.add(snap)
-    snap.reserve, snap.stocks, snap.crypto, snap.goods, snap.debts, snap.total = (
-        reserve_value, stocks_value, crypto_value, goods_value + paid_value, debts, total)
+    snap.reserve, snap.stocks, snap.crypto, snap.goods, snap.cash, snap.debts, snap.total = (
+        reserve_value, stocks_value, crypto_value, goods_value + paid_value, cash_value, debts, total)
     snap.updated_at = dt.datetime.now(dt.UTC)
     await session.commit()
 
@@ -128,12 +134,13 @@ async def overview(session: AsyncSession, ctx: WorkspaceContext, today: dt.date 
         select(NetWorthSnapshot).where(NetWorthSnapshot.workspace_id == ws).order_by(NetWorthSnapshot.month)
     ))
     points = [
-        WealthPoint(month=h.month.strftime("%Y-%m"), assets=q(h.goods + h.reserve + h.stocks + h.crypto), debts=h.debts,
+        WealthPoint(month=h.month.strftime("%Y-%m"), assets=q(h.goods + h.cash + h.reserve + h.stocks + h.crypto), debts=h.debts,
                     total=h.total)
         for h in history[-24:]
     ]
     change = q(points[-1].total - points[-2].total) if len(points) >= 2 else None
-    notes.append("O saldo das contas correntes não entra: o Porquinho não sabe o saldo inicial de cada conta.")
+    if not views:
+        notes.append("Saldo das contas correntes: informe em Configurações → Contas (opcional).")
     if goods:
         notes.append("Bens entram pelo valor que você informou como \"vale hoje\"; atualize de vez em quando.")
     if unlinked:

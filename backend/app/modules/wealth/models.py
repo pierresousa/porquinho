@@ -23,6 +23,7 @@ class NetWorthSnapshot(UUIDPkMixin, Base):
     stocks: Mapped[Decimal] = mapped_column(MONEY)
     crypto: Mapped[Decimal] = mapped_column(MONEY)
     goods: Mapped[Decimal] = mapped_column(MONEY, default=0, server_default="0")
+    cash: Mapped[Decimal] = mapped_column(MONEY, default=0, server_default="0")
     debts: Mapped[Decimal] = mapped_column(MONEY)
     total: Mapped[Decimal] = mapped_column(MONEY)
     updated_at: Mapped[dt.datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

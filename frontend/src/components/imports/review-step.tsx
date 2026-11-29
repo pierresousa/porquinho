@@ -90,6 +90,8 @@ export function ReviewStep({
         file_sha256: preview.file_sha256,
         period_start: preview.period_start,
         period_end: preview.period_end,
+        balance_date: preview.balance_date ?? null,
+        balance_amount: preview.balance_amount ?? null,
         items: selectedRows.map(({ selected: _s, status: _st, ...item }) => item),
       });
       onDone(result);
@@ -118,6 +120,11 @@ export function ReviewStep({
           {preview.counts.duplicate > 0 && (
             <span className="rounded-full bg-zinc-100 px-2.5 py-1 text-zinc-500">
               {preview.counts.duplicate} já importados
+            </span>
+          )}
+          {preview.balance_amount && preview.balance_date && (
+            <span className="rounded-full bg-sky-50 px-2.5 py-1 text-sky-800">
+              saldo do extrato: {formatBRL(preview.balance_amount)} em {formatShortDate(preview.balance_date)}
             </span>
           )}
           {preview.counts.possible_duplicate > 0 && (

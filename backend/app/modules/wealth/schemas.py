@@ -28,7 +28,7 @@ class WealthAssetOut(WealthAssetIn):
 
 
 class WealthPart(BaseModel):
-    key: Literal["goods", "paid", "reserve", "stocks", "crypto", "debts"]
+    key: Literal["goods", "paid", "cash", "reserve", "stocks", "crypto", "debts"]
     label: str
     value: Decimal
     detail: str | None = None

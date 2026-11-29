@@ -13,13 +13,13 @@ from collections.abc import Sequence
 from decimal import Decimal
 
 from fastapi import Request
-from sqlalchemy import or_, select, update
+from sqlalchemy import delete, or_, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.concurrency import run_in_threadpool
 
 from app.core.deps import WorkspaceContext
-from app.modules.accounts.models import FinancialAccount
+from app.modules.accounts.models import AccountBalance, FinancialAccount
 from app.modules.accounts.service import get_account
 from app.modules.auth.models import User
 from app.modules.categories.models import Category
@@ -231,7 +231,10 @@ async def preview(
         )
 
     counts = Counter(item.status for item in items)
+    balance = statement.balance if account.type in ("checking", "cash") else None
     return ImportPreviewOut(
+        balance_date=balance[0] if balance else None,
+        balance_amount=balance[1] if balance else None,
         account_id=account.id,
         institution=statement.institution,
         statement_kind=statement.statement_kind,
@@ -309,6 +312,9 @@ async def commit(
     )
     session.add(batch)
     await session.flush()
+    if payload.balance_date and payload.balance_amount is not None and account.type in ("checking", "cash"):
+        session.add(AccountBalance(account_id=account.id, date=payload.balance_date, amount=payload.balance_amount,
+                                   source="statement", import_batch_id=batch.id, created_by=ctx.user.id))
 
     book = await categorization.load_book(session, workspace_id)
     created: list[tuple[Transaction, ImportItem]] = []
@@ -406,6 +412,7 @@ async def revert_batch(session: AsyncSession, workspace_id: uuid.UUID, batch_id:
         raise Conflict("Esta importação já foi desfeita.")
     now = dt.datetime.now(dt.UTC)
     batch.reverted_at = now
+    await session.execute(delete(AccountBalance).where(AccountBalance.import_batch_id == batch.id))
     result = await session.execute(
         update(Transaction)
         .where(Transaction.import_batch_id == batch.id, Transaction.deleted_at.is_(None))
