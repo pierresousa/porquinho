@@ -982,6 +982,10 @@ export function useDueCalendar(month: string) {
   return useQuery({
     queryKey: ["calendar", ws, month],
     queryFn: () => api<DueCalendar>(`/calendar${toQuery({ month })}`),
+    placeholderData: keepPreviousData,
+  });
+}
+
 export function useMonthReview(month: string) {
   const ws = useWorkspaceKey();
   return useQuery({

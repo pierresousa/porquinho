@@ -1178,6 +1178,8 @@ export interface DueCalendar {
   month: string;
   events: DueEvent[];
   total_due: string;
+}
+
 export interface ReviewTx {
   id: string;
   date: string;
