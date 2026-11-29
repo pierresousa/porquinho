@@ -1180,6 +1180,8 @@ export interface TagSummary {
   income: string;
   first_date: string;
   last_date: string;
+}
+
 export interface DueEvent {
   key: string;
   date: string;
@@ -1196,6 +1198,8 @@ export interface DueCalendar {
   month: string;
   events: DueEvent[];
   total_due: string;
+}
+
 export interface ReviewTx {
   id: string;
   date: string;
