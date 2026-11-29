@@ -1184,3 +1184,22 @@ export interface MonthReview {
   previous_headline: string | null;
   open_items: number;
 }
+
+export interface B3Import {
+  file_kind: "negociacao" | "movimentacao";
+  new_trades: number;
+  new_incomes: number;
+  duplicates: number;
+  ignored: Record<string, number>;
+  rows: {
+    date: string;
+    kind: "buy" | "sell" | "split" | "bonus" | "dividendo" | "jcp" | "rendimento";
+    ticker: string;
+    quantity: string | null;
+    price: string | null;
+    amount: string | null;
+    duplicate: boolean;
+  }[];
+  error: string | null;
+  imported: boolean;
+}
