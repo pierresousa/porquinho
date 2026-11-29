@@ -12,3 +12,4 @@ pdfplumber>=0.11
 httpx>=0.28
 sentry-sdk[fastapi]>=2.19
 cryptography>=42
+openpyxl>=3.1
