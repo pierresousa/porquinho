@@ -1161,3 +1161,21 @@ export interface CardOverview {
   available: string | null;
   future_share: string | null;
 }
+
+export interface DueEvent {
+  key: string;
+  date: string;
+  kind: "bill" | "card" | "financing" | "darf";
+  title: string;
+  amount: string;
+  status: "paid" | "due" | "past";
+  estimated: boolean;
+  note: string | null;
+  url: string;
+}
+
+export interface DueCalendar {
+  month: string;
+  events: DueEvent[];
+  total_due: string;
+}

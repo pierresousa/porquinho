@@ -29,6 +29,10 @@ export const NAV_ITEMS: NavItem[] = [
   { href: "/relatorios", label: "Relatórios", shortLabel: "Relatórios", icon: ChartBarIcon, mobile: true },
   { href: "/planejamento", label: "Planejamento", shortLabel: "Planejar", icon: CalendarIcon, mobile: true },
   {
+    href: "/calendario", label: "Vencimentos", shortLabel: "Vencimentos", icon: CalendarIcon, mobile: false,
+    hint: "Contas, faturas, prestações e DARF do mês",
+  },
+  {
     href: "/cartoes", label: "Cartões", shortLabel: "Cartões", icon: CardIcon, mobile: false,
     hint: "Faturas, vencimentos e limite",
   },

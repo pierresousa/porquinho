@@ -160,6 +160,16 @@ async def push_daily(session: AsyncSession, today: dt.date | None = None) -> int
         items: list[tuple[str, str, str, str]] = [
             (f"push:{r.key}", "Hora de importar", r.text, "/importar") for r in await pending(session, workspace.id, today)
         ]
+        # Véspera de vencimento: contas fixas, faturas, prestações e DARF que vencem amanhã.
+        from app.modules.calendar import service as due_calendar
+
+        tomorrow = today + dt.timedelta(days=1)
+        for e in await due_calendar.events(session, workspace.id, tomorrow, tomorrow, today):
+            if e.status == "paid":
+                continue
+            amount = f"{e.amount:,.2f}".replace(",", "X").replace(".", ",").replace("X", ".")
+            items.append((f"push:due:{e.key}", "Vence amanhã", f"{e.title}: R$ {amount}"
+                          + (" (estimado)" if e.estimated else "") + ".", e.url))
         month = today.replace(day=1)
         for b in (await insights.budgets(session, workspace.id, month, today)).budgets:
             if b.status == "ok":
