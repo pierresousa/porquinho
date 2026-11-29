@@ -37,3 +37,5 @@ class ParsedStatement:
     period_start: dt.date | None = None
     period_end: dt.date | None = None
     warnings: list[str] = field(default_factory=list)
+    # Saldo informado pelo próprio extrato (fim do dia): (data, valor). Só conta corrente.
+    balance: tuple[dt.date, Decimal] | None = None

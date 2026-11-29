@@ -6,7 +6,15 @@ import { Alert, Button, Card, Field, SelectField } from "@/components/ui";
 import { ApiError } from "@/lib/api";
 import { ACCOUNT_TYPE_LABEL, INSTITUTION_LABEL } from "@/lib/labels";
 import { useAuth } from "@/lib/auth-context";
-import { useAccounts, useArchiveAccount, useCreateAccount, useMembers, useSetAccountOwner } from "@/lib/queries";
+import { AccountBalance } from "@/components/settings/account-balance";
+import {
+  useAccountBalances,
+  useAccounts,
+  useArchiveAccount,
+  useCreateAccount,
+  useMembers,
+  useSetAccountOwner,
+} from "@/lib/queries";
 import type { AccountType, Institution } from "@/lib/types";
 
 export function AccountsCard() {
@@ -14,6 +22,7 @@ export function AccountsCard() {
   const create = useCreateAccount();
   const archive = useArchiveAccount();
   const setOwner = useSetAccountOwner();
+  const balances = useAccountBalances();
   const { activeWorkspace, user } = useAuth();
   const isGroup = activeWorkspace?.type === "group";
   const members = useMembers(isGroup);
@@ -65,12 +74,15 @@ export function AccountsCard() {
 
       <ul className="mt-3 divide-y divide-zinc-100">
         {accounts.data?.map((a) => (
-          <li key={a.id} className="flex items-center gap-3 py-2.5">
+          <li key={a.id} className="flex items-start gap-3 py-2.5">
             <span className="min-w-0 flex-1">
               <span className="block truncate text-sm font-medium">{a.name}</span>
               <span className="block text-xs text-zinc-500">
                 {ACCOUNT_TYPE_LABEL[a.type]} · {INSTITUTION_LABEL[a.institution]}
               </span>
+              {(a.type === "checking" || a.type === "cash") && (
+                <AccountBalance accountId={a.id} view={balances.data?.find((b) => b.account_id === a.id)} />
+              )}
               {isGroup && (
                 <label className="mt-1 flex items-center gap-1.5 text-xs text-zinc-500">
                   Titular

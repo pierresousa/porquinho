@@ -148,6 +148,8 @@ export interface ImportPreview {
   warnings: string[];
   counts: { total: number; new: number; duplicate: number; possible_duplicate: number };
   items: ImportPreviewItem[];
+  balance_date?: string | null;
+  balance_amount?: string | null;
 }
 
 export interface ImportBatch {
@@ -1092,4 +1094,13 @@ export interface WealthGood {
   financing_name: string | null;
   financing_balance: string | null;
   financing_paid?: string | null;
+}
+
+export interface AccountBalanceView {
+  account_id: string;
+  account_name: string;
+  estimate: string | null;
+  as_of: string | null;
+  snapshots: { id: string; date: string; amount: string; source: "manual" | "statement" }[];
+  gaps: { date_from: string; date_to: string; expected: string; reported: string; diff: string; text: string }[];
 }

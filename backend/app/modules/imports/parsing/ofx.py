@@ -89,7 +89,7 @@ def parse_ofx(text: str) -> ParsedStatement:
 
     if not txs and "<STMTTRN>" not in upper:
         raise StatementError("O arquivo OFX não tem lançamentos.")
-    return ParsedStatement(
+    statement = ParsedStatement(
         institution,
         statement_kind,
         "ofx",
@@ -97,3 +97,13 @@ def parse_ofx(text: str) -> ParsedStatement:
         _date(_tag(text, "DTSTART")),
         _date(_tag(text, "DTEND")),
     )
+    if statement_kind == "checking":
+        ledger = re.search(r"<LEDGERBAL>(.*?)(?:</LEDGERBAL>|<AVAILBAL>|</STMTRS>|$)", text, flags=re.I | re.S)
+        if ledger:
+            amount, as_of = _tag(ledger.group(1), "BALAMT"), _date(_tag(ledger.group(1), "DTASOF"))
+            try:
+                if amount and as_of:
+                    statement.balance = (as_of, Decimal(amount.replace(",", ".")))
+            except InvalidOperation:
+                pass
+    return statement

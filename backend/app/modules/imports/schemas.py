@@ -1,4 +1,5 @@
 import datetime as dt
+from decimal import Decimal
 import uuid
 from typing import Annotated, Literal
 
@@ -57,6 +58,8 @@ class ImportPreviewOut(BaseModel):
     warnings: list[str]
     counts: PreviewCounts
     items: list[PreviewItem]
+    balance_date: dt.date | None = None  # saldo que o próprio extrato informa (fim do dia)
+    balance_amount: Decimal | None = None
 
 
 class ImportCommitIn(BaseModel):
@@ -68,6 +71,8 @@ class ImportCommitIn(BaseModel):
     period_start: dt.date | None = None
     period_end: dt.date | None = None
     items: Annotated[list[ImportItem], Field(min_length=1, max_length=5000)]
+    balance_date: dt.date | None = None
+    balance_amount: Annotated[Decimal, Field(max_digits=14, decimal_places=2)] | None = None
 
 
 class ImportCommitOut(BaseModel):

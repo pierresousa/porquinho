@@ -22,6 +22,7 @@ const KINDS: { value: WealthGood["kind"]; label: string; icon: string }[] = [
 const TONE: Record<string, string> = {
   goods: "bg-violet-500",
   paid: "bg-indigo-400",
+  cash: "bg-teal-500",
   reserve: "bg-emerald-500",
   stocks: "bg-sky-500",
   crypto: "bg-amber-500",
@@ -165,7 +166,7 @@ export function WealthPanel() {
     total: withDebts ? Number(h.total) : Number(h.assets),
   }));
   const hasLinked = data.goods.some((g) => g.financing_id);
-  const parts = data.parts.filter((p) => (p.key !== "debts" || (withDebts && hasLinked)) && (p.key !== "paid" || Number(p.value) > 0));
+  const parts = data.parts.filter((p) => (p.key !== "debts" || (withDebts && hasLinked)) && ((p.key !== "paid" && p.key !== "cash") || Number(p.value) > 0));
 
   return (
     <div className="grid gap-4 lg:grid-cols-2">

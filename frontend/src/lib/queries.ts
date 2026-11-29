@@ -11,6 +11,7 @@ import {
 import { api, toQuery } from "./api";
 import { useAuth } from "./auth-context";
 import type {
+  AccountBalanceView,
   FgtsHolder,
   MemberSpending,
   TaxReport,
@@ -225,6 +226,8 @@ export interface ImportCommitInput {
   period_start: string | null;
   period_end: string | null;
   items: ImportItem[];
+  balance_date?: string | null;
+  balance_amount?: string | null;
 }
 
 export function useCommitImport() {
@@ -241,6 +244,7 @@ export function useCommitImport() {
       qc.invalidateQueries({ queryKey: ["dashboard", ws] });
       qc.invalidateQueries({ queryKey: ["imports", ws] });
       qc.invalidateQueries({ queryKey: ["reminders", ws] });
+      qc.invalidateQueries({ queryKey: ["account-balances", ws] });
       qc.invalidateQueries({ queryKey: ["categorization", ws] });
     },
   });
@@ -256,6 +260,7 @@ export function useRevertImport() {
       qc.invalidateQueries({ queryKey: ["dashboard", ws] });
       qc.invalidateQueries({ queryKey: ["imports", ws] });
       qc.invalidateQueries({ queryKey: ["reminders", ws] });
+      qc.invalidateQueries({ queryKey: ["account-balances", ws] });
     },
   });
 }
@@ -1025,4 +1030,20 @@ export function useGoodsAction<TInput>(fn: (input: TInput) => Promise<unknown>) 
   const ws = useWorkspaceKey();
   const qc = useQueryClient();
   return useMutation({ mutationFn: fn, onSuccess: () => qc.invalidateQueries({ queryKey: ["wealth", ws] }) });
+}
+
+export function useAccountBalances() {
+  const ws = useWorkspaceKey();
+  return useQuery({ queryKey: ["account-balances", ws], queryFn: () => api<AccountBalanceView[]>("/accounts/balances") });
+}
+
+export function useBalanceAction<TInput>(fn: (input: TInput) => Promise<unknown>) {
+  const ws = useWorkspaceKey();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: fn,
+    onSuccess: () => {
+      for (const key of ["account-balances", "wealth"]) qc.invalidateQueries({ queryKey: [key, ws] });
+    },
+  });
 }
