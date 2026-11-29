@@ -11,7 +11,7 @@ export function MembersCard({ range }: { range: { date_from: string; date_to: st
   return (
     <Card>
       <h2 className="text-base font-semibold">Quem gastou</h2>
-      <p className="mt-0.5 text-xs text-zinc-500">Pelas contas de cada pessoa no grupo.</p>
+      <p className="mt-0.5 text-xs text-zinc-500">Pelo que cada pessoa importou ou lançou.</p>
       <ul className="mt-4 space-y-3.5">
         {data.map((m) => (
           <li key={m.user_id ?? "outros"}>

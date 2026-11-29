@@ -42,11 +42,11 @@ async def test_family_spending_split_from_statement_and_push(client, auth):
     await client.post(f"{API}/invites/{invite['token']}/accept", headers=bia)
     cats = await _cats(client, auth)
 
-    # Cada uma com a sua conta no grupo.
+    # A Ana cadastra as duas contas, mas cada uma importa/lança os próprios gastos.
     ana_acc = (await client.post(f"{API}/accounts", json={"name": "Nubank Ana", "type": "checking"},
                                  headers=_in(auth, fam))).json()["id"]
     bia_acc = (await client.post(f"{API}/accounts", json={"name": "Itaú Bia", "type": "checking"},
-                                 headers=_in(bia, fam))).json()["id"]
+                                 headers=_in(auth, fam))).json()["id"]
     day = _month(0).replace(day=1)
     await _tx(client, _in(auth, fam), ana_acc, day, "-300.00", "expense", "MERCADO", category_id=cats["Mercado"])
     await _tx(client, _in(bia, fam), bia_acc, day, "-100.00", "expense", "FARMACIA")
