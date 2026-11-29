@@ -265,12 +265,11 @@ function DayToDayBreakdown({
   d: NonNullable<Projection["baseline"]["day_to_day"]>;
   months: number;
 }) {
-  const rows: [string, string, string | null][] = [
-    ["Parcelas de compras", d.installments, null],
-    ["Contas fixas", d.bills, d.bills_found.length ? d.bills_found.join(", ") : null],
-    ["Financiamentos", d.financing, d.financing_found.length ? d.financing_found.join(", ") : null],
+  const rows: [string, string, string][] = [
+    ["Parcelas de compras", d.installments, "média das parcelas (x/y) nos extratos"],
+    ["Contas fixas", d.bills, "valor cadastrado para o próximo mês"],
+    ["Financiamentos", d.financing, "prestação do próximo mês"],
   ];
-  const missing = [...d.bills_missing, ...d.financing_missing];
   return (
     <div className="mt-3 rounded-xl bg-zinc-50 p-3 text-sm">
       <p className="text-xs font-medium text-zinc-500">Média mensal dos últimos {months} mês(es)</p>
@@ -283,7 +282,7 @@ function DayToDayBreakdown({
           <div key={label} className="flex justify-between gap-3">
             <dt className="min-w-0 text-zinc-600">
               − {label}
-              {detail && <span className="block truncate text-xs text-zinc-400">{detail}</span>}
+              <span className="block truncate text-xs text-zinc-400">{detail}</span>
             </dt>
             <dd className="shrink-0 tabular-nums text-zinc-600">{formatBRL(Number(value) ? -Number(value) : 0)}</dd>
           </div>
@@ -293,12 +292,6 @@ function DayToDayBreakdown({
           <dd className="tabular-nums">{formatBRL(d.day_to_day)}</dd>
         </div>
       </dl>
-      {missing.length > 0 && (
-        <p className="mt-2 text-xs text-amber-700">
-          Não achei nos extratos: {missing.join(", ")}. Por isso não saíram da média. Se elas são pagas por uma conta
-          que você não importa, está certo assim; se o valor ou o dia mudaram, ajuste o cadastro.
-        </p>
-      )}
       <p className="mt-2 text-xs text-zinc-500">
         Pagamento de fatura, transferências entre suas contas e aportes na reserva não contam como gasto.
       </p>

@@ -596,10 +596,6 @@ export interface Projection {
       bills: string;
       financing: string;
       day_to_day: string;
-      bills_found: string[];
-      bills_missing: string[];
-      financing_found: string[];
-      financing_missing: string[];
     } | null;
   };
   months: ProjectionMonth[];

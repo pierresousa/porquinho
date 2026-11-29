@@ -83,14 +83,10 @@ class DayToDayOut(BaseModel):
     """Como os gastos do dia a dia foram calculados (médias mensais)."""
 
     total: Decimal  # todas as despesas
-    installments: Decimal  # parcelas de compras encontradas
-    bills: Decimal  # contas fixas encontradas nos extratos
-    financing: Decimal  # prestações encontradas nos extratos
+    installments: Decimal  # parcelas de compras (x/y) nos extratos
+    bills: Decimal  # contas fixas cadastradas
+    financing: Decimal  # prestações dos financiamentos
     day_to_day: Decimal
-    bills_found: list[str]
-    bills_missing: list[str]  # cadastradas, mas não achadas nos extratos
-    financing_found: list[str]
-    financing_missing: list[str]
 
 
 class ProjectionBaseline(BaseModel):
