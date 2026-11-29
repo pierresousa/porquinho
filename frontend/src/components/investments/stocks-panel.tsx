@@ -2,6 +2,7 @@
 
 import { useState, type FormEvent } from "react";
 
+import { B3Import } from "@/components/investments/b3-import";
 import { Alert, Button, Card, Field, Segmented, SecondaryButton, SelectField } from "@/components/ui";
 import { ApiError } from "@/lib/api";
 import { formatBRL, formatMonthShort, formatPercent, formatShortDate, parseAmount, todayISO } from "@/lib/format";
@@ -234,7 +235,7 @@ export function StocksPanel() {
   const removeTrade = useDeleteStockTrade();
   const removeIncome = useDeleteStockIncome();
   const [view, setView] = useState<View>("posicoes");
-  const [form, setForm] = useState<"trade" | "income" | null>(null);
+  const [form, setForm] = useState<"trade" | "income" | "b3" | null>(null);
   const [error, setError] = useState<string | null>(null);
   const data = stocks.data;
 
@@ -255,7 +256,7 @@ export function StocksPanel() {
 
   return (
     <div className="space-y-4">
-      {empty && !form ? (
+      {empty && (!form || form === "b3") ? (
         <Card>
           <h2 className="text-base font-semibold">Ações, FIIs, ETFs e BDRs</h2>
           <ul className="mt-2 space-y-1.5 text-sm text-zinc-600">
@@ -264,9 +265,11 @@ export function StocksPanel() {
             <li>• <strong>Proventos</strong>: dividendos, JCP e rendimentos de FII, com yield sobre o custo.</li>
             <li>• <strong>Imposto de renda</strong>: controle da isenção de R$ 20 mil/mês, prejuízos a compensar e DARF estimado.</li>
           </ul>
-          <Button type="button" className="mt-4" onClick={() => setForm("trade")}>
-            Registrar primeira compra
-          </Button>
+          <div className="mt-4 flex flex-wrap gap-2">
+            <Button type="button" onClick={() => setForm("b3")}>Importar da B3</Button>
+            <SecondaryButton type="button" onClick={() => setForm("trade")}>Registrar compra à mão</SecondaryButton>
+          </div>
+          {form === "b3" && <B3Import onDone={() => setForm(null)} />}
         </Card>
       ) : (
         <Card>
@@ -284,6 +287,9 @@ export function StocksPanel() {
               </Button>
               <SecondaryButton type="button" onClick={() => setForm("income")}>
                 + Provento
+              </SecondaryButton>
+              <SecondaryButton type="button" onClick={() => setForm("b3")}>
+                Importar da B3
               </SecondaryButton>
             </div>
           </div>
@@ -315,6 +321,7 @@ export function StocksPanel() {
           )}
           <ExemptionMeter data={data} />
           {form === "trade" && <TradeForm onDone={() => setForm(null)} />}
+          {form === "b3" && <B3Import onDone={() => setForm(null)} />}
           {form === "income" && <IncomeForm tickers={data.positions.map((p) => p.ticker)} onDone={() => setForm(null)} />}
         </Card>
       )}

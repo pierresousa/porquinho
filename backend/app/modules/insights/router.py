@@ -4,8 +4,10 @@ import uuid
 from fastapi import APIRouter, Response, status
 
 from app.core.deps import CurrentWorkspace, DbSession
+from app.shared.errors import InvalidInput
+from app.modules.insights import review as review_service
 from app.modules.insights import service
-from app.modules.insights.schemas import Anomaly, BudgetIn, BudgetsOut, MonthCloseOut
+from app.modules.insights.schemas import Anomaly, BudgetIn, BudgetsOut, DismissDuplicateIn, MonthCloseOut, ReviewOut
 
 router = APIRouter(tags=["insights"])
 
@@ -38,3 +40,20 @@ async def anomalies(ctx: CurrentWorkspace, session: DbSession) -> list[Anomaly]:
 async def month_close(ctx: CurrentWorkspace, session: DbSession, month: str | None = None) -> MonthCloseOut:
     default = service.add_months(service.first_of(dt.date.today()), -1)
     return await service.month_close(session, ctx.workspace, service.parse_month(month, default))
+
+
+@router.get("/insights/review", response_model=ReviewOut, summary="Revisão do mês: pendências numa lista só")
+async def review(ctx: CurrentWorkspace, session: DbSession, month: str | None = None) -> ReviewOut:
+    default = service.first_of(dt.date.today())
+    return await review_service.review(session, ctx.workspace, service.parse_month(month, default))
+
+
+@router.post("/insights/review/not-duplicate", status_code=status.HTTP_204_NO_CONTENT,
+             summary="Os dois lançamentos não são duplicata: não mostrar de novo")
+async def not_duplicate(payload: DismissDuplicateIn, ctx: CurrentWorkspace, session: DbSession) -> Response:
+    if not payload.key.startswith("dup:") or len(payload.key) > 80:
+        raise InvalidInput("Chave inválida.")
+    from app.modules.planning.recurring import dismiss
+    await dismiss(session, ctx.workspace.id, payload.key)
+    await session.commit()
+    return Response(status_code=status.HTTP_204_NO_CONTENT)

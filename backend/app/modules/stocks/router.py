@@ -1,10 +1,11 @@
 import uuid
 
-from fastapi import APIRouter, Response, status
+from fastapi import APIRouter, Request, Response, status
 
 from app.core.deps import CurrentWorkspace, DbSession
 from app.modules.stocks import service
-from app.modules.stocks.schemas import IncomeIn, QuoteOut, StocksOverview, TradeIn, clean_ticker
+from app.modules.imports.service import read_upload
+from app.modules.stocks.schemas import B3ImportOut, IncomeIn, QuoteOut, StocksOverview, TradeIn, clean_ticker
 from app.shared.errors import InvalidInput
 
 router = APIRouter(prefix="/stocks", tags=["stocks"])
@@ -56,3 +57,17 @@ async def delete_income(income_id: uuid.UUID, ctx: CurrentWorkspace, session: Db
     await service.delete_income(session, ctx.workspace.id, income_id)
     await session.commit()
     return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.post(
+    "/import-b3",
+    response_model=B3ImportOut,
+    openapi_extra={"requestBody": {"required": True, "content": {"application/octet-stream": {"schema": {"type": "string", "format": "binary"}}}}},
+    summary="Lê a planilha da B3 (negociação ou movimentação) em memória; com dry_run só mostra o que entraria",
+)
+async def import_b3(request: Request, ctx: CurrentWorkspace, session: DbSession, dry_run: bool = True) -> B3ImportOut:
+    data = await read_upload(request)
+    result = await service.import_b3(session, ctx, data, dry_run)
+    if result.imported:
+        await session.commit()
+    return result
