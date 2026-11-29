@@ -42,6 +42,7 @@ export interface Account {
   name: string;
   type: AccountType;
   institution: Institution;
+  owner?: { id: string; name: string } | null;
   archived_at: string | null;
 }
 

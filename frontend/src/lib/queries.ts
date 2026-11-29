@@ -92,9 +92,21 @@ export function useCreateAccount() {
   const ws = useWorkspaceKey();
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (input: { name: string; type: AccountType; institution: Institution }) =>
+    mutationFn: (input: { name: string; type: AccountType; institution: Institution; owner_id?: string | null }) =>
       api<Account>("/accounts", { method: "POST", json: input }),
     onSuccess: () => qc.invalidateQueries({ queryKey: ["accounts", ws] }),
+  });
+}
+
+export function useSetAccountOwner() {
+  const ws = useWorkspaceKey();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, owner_id }: { id: string; owner_id: string }) =>
+      api<Account>(`/accounts/${id}`, { method: "PATCH", json: { owner_id } }),
+    onSuccess: () => {
+      for (const key of ["accounts", "members-spending"]) qc.invalidateQueries({ queryKey: [key, ws] });
+    },
   });
 }
 

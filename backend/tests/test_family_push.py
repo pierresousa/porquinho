@@ -42,14 +42,21 @@ async def test_family_spending_split_from_statement_and_push(client, auth):
     await client.post(f"{API}/invites/{invite['token']}/accept", headers=bia)
     cats = await _cats(client, auth)
 
-    # A Ana cadastra as duas contas, mas cada uma importa/lança os próprios gastos.
+    # A Ana cadastra as duas contas e lança tudo, mas uma conta é da Bia (titular): conta para a Bia.
+    bia_id = (await client.get(f"{API}/auth/me", headers=bia)).json()["user"]["id"]
     ana_acc = (await client.post(f"{API}/accounts", json={"name": "Nubank Ana", "type": "checking"},
                                  headers=_in(auth, fam))).json()["id"]
-    bia_acc = (await client.post(f"{API}/accounts", json={"name": "Itaú Bia", "type": "checking"},
-                                 headers=_in(auth, fam))).json()["id"]
+    created = (await client.post(f"{API}/accounts", json={"name": "Itaú Bia", "type": "checking",
+                                                          "owner_id": bia_id}, headers=_in(auth, fam))).json()
+    assert created["owner"]["name"] == "Bia Lima"
+    bia_acc = created["id"]
+    outsider = await _user(client, "eva.push@porquinho.com.br", "Eva")
+    eva_id = (await client.get(f"{API}/auth/me", headers=outsider)).json()["user"]["id"]
+    bad = await client.patch(f"{API}/accounts/{bia_acc}", json={"owner_id": eva_id}, headers=_in(auth, fam))
+    assert bad.status_code == 422
     day = _month(0).replace(day=1)
     await _tx(client, _in(auth, fam), ana_acc, day, "-300.00", "expense", "MERCADO", category_id=cats["Mercado"])
-    await _tx(client, _in(bia, fam), bia_acc, day, "-100.00", "expense", "FARMACIA")
+    await _tx(client, _in(auth, fam), bia_acc, day, "-100.00", "expense", "FARMACIA")
     members = (await client.get(f"{API}/dashboard/members", headers=_in(auth, fam))).json()
     assert [(m["name"], m["expense"], m["share"]) for m in members] == [
         ("Ana Souza", "300.00", "0.7500"), ("Bia Lima", "100.00", "0.2500")]

@@ -13,12 +13,19 @@ class AccountIn(BaseModel):
     name: AccountName
     type: AccountType
     institution: Institution = "other"
+    owner_id: uuid.UUID | None = None  # titular; padrão: quem cadastra
 
 
 class AccountUpdate(BaseModel):
     name: AccountName | None = None
     type: AccountType | None = None
     institution: Institution | None = None
+    owner_id: uuid.UUID | None = None
+
+
+class OwnerRef(BaseModel):
+    id: uuid.UUID
+    name: str
 
 
 class AccountOut(BaseModel):
@@ -28,4 +35,5 @@ class AccountOut(BaseModel):
     name: str
     type: AccountType
     institution: Institution
+    owner: OwnerRef | None = None
     archived_at: datetime | None
