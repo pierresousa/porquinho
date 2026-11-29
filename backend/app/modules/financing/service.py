@@ -168,6 +168,11 @@ def summarize(f: Financing, evo: Evolution) -> FinancingSummary:
     )
     balance = evo.today_state.balance
     principal = f.principal or Decimal("1")
+    paid_inst = [r for r in paid_rows if r.kind == "installment"]
+    paid_extra = [r for r in paid_rows if r.kind == "extra"]
+    inst_total = sum(((r.paid_amount if r.paid_amount is not None else r.total) for r in paid_inst), ZERO)
+    extra_total = sum(((r.paid_amount if r.paid_amount is not None else r.total) for r in paid_extra), ZERO)
+    paid_principal = max(ZERO, f.principal - balance)
     return FinancingSummary(
         id=f.id,
         name=f.name,
@@ -199,6 +204,11 @@ def summarize(f: Financing, evo: Evolution) -> FinancingSummary:
         end_date=installments[-1].due_date if installments else None,
         amortized_pct=max(ZERO, min(Decimal("1"), (principal - balance) / principal)).quantize(Decimal("0.0001")),
         paid_so_far=q(paid_so_far),
+        paid_installments_total=q(inst_total),
+        paid_extras_total=q(extra_total),
+        paid_principal=q(paid_principal),
+        paid_charges=q(max(ZERO, paid_so_far - paid_principal)),
+        paid_confirmed=sum(1 for r in paid_inst if r.status == "paid"),
         interest_remaining=q(sum((r.interest + r.correction for r in installments), ZERO)),
         total_remaining=q(sum((r.total for r in installments), ZERO)),
     )

@@ -1,6 +1,7 @@
 import type { MetadataRoute } from "next";
 
-/** Torna o Porquinho instalável na tela inicial (Android/Chrome/Edge; iOS usa o apple-touch-icon). */
+/** Ícones sem transparência (fundo rosa até a borda): cada celular recorta no formato dele.
+ *  Torna o Porquinho instalável na tela inicial (Android/Chrome/Edge; iOS usa o apple-touch-icon). */
 export default function manifest(): MetadataRoute.Manifest {
   return {
     name: "Porquinho — finanças pessoais e da família",
@@ -11,11 +12,13 @@ export default function manifest(): MetadataRoute.Manifest {
     scope: "/",
     display: "standalone",
     orientation: "portrait",
-    background_color: "#fafafa",
+    // Mesma cor do ícone: a tela de abertura fica rosa inteira, sem cantos pretos ou brancos.
+    background_color: "#e8477f",
     theme_color: "#e8477f",
     icons: [
       { src: "/icons/icon-192.png", sizes: "192x192", type: "image/png", purpose: "any" },
       { src: "/icons/icon-512.png", sizes: "512x512", type: "image/png", purpose: "any" },
+      { src: "/icons/maskable-192.png", sizes: "192x192", type: "image/png", purpose: "maskable" },
       { src: "/icons/maskable-512.png", sizes: "512x512", type: "image/png", purpose: "maskable" },
     ],
   };

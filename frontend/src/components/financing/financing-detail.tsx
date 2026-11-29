@@ -193,6 +193,71 @@ function ExtraCard({ f }: { f: Detail }) {
   );
 }
 
+function PaidCard({ f }: { f: Detail }) {
+  const down = Number(f.down_payment ?? 0);
+  const total = down + Number(f.paid_so_far);
+  const principal = Number(f.paid_principal);
+  const charges = Number(f.paid_charges);
+  const own = down + principal;
+  const ownPct = total > 0 ? own / total : 0;
+  const rows: [string, number, string?][] = [
+    ["Entrada", down, f.down_payment ? undefined : "informe nas premissas"],
+    [`Prestações (${f.paid_installments})`, Number(f.paid_installments_total),
+      f.paid_confirmed ? `${f.paid_confirmed} conferidas no extrato` : "estimadas pelo contrato"],
+    ["Amortizações extras", Number(f.paid_extras_total)],
+  ];
+  return (
+    <Card>
+      <h2 className="text-base font-semibold">O que você já pagou</h2>
+      <p className="mt-0.5 text-sm text-zinc-500">Tudo o que saiu do bolso até hoje, e para onde foi.</p>
+      <div className="mt-4 grid gap-6 md:grid-cols-2">
+        <dl className="space-y-2 text-sm">
+          {rows.map(([label, value, hint]) => (
+            <div key={label} className="flex items-baseline justify-between gap-3">
+              <dt className="text-zinc-600">
+                {label}
+                {hint && <span className="block text-xs text-zinc-400">{hint}</span>}
+              </dt>
+              <dd className="tabular-nums">{formatBRL(value)}</dd>
+            </div>
+          ))}
+          <div className="flex items-baseline justify-between gap-3 border-t border-zinc-200 pt-2 font-semibold">
+            <dt>Total pago</dt>
+            <dd className="tabular-nums">{formatBRL(total)}</dd>
+          </div>
+        </dl>
+        <div>
+          <div className="flex h-3 overflow-hidden rounded-full bg-zinc-100" aria-hidden="true">
+            <div className="h-full bg-[var(--chart-series-1)]" style={{ width: `${ownPct * 100}%` }} />
+            <div className="h-full bg-rose-300" style={{ width: `${(1 - ownPct) * 100}%` }} />
+          </div>
+          <dl className="mt-3 space-y-2 text-sm">
+            <div className="flex items-baseline justify-between gap-3">
+              <dt className="flex items-center gap-2 text-zinc-700">
+                <span className="h-2.5 w-2.5 rounded-sm bg-[var(--chart-series-1)]" aria-hidden="true" />
+                Virou patrimônio
+                <span className="text-xs text-zinc-400">entrada + saldo amortizado</span>
+              </dt>
+              <dd className="font-semibold tabular-nums">{formatBRL(own)}</dd>
+            </div>
+            <div className="flex items-baseline justify-between gap-3">
+              <dt className="flex items-center gap-2 text-zinc-700">
+                <span className="h-2.5 w-2.5 rounded-sm bg-rose-300" aria-hidden="true" />
+                Juros, correção e seguros
+              </dt>
+              <dd className="font-semibold tabular-nums">{formatBRL(charges)}</dd>
+            </div>
+          </dl>
+          <p className="mt-3 text-xs text-zinc-500">
+            {formatPercent(ownPct)} do que você pagou já é seu. Amortizado = valor financiado − saldo devedor de hoje
+            {f.index_name ? ` (a correção pela ${f.index_name} aumenta o saldo e entra como custo)` : ""}.
+          </p>
+        </div>
+      </div>
+    </Card>
+  );
+}
+
 function PayoffCard({ f }: { f: Detail }) {
   const fgts = useFgtsHolders();
   const [extra, setExtra] = useState("");
@@ -500,6 +565,7 @@ export function FinancingDetailView({ id, onBack, onImport }: { id: string; onBa
         </div>
       </Card>
 
+      <PaidCard f={f} />
       <PayoffCard f={f} />
       <ExtraCard f={f} />
 
