@@ -21,6 +21,7 @@ const KINDS: { value: WealthGood["kind"]; label: string; icon: string }[] = [
 
 const TONE: Record<string, string> = {
   goods: "bg-violet-500",
+  paid: "bg-indigo-400",
   reserve: "bg-emerald-500",
   stocks: "bg-sky-500",
   crypto: "bg-amber-500",
@@ -115,7 +116,9 @@ function GoodsCard({ goods }: { goods: WealthGood[] }) {
                     <p className="text-xs text-zinc-500">
                       {g.purchase_value ? `pago ${formatBRL(g.purchase_value)}` : "sem valor de compra"}
                       {g.purchase_date ? ` em ${formatShortDate(g.purchase_date)}` : ""}
-                      {g.financing_name ? ` · financiado (${g.financing_name}, falta ${formatBRL(g.financing_balance ?? 0)})` : ""}
+                      {g.financing_name
+                        ? ` · financiado (${g.financing_name}): já pago ${formatBRL(g.financing_paid ?? 0)}, falta ${formatBRL(g.financing_balance ?? 0)}`
+                        : ""}
                     </p>
                     <div className="mt-1 flex gap-3 text-xs">
                       <button type="button" className="text-brand-600" onClick={() => setEditing(g.id)}>Editar</button>
@@ -158,30 +161,33 @@ export function WealthPanel() {
     label: formatMonthShort(h.month),
     total: withDebts ? Number(h.total) : Number(h.assets),
   }));
-  const parts = withDebts ? data.parts : data.parts.filter((p) => p.key !== "debts");
+  const hasLinked = data.goods.some((g) => g.financing_id);
+  const parts = data.parts.filter((p) => (p.key !== "debts" || (withDebts && hasLinked)) && (p.key !== "paid" || Number(p.value) > 0));
 
   return (
     <div className="grid gap-4 lg:grid-cols-2">
       <Card className="lg:col-span-2">
         <p className="text-sm text-zinc-500">Patrimônio total</p>
         <p className="mt-1 text-4xl font-semibold tracking-tight tabular-nums text-zinc-900">
-          {formatBRL(withDebts ? data.total : data.total_without_debts)}
+          {formatBRL(withDebts && hasLinked ? data.total : data.total_without_debts)}
         </p>
         <p className="mt-1 text-sm text-zinc-600">
-          {withDebts
-            ? `${formatBRL(data.assets)} em bens e investimentos − ${formatBRL(data.debts)} de financiamentos`
-            : `${formatBRL(data.assets)} em bens e investimentos, sem descontar financiamentos`}
+          {withDebts && hasLinked
+            ? `${formatBRL(data.assets)} em bens e investimentos − ${formatBRL(data.debts)} ainda devidos dos bens financiados`
+            : `${formatBRL(data.assets)} em bens, investimentos e no que já foi pago de financiamentos`}
           {withDebts && change !== null && (
             <span className={change >= 0 ? "text-emerald-700" : "text-rose-700"}>
               {" "}· {change >= 0 ? "+" : "−"}{formatBRL(Math.abs(change))} desde o mês passado
             </span>
           )}
         </p>
-        <label className="mt-3 flex w-fit items-center gap-2 text-sm text-zinc-700">
-          <input type="checkbox" className="h-4 w-4 accent-brand-600" checked={withDebts}
-            onChange={(e) => toggleDebts(e.target.checked)} />
-          Descontar o saldo devedor dos financiamentos
-        </label>
+        {hasLinked && (
+          <label className="mt-3 flex w-fit items-center gap-2 text-sm text-zinc-700">
+            <input type="checkbox" className="h-4 w-4 accent-brand-600" checked={withDebts}
+              onChange={(e) => toggleDebts(e.target.checked)} />
+            Descontar o saldo devedor dos bens financiados
+          </label>
+        )}
       </Card>
 
       <Card>

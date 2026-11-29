@@ -50,6 +50,11 @@ def _brl(v: Decimal) -> str:
     return "R$ " + f"{v:,.2f}".replace(",", "X").replace(".", ",").replace("X", ".")
 
 
+def paid_equity(f, balance: Decimal) -> Decimal:
+    """O que já é seu num financiamento: entrada + valor financiado já amortizado."""
+    return (f.down_payment or ZERO) + max(ZERO, f.principal - balance)
+
+
 def _debt_at(f, day: dt.date) -> Decimal:
     """Saldo devedor no fim do dia: último saldo de parcela/amortização até a data."""
     evo = financing.evolve(f)
@@ -79,23 +84,32 @@ async def overview(session: AsyncSession, ctx: WorkspaceContext, today: dt.date 
     all_fins = await financing._load_all(session, ws)
     fins = [f for f in all_fins if f.is_active]
     balances = {f.id: financing.evolve(f, today).today_state.balance for f in all_fins}
-    debts = q(sum((balances[f.id] for f in fins), ZERO))
 
     goods = await list_goods(session, ws, all_fins, balances)
     goods_value = q(sum((g.value for g in goods), ZERO))
+    linked = {g.financing_id for g in goods if g.financing_id}
 
-    assets = goods_value + reserve_value + stocks_value + crypto_value
+    # Financiamento ligado a um bem: o bem entra pelo valor e a dívida pode ser descontada.
+    # Sem bem cadastrado: entra o que já é seu — a entrada mais o que já foi amortizado.
+    debts = q(sum((balances[f.id] for f in fins if f.id in linked), ZERO))
+    unlinked = [f for f in fins if f.id not in linked]
+    paid_value = q(sum((paid_equity(f, balances[f.id]) for f in unlinked), ZERO))
+
+    assets = goods_value + paid_value + reserve_value + stocks_value + crypto_value
     total = q(assets - debts)
     parts = [
         WealthPart(key="goods", label="Bens (imóveis, veículos…)", value=goods_value,
                    detail=", ".join(g.name for g in goods) or None),
+        WealthPart(key="paid", label="Já pago dos financiamentos", value=paid_value,
+                   detail=" · ".join(f"{f.name}: entrada {_brl(f.down_payment or ZERO)} + amortizado "
+                                     f"{_brl(q(f.principal - balances[f.id]))}" for f in unlinked) or None),
         WealthPart(key="reserve", label="Reserva de emergência", value=reserve_value),
         WealthPart(key="stocks", label="Ações e FIIs", value=stocks_value,
                    detail=f"{len(st.positions)} ativo(s)" if st.positions else None),
         WealthPart(key="crypto", label="Criptomoedas", value=crypto_value,
                    detail=f"{len(pf.assets)} ativo(s)" if pf.assets else None),
         WealthPart(key="debts", label="Financiamentos (saldo devedor)", value=debts,
-                   detail=", ".join(f.name for f in fins) or None),
+                   detail=", ".join(f.name for f in fins if f.id in linked) or None),
     ]
 
     month = today.replace(day=1)
@@ -106,7 +120,7 @@ async def overview(session: AsyncSession, ctx: WorkspaceContext, today: dt.date 
         snap = NetWorthSnapshot(workspace_id=ws, month=month)
         session.add(snap)
     snap.reserve, snap.stocks, snap.crypto, snap.goods, snap.debts, snap.total = (
-        reserve_value, stocks_value, crypto_value, goods_value, debts, total)
+        reserve_value, stocks_value, crypto_value, goods_value + paid_value, debts, total)
     snap.updated_at = dt.datetime.now(dt.UTC)
     await session.commit()
 
@@ -122,6 +136,9 @@ async def overview(session: AsyncSession, ctx: WorkspaceContext, today: dt.date 
     notes.append("O saldo das contas correntes não entra: o Porquinho não sabe o saldo inicial de cada conta.")
     if goods:
         notes.append("Bens entram pelo valor que você informou como \"vale hoje\"; atualize de vez em quando.")
+    if unlinked:
+        notes.append("Financiamento sem bem cadastrado entra pelo que já foi pago (entrada + amortizado). "
+                     "Cadastre o bem e ligue ao financiamento para usar o valor de mercado.")
     return WealthOut(parts=parts, assets=q(assets), debts=debts, total=total, total_without_debts=q(assets),
                      change=change, history=points, goods=goods, notes=notes)
 
@@ -133,10 +150,13 @@ async def list_goods(session: AsyncSession, ws, fins=None, balances=None) -> lis
         fins = await financing._load_all(session, ws)
         balances = {f.id: financing.evolve(f).today_state.balance for f in fins}
     names = {f.id: f.name for f in fins}
+    by_id = {f.id: f for f in fins}
     return [
         WealthAssetOut(id=g.id, kind=g.kind, name=g.name, value=g.value, purchase_value=g.purchase_value,
                        purchase_date=g.purchase_date, financing_id=g.financing_id,
-                       financing_name=names.get(g.financing_id), financing_balance=balances.get(g.financing_id))
+                       financing_name=names.get(g.financing_id), financing_balance=balances.get(g.financing_id),
+                       financing_paid=(q(paid_equity(by_id[g.financing_id], balances[g.financing_id]))
+                                       if g.financing_id in by_id else None))
         for g in rows
     ]
 

@@ -1011,7 +1011,7 @@ export interface CryptoEntry {
 }
 
 export interface WealthData {
-  parts: { key: "goods" | "reserve" | "stocks" | "crypto" | "debts"; label: string; value: string; detail: string | null }[];
+  parts: { key: "goods" | "paid" | "reserve" | "stocks" | "crypto" | "debts"; label: string; value: string; detail: string | null }[];
   assets: string;
   debts: string;
   total: string;
@@ -1085,4 +1085,5 @@ export interface WealthGood {
   financing_id: string | null;
   financing_name: string | null;
   financing_balance: string | null;
+  financing_paid?: string | null;
 }

@@ -49,9 +49,10 @@ async def test_payoff_endpoint_fgts_down_payment_and_goods(client, auth):
         "kind": "apartamento", "name": "Apartamento Fortaleza", "value": "420000.00", "purchase_value": "380000.00",
         "purchase_date": "2026-05-01", "financing_id": f["id"]}, headers=auth)).json()
     assert goods[0]["financing_name"] == "Apartamento" and D(goods[0]["financing_balance"]) <= D("300000")
+    assert D(goods[0]["financing_paid"]) >= D("80000")  # entrada + amortizado
     wealth = (await client.get(f"{API}/wealth", headers=auth)).json()
     parts = {p["key"]: D(p["value"]) for p in wealth["parts"]}
-    assert parts["goods"] == D("420000.00")
+    assert parts["goods"] == D("420000.00") and parts["paid"] == 0  # ligado ao bem: vale o bem
     assert D(wealth["total_without_debts"]) - D(wealth["total"]) == parts["debts"]
     ir = (await client.get(f"{API}/tax-report", params={"year": 2026}, headers=auth)).json()
     apt = next(a for a in ir["assets"] if a["name"] == "Apartamento Fortaleza")
