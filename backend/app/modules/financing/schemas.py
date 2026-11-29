@@ -105,6 +105,11 @@ class FinancingSummary(BaseModel):
     end_date: dt.date | None
     amortized_pct: Decimal  # quanto do valor financiado já foi amortizado (0..1)
     paid_so_far: Decimal  # prestações + amortizações extras já pagas
+    paid_installments_total: Decimal = Decimal("0")  # prestações já pagas (valor pago)
+    paid_extras_total: Decimal = Decimal("0")  # amortizações extras já feitas
+    paid_principal: Decimal = Decimal("0")  # do que foi pago, quanto abateu o saldo
+    paid_charges: Decimal = Decimal("0")  # do que foi pago, quanto foi juros, correção, seguros e taxas
+    paid_confirmed: int = 0  # parcelas com valor conferido em extrato (o resto é estimado)
     interest_remaining: Decimal
     total_remaining: Decimal
 

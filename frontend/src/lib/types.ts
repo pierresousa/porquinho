@@ -658,6 +658,11 @@ export interface FinancingSummary {
   end_date: string | null;
   amortized_pct: string;
   paid_so_far: string;
+  paid_installments_total: string;
+  paid_extras_total: string;
+  paid_principal: string;
+  paid_charges: string;
+  paid_confirmed: number;
   interest_remaining: string;
   total_remaining: string;
 }

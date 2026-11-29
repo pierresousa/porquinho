@@ -29,6 +29,7 @@ async def test_payoff_endpoint_fgts_down_payment_and_goods(client, auth):
         "term_months": 360, "first_due": "2026-06-10", "down_payment": "80000.00"}, headers=auth)).json()
     assert f["down_payment"] == "80000.00" and f["asset_value"] == "380000.00"
     assert D(f["total_cost"]) > D("380000")
+    assert D(f["paid_principal"]) + D(f["paid_charges"]) == D(f["paid_so_far"])
 
     people = (await client.post(f"{API}/fgts", json={"name": "Pierre", "gross_salary": "8000.00",
                                                      "balance": "25000.00"}, headers=auth)).json()
