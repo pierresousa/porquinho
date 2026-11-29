@@ -12,6 +12,20 @@ Money = Annotated[Decimal, Field(max_digits=14, decimal_places=2)]
 Installment = Annotated[int, Field(ge=1, le=360)]
 
 KINDS_WITHOUT_CATEGORY = {"transfer", "card_payment"}
+MAX_TAGS = 10
+
+
+def clean_tags(tags: list[str] | None) -> list[str] | None:
+    if tags is None:
+        return None
+    out: list[str] = []
+    for raw in tags:
+        tag = " ".join(str(raw).split())[:40]
+        if tag and tag.lower() not in {t.lower() for t in out}:
+            out.append(tag)
+    if len(out) > MAX_TAGS:
+        raise ValueError(f"Use no máximo {MAX_TAGS} etiquetas por lançamento.")
+    return out
 
 
 def check_consistency(
@@ -47,9 +61,11 @@ class TransactionIn(BaseModel):
     notes: Notes | None = None
     installment_no: Installment | None = None
     installment_total: Installment | None = None
+    tags: list[str] = []
 
     @model_validator(mode="after")
     def _consistent(self) -> "TransactionIn":
+        self.tags = clean_tags(self.tags) or []
         check_consistency(
             self.kind, self.amount, self.category_id, self.installment_no, self.installment_total
         )
@@ -69,6 +85,13 @@ class TransactionUpdate(BaseModel):
     notes: Notes | None = None
     installment_no: Installment | None = None
     installment_total: Installment | None = None
+    tags: list[str] | None = None
+
+    @model_validator(mode="after")
+    def _tags(self) -> "TransactionUpdate":
+        if self.tags is not None:
+            self.tags = clean_tags(self.tags)
+        return self
 
 
 class Ref(BaseModel):
@@ -97,6 +120,8 @@ class TransactionOut(BaseModel):
     categorization_source: str
     created_by: Ref | None
     created_at: dt.datetime
+    tags: list[str] = []
+    split_parent_id: uuid.UUID | None = None
 
 
 class Totals(BaseModel):
@@ -111,3 +136,35 @@ class TransactionPage(BaseModel):
     items: list[TransactionOut]
     total: int
     totals: Totals
+
+
+class SplitPartIn(BaseModel):
+    category_id: uuid.UUID | None = None
+    amount: Annotated[Decimal, Field(gt=0, max_digits=14, decimal_places=2)]  # sempre positivo
+
+
+class SplitIn(BaseModel):
+    """Partes do lançamento; a soma tem que bater com o valor total. Uma parte só = desfazer a divisão."""
+
+    parts: Annotated[list[SplitPartIn], Field(min_length=1, max_length=10)]
+
+
+class SplitPartOut(BaseModel):
+    id: uuid.UUID
+    category: CategoryRef | None
+    amount: Decimal
+
+
+class SplitOut(BaseModel):
+    parent_id: uuid.UUID
+    total: Decimal
+    parts: list[SplitPartOut]
+
+
+class TagSummary(BaseModel):
+    tag: str
+    count: int
+    expense: Decimal
+    income: Decimal
+    first_date: dt.date
+    last_date: dt.date

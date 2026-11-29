@@ -7,6 +7,9 @@ from fastapi import APIRouter, Query, Response, status
 from app.core.deps import CurrentWorkspace, DbSession
 from app.modules.transactions import service
 from app.modules.transactions.schemas import (
+    SplitIn,
+    SplitOut,
+    TagSummary,
     TransactionIn,
     TransactionKind,
     TransactionOut,
@@ -28,6 +31,7 @@ async def list_transactions(
     kind: TransactionKind | None = None,
     q: Annotated[str | None, Query(max_length=100)] = None,
     uncategorized: bool = False,
+    tag: Annotated[str | None, Query(max_length=40)] = None,
     limit: Annotated[int, Query(ge=1, le=200)] = 50,
     offset: Annotated[int, Query(ge=0)] = 0,
 ) -> TransactionPage:
@@ -39,11 +43,32 @@ async def list_transactions(
         kind=kind,
         q=q,
         uncategorized=uncategorized,
+        tag=tag,
     )
     items, total, totals = await service.list_transactions(
         session, ctx.workspace.id, filters, limit, offset
     )
     return TransactionPage(items=[service.to_out(t) for t in items], total=total, totals=totals)
+
+
+@router.get("/tags", response_model=list[TagSummary], summary="Etiquetas usadas, com o total de cada uma")
+async def tags(ctx: CurrentWorkspace, session: DbSession) -> list[TagSummary]:
+    return await service.tag_summary(session, ctx.workspace.id)
+
+
+@router.get("/{transaction_id}/split", response_model=SplitOut, summary="Partes de um lançamento dividido")
+async def get_split(transaction_id: uuid.UUID, ctx: CurrentWorkspace, session: DbSession) -> SplitOut:
+    t = await service.get_transaction(session, ctx.workspace.id, transaction_id)
+    return await service.get_split(session, ctx.workspace.id, t)
+
+
+@router.put("/{transaction_id}/split", response_model=SplitOut,
+            summary="Dividir um lançamento em categorias (uma parte só desfaz a divisão)")
+async def split(transaction_id: uuid.UUID, payload: SplitIn, ctx: CurrentWorkspace, session: DbSession) -> SplitOut:
+    t = await service.get_transaction(session, ctx.workspace.id, transaction_id)
+    result = await service.split_transaction(session, ctx.workspace.id, t, payload, ctx.user.id)
+    await session.commit()
+    return result
 
 
 @router.post("", response_model=TransactionOut, status_code=status.HTTP_201_CREATED)

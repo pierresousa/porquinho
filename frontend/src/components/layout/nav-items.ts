@@ -4,6 +4,7 @@ import {
   CalendarIcon,
   CardIcon,
   ChartBarIcon,
+  CheckListIcon,
   HomeIcon,
   ListIcon,
   SlidersIcon,
@@ -29,8 +30,16 @@ export const NAV_ITEMS: NavItem[] = [
   { href: "/relatorios", label: "Relatórios", shortLabel: "Relatórios", icon: ChartBarIcon, mobile: true },
   { href: "/planejamento", label: "Planejamento", shortLabel: "Planejar", icon: CalendarIcon, mobile: true },
   {
+    href: "/calendario", label: "Vencimentos", shortLabel: "Vencimentos", icon: CalendarIcon, mobile: false,
+    hint: "Contas, faturas, prestações e DARF do mês",
+  },
+  {
     href: "/cartoes", label: "Cartões", shortLabel: "Cartões", icon: CardIcon, mobile: false,
     hint: "Faturas, vencimentos e limite",
+  },
+  {
+    href: "/revisao", label: "Revisão do mês", shortLabel: "Revisão", icon: CheckListIcon, mobile: false,
+    hint: "Pendências para deixar o mês em dia",
   },
   {
     href: "/investimentos", label: "Investimentos", shortLabel: "Investir", icon: TrendingIcon, mobile: false,

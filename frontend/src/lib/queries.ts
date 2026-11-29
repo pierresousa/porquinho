@@ -11,6 +11,10 @@ import {
 import { api, toQuery } from "./api";
 import { useAuth } from "./auth-context";
 import type {
+  SplitParts,
+  TagSummary,
+  DueCalendar,
+  MonthReview,
   CardOverview,
   CryptoSale,
   AccountBalanceView,
@@ -213,6 +217,32 @@ export function useSaveTransaction() {
       qc.invalidateQueries({ queryKey: ["transactions", ws] });
       qc.invalidateQueries({ queryKey: ["dashboard", ws] });
       qc.invalidateQueries({ queryKey: ["categorization", ws] });
+    },
+  });
+}
+
+export function useTags() {
+  const ws = useWorkspaceKey();
+  return useQuery({ queryKey: ["transactions", ws, "tags"], queryFn: () => api<TagSummary[]>("/transactions/tags") });
+}
+
+export function useSplitParts(id: string, enabled: boolean) {
+  const ws = useWorkspaceKey();
+  return useQuery({
+    queryKey: ["transactions", ws, "split", id],
+    queryFn: () => api<SplitParts>(`/transactions/${id}/split`),
+    enabled,
+  });
+}
+
+export function useSaveSplit() {
+  const ws = useWorkspaceKey();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, parts }: { id: string; parts: { category_id: string | null; amount: string }[] }) =>
+      api<SplitParts>(`/transactions/${id}/split`, { method: "PUT", json: { parts } }),
+    onSuccess: () => {
+      for (const key of ["transactions", "dashboard", "reports", "review"]) qc.invalidateQueries({ queryKey: [key, ws] });
     },
   });
 }
@@ -973,6 +1003,49 @@ export function useBudgets(month: string) {
 export function useAnomalies() {
   const ws = useWorkspaceKey();
   return useQuery({ queryKey: ["anomalies", ws], queryFn: () => api<SpendingAnomaly[]>("/insights/anomalies") });
+}
+
+export function useDueCalendar(month: string) {
+  const ws = useWorkspaceKey();
+  return useQuery({
+    queryKey: ["calendar", ws, month],
+    queryFn: () => api<DueCalendar>(`/calendar${toQuery({ month })}`),
+export function useMonthReview(month: string) {
+  const ws = useWorkspaceKey();
+  return useQuery({
+    queryKey: ["review", ws, month],
+    queryFn: () => api<MonthReview>(`/insights/review${toQuery({ month })}`),
+    placeholderData: keepPreviousData,
+  });
+}
+
+function useReviewMutation<TInput>(fn: (input: TInput) => Promise<unknown>) {
+  const ws = useWorkspaceKey();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: fn,
+    onSuccess: () => {
+      for (const key of ["review", "transactions", "dashboard", "categorization"]) {
+        qc.invalidateQueries({ queryKey: [key, ws] });
+      }
+    },
+  });
+}
+
+export function useReviewCategorize() {
+  return useReviewMutation(({ id, category_id }: { id: string; category_id: string }) =>
+    api(`/transactions/${id}`, { method: "PATCH", json: { category_id } }),
+  );
+}
+
+export function useReviewDeleteTx() {
+  return useReviewMutation((id: string) => api<void>(`/transactions/${id}`, { method: "DELETE" }));
+}
+
+export function useNotDuplicate() {
+  return useReviewMutation((key: string) =>
+    api<void>("/insights/review/not-duplicate", { method: "POST", json: { key } }),
+  );
 }
 
 export function useMonthClose(month: string) {

@@ -3,6 +3,7 @@ import uuid
 from decimal import Decimal
 
 from sqlalchemy import Date, DateTime, ForeignKey, Index, Numeric, SmallInteger, String, Text, text
+from sqlalchemy.dialects.postgresql import ARRAY
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.core.db import Base
@@ -71,6 +72,12 @@ class Transaction(UUIDPkMixin, TimestampMixin, Base):
     dedup_hash: Mapped[str | None] = mapped_column(String(64))
     external_id: Mapped[str | None] = mapped_column(String(100))
     deleted_at: Mapped[dt.datetime | None] = mapped_column(DateTime(timezone=True))
+    # Lançamento dividido em categorias: as partes extras apontam para o original (que guarda a 1ª parte).
+    split_parent_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("transactions.id", ondelete="CASCADE"), index=True
+    )
+    # Etiquetas livres ("Viagem Praia"), para somar o custo de um evento.
+    tags: Mapped[list[str]] = mapped_column(ARRAY(String(40)), default=list, server_default=text("'{}'"))
 
     account: Mapped[FinancialAccount] = relationship(lazy="raise")
     category: Mapped[Category | None] = relationship(lazy="raise")
