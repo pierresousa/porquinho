@@ -252,6 +252,7 @@ async def detail(session: AsyncSession, user: User, split_id: uuid.UUID) -> Spli
                 paid_by_name=pname(e.paid_by),
                 among=list(expense_shares[e.id]),
                 split_all=not e.among,
+                transaction_id=e.transaction_id,
                 shares=expense_shares[e.id],
                 created_by_name=names.get(e.created_by),
                 can_delete=data.group.status == "open"
@@ -403,14 +404,46 @@ async def add_expense(session: AsyncSession, user: User, split_id: uuid.UUID, da
     _require_open(loaded)
     me = _require_participant(loaded)
     paid_by, among = _validate_expense(loaded, me, data)
+    transaction_id = await _linked_transaction(session, user, loaded, data.transaction_id)
     session.add(
         SplitExpense(
             split_group_id=split_id, paid_by=paid_by, description=data.description, amount=data.amount,
-            date=data.date or dt.date.today(), among=among, created_by=user.id,
+            date=data.date or dt.date.today(), among=among, created_by=user.id, transaction_id=transaction_id,
         )
     )
     loaded.group.updated_at = _now()
     await session.flush()
+    value = f"{data.amount:,.2f}".replace(",", "X").replace(".", ",").replace("X", ".")
+    await _notify_others(session, loaded, user, f"{user.name.split(' ')[0]} lançou {data.description} (R$ {value})")
+
+
+async def _notify_others(session: AsyncSession, loaded: Loaded, user: User, body: str) -> None:
+    """Avisa no celular quem participa da divisão (menos quem lançou). Nunca falha a ação."""
+    from app.modules.push import service as push
+
+    ids: set[uuid.UUID] = set()
+    for p in loaded.participants:
+        if p.user_id:
+            ids.add(p.user_id)
+        ids |= {uuid.UUID(m["user_id"]) for m in (p.members or []) if m.get("user_id")}
+    ids.discard(user.id)
+    for uid in ids:
+        await push.notify(session, uid, loaded.group.name, body, f"/divisoes/{loaded.group.id}",
+                          tag=f"split:{loaded.group.id}")
+
+
+async def _linked_transaction(session: AsyncSession, user: User, loaded: Loaded, transaction_id: uuid.UUID | None):
+    """Despesa vinda do extrato: precisa ser de um espaço da pessoa e não pode entrar duas vezes."""
+    if transaction_id is None:
+        return None
+    from app.modules.transactions.models import Transaction
+
+    t = await session.get(Transaction, transaction_id)
+    if t is None or t.deleted_at is not None or t.workspace_id not in loaded.my_workspaces:
+        raise NotFound("Lançamento não encontrado.")
+    if any(e.transaction_id == transaction_id for e in loaded.expenses):
+        raise Conflict("Esse lançamento já está nesta divisão.")
+    return t.id
 
 
 def _can_change_expense(loaded: Loaded, user: User, expense: SplitExpense) -> bool:

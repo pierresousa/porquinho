@@ -52,6 +52,7 @@ from app.shared.errors import (
 )
 
 MAX_UPLOAD_BYTES = 5 * 1024 * 1024
+MANUAL_DAYS = 2  # tolerância de data entre lançamento manual e o do extrato
 CENT = Decimal("0.01")
 INSTITUTION_LABEL = {"nubank": "Nubank", "itau": "Itaú", "inter": "Inter", "other": "outro banco"}
 
@@ -173,20 +174,31 @@ async def preview(
     hashes = dedup_hashes(account.id, txs)
     existing = await _active_hashes(session, ctx.workspace.id, hashes)
 
-    # Lançamentos manuais (sem hash) na mesma conta, data e valor: possível duplicata.
-    manual: Counter[tuple[dt.date, Decimal]] = Counter()
+    # Lançamentos manuais (sem hash, ex.: lançamento rápido no celular) na mesma conta, com o mesmo
+    # valor e até 2 dias de diferença: possível duplicata (o banco às vezes registra no dia seguinte).
+    manual: list[tuple[dt.date, Decimal]] = []
     if txs:
         rows = await session.execute(
             select(Transaction.date, Transaction.amount).where(
                 Transaction.account_id == account.id,
                 Transaction.deleted_at.is_(None),
                 Transaction.dedup_hash.is_(None),
-                Transaction.date >= min(t.date for t in txs),
-                Transaction.date <= max(t.date for t in txs),
+                Transaction.date >= min(t.date for t in txs) - dt.timedelta(days=MANUAL_DAYS),
+                Transaction.date <= max(t.date for t in txs) + dt.timedelta(days=MANUAL_DAYS),
             )
         )
-        for day, amount in rows:
-            manual[(day, amount)] += 1
+        manual = [(day, amount) for day, amount in rows]
+
+    def take_manual(day: dt.date, amount: Decimal) -> bool:
+        best = min(
+            (m for m in manual if m[1] == amount and abs((m[0] - day).days) <= MANUAL_DAYS),
+            key=lambda m: abs((m[0] - day).days),
+            default=None,
+        )
+        if best is None:
+            return False
+        manual.remove(best)
+        return True
 
     book = await categorization.load_book(session, ctx.workspace.id)
     items: list[PreviewItem] = []
@@ -194,8 +206,7 @@ async def preview(
         suggestion = categorization.suggest(book, tx.description, tx.kind, tx.category_hint)
         if dedup_hash in existing:
             status = "duplicate"
-        elif manual[(tx.date, tx.amount)] > 0:
-            manual[(tx.date, tx.amount)] -= 1
+        elif take_manual(tx.date, tx.amount):
             status = "possible_duplicate"
         else:
             status = "new"

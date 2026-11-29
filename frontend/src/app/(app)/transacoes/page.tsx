@@ -5,6 +5,7 @@ import { useCallback, useMemo, useState } from "react";
 
 import { MonthPicker } from "@/components/month-picker";
 import { Sheet } from "@/components/sheet";
+import { SplitThisTransaction } from "@/components/splits/split-transaction";
 import { TransactionForm } from "@/components/transactions/transaction-form";
 import { TransactionList } from "@/components/transactions/transaction-list";
 import { Button, Card, FilterSelect, PageHeader, SecondaryButton } from "@/components/ui";
@@ -208,6 +209,7 @@ export default function TransactionsPage() {
         onClose={closeSheet}
       >
         <TransactionForm key={editing?.id ?? "new"} transaction={editing ?? undefined} onDone={closeSheet} />
+        {editing && <SplitThisTransaction key={`split-${editing.id}`} transaction={editing} />}
       </Sheet>
     </>
   );

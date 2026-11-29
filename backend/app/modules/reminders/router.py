@@ -30,4 +30,4 @@ async def run(session: DbSession, x_cron_secret: str = Header(default="")) -> di
     secret = get_settings().cron_secret
     if not secret or not hmac.compare_digest(x_cron_secret, secret):
         raise NotFound("Não encontrado.")
-    return {"sent": await service.send_emails(session)}
+    return {"sent": await service.send_emails(session), "pushed": await service.push_daily(session)}

@@ -8,7 +8,22 @@ Gestão financeira pessoal, familiar e de investimentos — web responsiva (desk
 | `backend/` | FastAPI · SQLAlchemy 2 (async) · Alembic · Pydantic 2 | Render |
 | Banco | PostgreSQL 17 | Neon (ou Supabase) |
 
-## Estado atual: Fase 16
+## Estado atual: Fase 21
+
+**Fases 17–21 — planejar, acompanhar e lembrar**
+- **Orçamento por categoria** com aviso a partir de 80%, **fora do padrão** (categoria acima da
+  média) e **fechamento do mês** (`/fechamento`).
+- **Contas fixas achadas nos extratos** ("Parece conta fixa") e **lembretes de importação**
+  no app, por e-mail e no celular.
+- **Objetivos com prazo**: quanto guardar por mês e se cabe na projeção.
+- **Investimentos**: xpub/ypub/zpub (Trezor/Ledger), custo real das entradas de cripto,
+  **patrimônio total** com histórico e **rascunho do Imposto de Renda**.
+- **Família e celular**: quem gastou no grupo, "Dividir" direto do extrato, botão de
+  **lançamento rápido** e **notificações no aparelho** (Web Push, sem configuração).
+
+Agendamento diário (lembretes e avisos de orçamento): defina `CRON_SECRET` no Render e, no
+GitHub, o segredo `CRON_SECRET` e a variável `REMINDERS_URL`
+(`https://SUA-API/api/v1/internal/reminders/run`). Ver `.github/workflows/reminders.yml`.
 
 **Fase 16 — divisão de despesas (estilo Splitwise)**
 - Crie uma **divisão** (viagem, churrasco, república), mande o **link de convite** e cada um
@@ -324,3 +339,8 @@ Ao criar models num módulo novo, importe-os em `backend/app/models.py`.
 | ✅ 14 | Login com Google, recuperação de senha, cripto em R$/US$, observabilidade (Sentry opcional) |
 | ✅ 15 | Reserva compartilhada: cada pessoa cuida da sua parte, todos veem tudo |
 | ✅ 16 | Divisão de despesas com amigos e famílias (estilo Splitwise) |
+| ✅ 17 | Orçamentos por categoria, fora do padrão e fechamento do mês |
+| ✅ 18 | Contas fixas automáticas e lembretes de importação |
+| ✅ 19 | Objetivos com prazo |
+| ✅ 20 | xpub, custo real cripto, patrimônio total e Imposto de Renda |
+| ✅ 21 | Quem gastou, dividir pelo extrato, lançamento rápido e notificações |

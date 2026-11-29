@@ -181,3 +181,38 @@ async def summary(
 
 async def workspace_by_id(session: AsyncSession, workspace_id: uuid.UUID) -> Workspace | None:
     return await session.get(Workspace, workspace_id)
+
+
+async def by_member(session: AsyncSession, workspace_id: uuid.UUID, date_from: dt.date, date_to: dt.date):
+    """Gastos por pessoa: dono da conta do lançamento (ou quem lançou, se a conta não tem dono)."""
+    from app.modules.accounts.models import FinancialAccount
+    from app.modules.auth.models import User
+    from app.modules.dashboard.schemas import MemberSpending
+    from app.modules.workspaces.models import WorkspaceMember
+
+    person = func.coalesce(FinancialAccount.created_by, Transaction.created_by)
+    rows = await session.execute(
+        select(person, func.sum(_expense), func.sum(_income))
+        .join(FinancialAccount, FinancialAccount.id == Transaction.account_id)
+        .where(Transaction.workspace_id == workspace_id, Transaction.deleted_at.is_(None),
+               Transaction.date >= date_from, Transaction.date <= date_to)
+        .group_by(person)
+    )
+    totals = {uid: (_d(e), _d(i)) for uid, e, i in rows}
+    members = await session.execute(
+        select(User.id, User.name).join(WorkspaceMember, WorkspaceMember.user_id == User.id)
+        .where(WorkspaceMember.workspace_id == workspace_id).order_by(WorkspaceMember.joined_at)
+    )
+    spent = sum((e for e, _ in totals.values()), Decimal("0"))
+    out = []
+    for uid, name in members:
+        e, i = totals.pop(uid, (Decimal("0.00"), Decimal("0.00")))
+        out.append(MemberSpending(user_id=uid, name=name, expense=e, income=i,
+                                  share=(e / spent).quantize(RATE) if spent > 0 else Decimal("0")))
+    rest_e = sum((e for e, _ in totals.values()), Decimal("0"))
+    rest_i = sum((i for _, i in totals.values()), Decimal("0"))
+    if rest_e or rest_i:
+        out.append(MemberSpending(user_id=None, name="Ex-membros ou sem dono", expense=rest_e, income=rest_i,
+                                  share=(rest_e / spent).quantize(RATE) if spent > 0 else Decimal("0")))
+    out.sort(key=lambda m: m.expense, reverse=True)
+    return out

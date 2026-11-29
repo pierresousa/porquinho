@@ -11,6 +11,7 @@ import {
 import { api, toQuery } from "./api";
 import { useAuth } from "./auth-context";
 import type {
+  MemberSpending,
   TaxReport,
   WealthData,
   CryptoEntry,
@@ -978,5 +979,14 @@ export function useTaxReport(year: number) {
     queryKey: ["tax-report", ws, year],
     queryFn: () => api<TaxReport>(`/tax-report${toQuery({ year })}`),
     placeholderData: keepPreviousData,
+  });
+}
+
+export function useMemberSpending(range: { date_from: string; date_to: string }, enabled: boolean) {
+  const ws = useWorkspaceKey();
+  return useQuery({
+    queryKey: ["members-spending", ws, range.date_from, range.date_to],
+    queryFn: () => api<MemberSpending[]>(`/dashboard/members${toQuery(range)}`),
+    enabled,
   });
 }

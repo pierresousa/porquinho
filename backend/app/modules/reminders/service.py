@@ -138,3 +138,47 @@ async def send_emails(session: AsyncSession, today: dt.date | None = None) -> in
     await session.commit()
     logger.info("Lembretes enviados: %s", sent)
     return sent
+
+
+async def push_daily(session: AsyncSession, today: dt.date | None = None) -> int:
+    """Notificações no aparelho: extrato para importar e orçamento a partir de 80%. Sem repetir."""
+    from app.modules.insights import service as insights
+    from app.modules.push import service as push
+    from app.modules.push.models import PushSubscription
+
+    today = today or dt.date.today()
+    with_devices = set(await session.scalars(select(PushSubscription.user_id).distinct()))
+    if not with_devices:
+        return 0
+    sent = 0
+    for workspace in await session.scalars(select(Workspace)):
+        members = set(await session.scalars(
+            select(WorkspaceMember.user_id).where(WorkspaceMember.workspace_id == workspace.id)
+        )) & with_devices
+        if not members:
+            continue
+        items: list[tuple[str, str, str, str]] = [
+            (f"push:{r.key}", "Hora de importar", r.text, "/importar") for r in await pending(session, workspace.id, today)
+        ]
+        month = today.replace(day=1)
+        for b in (await insights.budgets(session, workspace.id, month, today)).budgets:
+            if b.status == "ok":
+                continue
+            name = b.category.name if b.category else "Categoria"
+            text = (f"{name}: passou do limite de R$ {b.amount} este mês." if b.status == "over"
+                    else f"{name}: {int(b.pct * 100)}% do orçamento do mês já foi usado.")
+            items.append((f"push:budget:{workspace.id}:{name}:{month:%Y-%m}:{b.status}", "Orçamento", text,
+                          "/planejamento?aba=orcamentos"))
+        for user_id in members:
+            done = set(await session.scalars(
+                select(NotificationLog.key).where(NotificationLog.user_id == user_id,
+                                                  NotificationLog.key.in_([k for k, *_ in items]))
+            ))
+            for key, title, body, url in items:
+                if key in done:
+                    continue
+                if await push.notify(session, user_id, title, body, url, tag=key[:60]):
+                    sent += 1
+                session.add(NotificationLog(user_id=user_id, key=key[:120]))
+    await session.commit()
+    return sent
