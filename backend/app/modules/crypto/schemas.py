@@ -3,7 +3,7 @@ import uuid
 from decimal import Decimal
 from typing import Annotated
 
-from pydantic import BaseModel, StringConstraints, model_validator
+from pydantic import BaseModel, Field, StringConstraints, model_validator
 
 
 class ChainOut(BaseModel):
@@ -215,3 +215,20 @@ class BtcAnalysisOut(BaseModel):
     markers: list[ChartMarker]
     disclaimer: str
     source: str
+
+
+class EntryOut(BaseModel):
+    id: uuid.UUID
+    occurred_at: dt.datetime
+    chain: str
+    quantity: Decimal
+    day_cost_brl: Decimal | None  # quantidade × cotação do dia
+    day_cost_usd: Decimal | None
+    cost_brl: Decimal | None  # custo informado
+    cost_usd: Decimal | None
+    manual: bool
+
+
+class EntryCostIn(BaseModel):
+    cost_brl: Annotated[Decimal, Field(gt=0, max_digits=18, decimal_places=2)] | None = None  # vazio = volta ao do dia
+    cost_usd: Annotated[Decimal, Field(gt=0, max_digits=18, decimal_places=2)] | None = None

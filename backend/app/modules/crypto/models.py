@@ -29,7 +29,7 @@ class CryptoWallet(UUIDPkMixin, Base):
 
     workspace_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("workspaces.id", ondelete="CASCADE"), index=True)
     chain: Mapped[str] = mapped_column(String(20))
-    address: Mapped[str] = mapped_column(String(100))
+    address: Mapped[str] = mapped_column(String(120))  # endereço ou xpub/ypub/zpub
     label: Mapped[str | None] = mapped_column(String(60))
     created_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
     created_at: Mapped[dt.datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
@@ -61,6 +61,9 @@ class CryptoMovement(UUIDPkMixin, Base):
     counterparty: Mapped[str | None] = mapped_column(String(100))
     price_usd: Mapped[Decimal | None] = mapped_column(PRICE)
     price_brl: Mapped[Decimal | None] = mapped_column(PRICE)
+    # Custo real informado pela pessoa (ex.: comprou na corretora e depois sacou): total da entrada.
+    cost_brl: Mapped[Decimal | None] = mapped_column(Numeric(18, 2))
+    cost_usd: Mapped[Decimal | None] = mapped_column(Numeric(18, 2))
 
 
 class MarketPrice(Base):

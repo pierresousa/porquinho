@@ -11,6 +11,7 @@ import {
 import { api, toQuery } from "./api";
 import { useAuth } from "./auth-context";
 import type {
+  CryptoEntry,
   GoalsData,
   BillSuggestion,
   ImportReminder,
@@ -563,6 +564,28 @@ export function useSyncWallet() {
   return useCryptoMutation(({ id, full }: { id: string; full?: boolean }) =>
     api<SyncResult>(`/crypto/wallets/${id}/sync${full ? "?full=true" : ""}`, { method: "POST" }),
   );
+}
+
+export function useCryptoEntries(asset: string | null) {
+  const ws = useWorkspaceKey();
+  return useQuery({
+    queryKey: ["crypto-entries", ws, asset],
+    queryFn: () => api<CryptoEntry[]>(`/crypto/entries${toQuery({ asset: asset ?? "" })}`),
+    enabled: Boolean(asset),
+  });
+}
+
+export function useSetEntryCost() {
+  const ws = useWorkspaceKey();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, cost_brl }: { id: string; cost_brl: string | null }) =>
+      api<void>(`/crypto/entries/${id}/cost`, { method: "PUT", json: cost_brl ? { cost_brl } : {} }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["crypto-entries", ws] });
+      qc.invalidateQueries({ queryKey: ["crypto", ws] });
+    },
+  });
 }
 
 export function useSaveCryptoPeriod() {
