@@ -1,0 +1,70 @@
+# Backup semanal do banco (Neon) para um bucket privado do Backblaze B2, criptografado.
+# Fica desligado até você configurar, em Settings → Secrets and variables → Actions:
+#   Variáveis (não são secretas):
+#     - B2_ENDPOINT: ex.: https://s3.us-west-004.backblazeb2.com
+#     - B2_BUCKET:   ex.: porquinho-backup
+#   Segredos:
+#     - BACKUP_DATABASE_URL: URL de conexão do Neon (postgresql://...)
+#     - BACKUP_PASSPHRASE:   senha longa; sem ela o backup não abre (guarde no seu gerenciador de senhas)
+#     - B2_KEY_ID / B2_APP_KEY: chave do Backblaze só com permissão de escrita nesse bucket
+# Nada é gravado no repositório nem como artifact: o arquivo sai criptografado direto para o B2.
+# Como restaurar: docs/backup.md
+name: Backup semanal
+
+on:
+  schedule:
+    - cron: "23 6 * * 0" # domingo, 03h23 em Brasília
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  backup:
+    if: ${{ vars.B2_BUCKET != '' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      DATABASE_URL: ${{ secrets.BACKUP_DATABASE_URL }}
+    steps:
+      - name: Instalar pg_dump da mesma versão do banco
+        run: |
+          sudo install -d /usr/share/postgresql-common/pgdg
+          sudo curl -fsSo /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc https://www.postgresql.org/media/keys/ACCC4CF8.asc
+          echo "deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt $(lsb_release -cs)-pgdg main" \
+            | sudo tee /etc/apt/sources.list.d/pgdg.list >/dev/null
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq postgresql-client >/dev/null
+          major=$(psql "$DATABASE_URL" -tAc "show server_version_num" | cut -c1-2)
+          echo "Postgres do Neon: $major"
+          sudo apt-get install -y -qq "postgresql-client-$major" >/dev/null
+          echo "PG_BIN=/usr/lib/postgresql/$major/bin" >> "$GITHUB_ENV"
+
+      - name: Gerar, conferir e criptografar
+        env:
+          PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
+        run: |
+          set -euo pipefail
+          umask 077
+          name="porquinho-$(date -u +%Y-%m-%d).dump"
+          "$PG_BIN/pg_dump" "$DATABASE_URL" --format=custom --compress=9 --no-owner --no-privileges -f "$RUNNER_TEMP/$name"
+          # Confere que o arquivo abre e tem as tabelas principais antes de enviar.
+          "$PG_BIN/pg_restore" --list "$RUNNER_TEMP/$name" > "$RUNNER_TEMP/list.txt"
+          for t in users workspaces transactions financial_accounts; do
+            grep -q "TABLE public $t " "$RUNNER_TEMP/list.txt" || { echo "Tabela $t ausente no backup"; exit 1; }
+          done
+          gpg --batch --yes --symmetric --cipher-algo AES256 --passphrase-fd 3 \
+            -o "$RUNNER_TEMP/$name.gpg" "$RUNNER_TEMP/$name" 3<<<"$PASSPHRASE"
+          shred -u "$RUNNER_TEMP/$name"
+          echo "FILE=$name.gpg" >> "$GITHUB_ENV"
+          ls -lh "$RUNNER_TEMP/$name.gpg"
+
+      - name: Enviar para o Backblaze B2
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.B2_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.B2_APP_KEY }}
+          AWS_DEFAULT_REGION: us-east-1
+        run: |
+          aws s3 cp "$RUNNER_TEMP/$FILE" "s3://${{ vars.B2_BUCKET }}/$FILE" \
+            --endpoint-url "${{ vars.B2_ENDPOINT }}" --only-show-errors
+          shred -u "$RUNNER_TEMP/$FILE"
+          echo "Backup enviado: $FILE"
