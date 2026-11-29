@@ -1244,3 +1244,11 @@ export interface B3Import {
   error: string | null;
   imported: boolean;
 }
+
+export interface AskAnswer {
+  understood: boolean;
+  answer: string;
+  interpretation: string[];
+  details: { label: string; value: string; hint: string | null }[];
+  suggestions: string[];
+}

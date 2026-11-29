@@ -11,5 +11,5 @@ export const SITE_DESCRIPTION =
 export const PRIVATE_PATHS = [
   "/dashboard", "/transacoes", "/relatorios", "/planejamento", "/investimentos", "/divisoes", "/importar",
   "/configuracoes", "/fechamento", "/revisao", "/calendario", "/cartoes", "/simulador", "/convite",
-  "/divisao", "/esqueci-senha", "/redefinir-senha", "/api",
+  "/divisao", "/perguntar", "/esqueci-senha", "/redefinir-senha", "/api",
 ];
