@@ -1019,7 +1019,7 @@ export interface CryptoEntry {
 }
 
 export interface WealthData {
-  parts: { key: "goods" | "paid" | "reserve" | "stocks" | "crypto" | "debts"; label: string; value: string; detail: string | null }[];
+  parts: { key: "goods" | "paid" | "cash" | "reserve" | "stocks" | "crypto" | "debts"; label: string; value: string; detail: string | null }[];
   assets: string;
   debts: string;
   total: string;
