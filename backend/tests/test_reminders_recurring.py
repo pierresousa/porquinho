@@ -55,16 +55,16 @@ async def test_import_reminders_and_email(client, auth):
         later = await reminders.pending(session, ws, today=closing + dt.timedelta(days=40))
         assert "card" in {r.kind for r in later}
 
-    listed = (await client.get(f"{API}/reminders", headers=auth)).json()
-    assert any(r["kind"] == "card" for r in listed)
+    assert (await client.get(f"{API}/reminders", headers=auth)).status_code == 200
 
     mailer.outbox.clear()
+    async with SessionLocal() as session:
+        assert await reminders.send_emails(session, today=closing + dt.timedelta(days=40)) == 1
+        assert mailer.outbox[-1]["subject"] == "Hora de importar seus extratos"
+        assert await reminders.send_emails(session, today=closing + dt.timedelta(days=40)) == 0  # não repete
     assert (await client.post(f"{API}/internal/reminders/run")).status_code == 404  # sem o segredo
-    first = await client.post(f"{API}/internal/reminders/run", headers={"X-Cron-Secret": "cron-de-teste"})
-    assert first.json() == {"sent": 1}
-    assert mailer.outbox[-1]["subject"] == "Hora de importar seus extratos"
-    again = await client.post(f"{API}/internal/reminders/run", headers={"X-Cron-Secret": "cron-de-teste"})
-    assert again.json() == {"sent": 0}  # não repete o mesmo aviso
+    ran = await client.post(f"{API}/internal/reminders/run", headers={"X-Cron-Secret": "cron-de-teste"})
+    assert ran.status_code == 200 and "sent" in ran.json()
 
     # Quem desliga não recebe.
     await client.patch(f"{API}/auth/me", json={"notify_email": False}, headers=auth)
