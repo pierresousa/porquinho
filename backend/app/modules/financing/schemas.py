@@ -27,6 +27,7 @@ class FinancingIn(BaseModel):
     index_monthly_pct: IndexPct = Decimal("0")
     monthly_fees: Money = Decimal("0")
     property_value: Money | None = None
+    down_payment: Money | None = None  # entrada paga na compra
     notes: Annotated[str, StringConstraints(max_length=2000)] | None = None
 
 
@@ -42,6 +43,7 @@ class FinancingUpdate(BaseModel):
     index_monthly_pct: IndexPct | None = None
     monthly_fees: Money | None = None
     property_value: Money | None = None
+    down_payment: Money | None = None
     notes: Annotated[str, StringConstraints(max_length=2000)] | None = None
     is_active: bool | None = None
 
@@ -85,6 +87,9 @@ class FinancingSummary(BaseModel):
     index_monthly_pct: Decimal
     monthly_fees: Decimal
     property_value: Decimal | None
+    down_payment: Decimal | None = None
+    asset_value: Decimal | None = None  # valor do bem: informado ou entrada + valor financiado
+    total_cost: Decimal | None = None  # entrada + tudo pago + tudo que falta pagar
     cet_pct: Decimal | None
     source: Literal["manual", "import"]
     notes: str | None
@@ -190,3 +195,51 @@ class ImportCommitOut(BaseModel):
     created: bool
     entries_added: int
     entries_updated: int
+
+
+# ----------------------------------------------------------------- quitar mais cedo
+
+
+class PayoffIn(BaseModel):
+    extra: Annotated[Decimal, Field(ge=0, max_digits=14, decimal_places=2)] = Decimal("0")
+    selic: Annotated[Decimal, Field(gt=0, le=100)] | None = None  # % a.a.; vazio = Banco Central
+    ir_pct: Annotated[Decimal, Field(ge=0, le=30)] = Decimal("15")
+    use_fgts: bool = True
+
+
+class PayoffScenarioOut(BaseModel):
+    key: str
+    title: str
+    note: str
+    end: dt.date | None
+    months: int
+    months_saved: int
+    charges: Decimal
+    earnings: Decimal
+    net_cost: Decimal
+    saved: Decimal  # vs. "como está"
+    best: bool = False
+
+
+class PayoffOut(BaseModel):
+    selic: Decimal
+    selic_source: Literal["bcb", "fallback", "manual"]
+    net_rate: Decimal
+    verdict: str
+    fgts_balance: Decimal
+    fgts_monthly: Decimal
+    scenarios: list[PayoffScenarioOut]
+
+
+class FgtsHolderIn(BaseModel):
+    name: Name
+    gross_salary: PositiveMoney
+    balance: Money = Decimal("0")
+    balance_date: dt.date | None = None
+
+
+class FgtsHolderOut(FgtsHolderIn):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: uuid.UUID
+    monthly_deposit: Decimal

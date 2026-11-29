@@ -12,12 +12,18 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from app.core.deps import WorkspaceContext
+from app.modules.financing import payoff
 from app.modules.financing import engine, parsers, sicoob
 from app.modules.financing.engine import Extra, Row, State, q
-from app.modules.financing.models import Financing, FinancingEntry
+from app.modules.financing.models import FgtsHolder, Financing, FinancingEntry
 from app.modules.financing.schemas import (
     ExtraIn,
     ExtraSimulationIn,
+    FgtsHolderIn,
+    FgtsHolderOut,
+    PayoffIn,
+    PayoffOut,
+    PayoffScenarioOut,
     ExtraSimulationOut,
     FinancingDetail,
     FinancingIn,
@@ -176,6 +182,9 @@ def summarize(f: Financing, evo: Evolution) -> FinancingSummary:
         index_monthly_pct=f.index_monthly_pct,
         monthly_fees=f.monthly_fees,
         property_value=f.property_value,
+        down_payment=f.down_payment,
+        asset_value=f.property_value or ((f.down_payment + f.principal) if f.down_payment else None),
+        total_cost=q((f.down_payment or ZERO) + paid_so_far + sum((r.total for r in installments), ZERO)),
         cet_pct=f.cet_pct,
         source=f.source,
         notes=f.notes,
@@ -456,3 +465,66 @@ async def commit_import(session: AsyncSession, ctx: WorkspaceContext, payload: I
             updated += int(changed)
     await session.flush()
     return ImportCommitOut(financing_id=f.id, created=created, entries_added=added, entries_updated=updated)
+
+
+# ----------------------------------------------------------------- quitar mais cedo / FGTS
+
+
+async def list_fgts(session: AsyncSession, workspace_id: uuid.UUID) -> list[FgtsHolder]:
+    return list(await session.scalars(select(FgtsHolder).where(FgtsHolder.workspace_id == workspace_id)
+                                      .order_by(FgtsHolder.name)))
+
+
+def fgts_out(h: FgtsHolder) -> FgtsHolderOut:
+    return FgtsHolderOut(id=h.id, name=h.name, gross_salary=h.gross_salary, balance=h.balance,
+                         balance_date=h.balance_date, monthly_deposit=q(h.gross_salary * payoff.FGTS_FACTOR))
+
+
+async def save_fgts(session: AsyncSession, workspace_id: uuid.UUID, data: FgtsHolderIn,
+                    holder_id: uuid.UUID | None = None) -> None:
+    if holder_id:
+        h = await session.get(FgtsHolder, holder_id)
+        if h is None or h.workspace_id != workspace_id:
+            raise NotFound("Pessoa não encontrada.")
+        for k, v in data.model_dump().items():
+            setattr(h, k, v)
+    else:
+        session.add(FgtsHolder(workspace_id=workspace_id, **data.model_dump()))
+    await session.flush()
+
+
+async def delete_fgts(session: AsyncSession, workspace_id: uuid.UUID, holder_id: uuid.UUID) -> None:
+    h = await session.get(FgtsHolder, holder_id)
+    if h is None or h.workspace_id != workspace_id:
+        raise NotFound("Pessoa não encontrada.")
+    await session.delete(h)
+    await session.flush()
+
+
+async def payoff_strategies(session: AsyncSession, f: Financing, data: PayoffIn,
+                            today: dt.date | None = None) -> PayoffOut:
+    evo = evolve(f, today)
+    if evo.today_state.balance <= 0 or evo.today_state.remaining <= 0:
+        raise InvalidInput("Este financiamento já está quitado.")
+    if data.selic is not None:
+        selic, source = data.selic, "manual"
+    else:
+        selic, source = await payoff.current_selic()
+    holders = await list_fgts(session, f.workspace_id) if data.use_fgts else []
+    fgts_balance = sum((h.balance for h in holders), ZERO)
+    fgts_monthly = q(sum((h.gross_salary * payoff.FGTS_FACTOR for h in holders), ZERO))
+    scenarios = payoff.compare(f, evo.today_state, data.extra, selic, data.ir_pct,
+                               (fgts_balance, fgts_monthly) if holders else None)
+    base = scenarios[0]
+    best = min(scenarios, key=lambda s: s.net_cost)
+    return PayoffOut(
+        selic=selic, selic_source=source, net_rate=(selic * (1 - data.ir_pct / 100)).quantize(Decimal("0.01")),
+        verdict=payoff.verdict(f, selic, data.ir_pct), fgts_balance=q(fgts_balance), fgts_monthly=fgts_monthly,
+        scenarios=[
+            PayoffScenarioOut(key=s.key, title=s.title, note=s.note, end=s.end, months=s.months,
+                              months_saved=base.months - s.months, charges=s.charges, earnings=s.earnings,
+                              net_cost=s.net_cost, saved=q(base.net_cost - s.net_cost),
+                              best=s is best and len(scenarios) > 1)
+            for s in scenarios
+        ],
+    )

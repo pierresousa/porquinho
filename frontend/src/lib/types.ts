@@ -640,6 +640,9 @@ export interface FinancingSummary {
   index_monthly_pct: string;
   monthly_fees: string;
   property_value: string | null;
+  down_payment: string | null;
+  asset_value: string | null;
+  total_cost: string | null;
   cet_pct: string | null;
   source: "manual" | "import";
   notes: string | null;
@@ -674,6 +677,8 @@ export interface FinancingInput {
   index_name: string | null;
   index_monthly_pct: string;
   monthly_fees: string;
+  down_payment?: string | null;
+  property_value?: string | null;
 }
 
 export interface ExtraSimulation {
@@ -1006,10 +1011,12 @@ export interface CryptoEntry {
 }
 
 export interface WealthData {
-  parts: { key: "reserve" | "stocks" | "crypto" | "debts"; label: string; value: string; detail: string | null }[];
+  parts: { key: "goods" | "reserve" | "stocks" | "crypto" | "debts"; label: string; value: string; detail: string | null }[];
   assets: string;
   debts: string;
   total: string;
+  total_without_debts: string;
+  goods: WealthGood[];
   change: string | null;
   history: { month: string; assets: string; debts: string; total: string }[];
   notes: string[];
@@ -1033,4 +1040,49 @@ export interface MemberSpending {
   expense: string;
   income: string;
   share: string;
+}
+
+export interface PayoffScenario {
+  key: "base" | "amortize" | "invest" | "fgts" | "fgts_amortize";
+  title: string;
+  note: string;
+  end: string | null;
+  months: number;
+  months_saved: number;
+  charges: string;
+  earnings: string;
+  net_cost: string;
+  saved: string;
+  best: boolean;
+}
+
+export interface PayoffResult {
+  selic: string;
+  selic_source: "bcb" | "fallback" | "manual";
+  net_rate: string;
+  verdict: string;
+  fgts_balance: string;
+  fgts_monthly: string;
+  scenarios: PayoffScenario[];
+}
+
+export interface FgtsHolder {
+  id: string;
+  name: string;
+  gross_salary: string;
+  balance: string;
+  balance_date: string | null;
+  monthly_deposit: string;
+}
+
+export interface WealthGood {
+  id: string;
+  kind: "carro" | "moto" | "apartamento" | "casa" | "terreno" | "outro";
+  name: string;
+  value: string;
+  purchase_value: string | null;
+  purchase_date: string | null;
+  financing_id: string | null;
+  financing_name: string | null;
+  financing_balance: string | null;
 }

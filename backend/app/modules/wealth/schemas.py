@@ -1,12 +1,33 @@
 import datetime as dt
+import uuid
 from decimal import Decimal
-from typing import Literal
+from typing import Annotated, Literal
 
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints
+
+AssetKind = Literal["carro", "moto", "apartamento", "casa", "terreno", "outro"]
+Money = Annotated[Decimal, Field(ge=0, max_digits=16, decimal_places=2)]
+
+
+class WealthAssetIn(BaseModel):
+    kind: AssetKind
+    name: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=80)]
+    value: Money
+    purchase_value: Money | None = None
+    purchase_date: dt.date | None = None
+    financing_id: uuid.UUID | None = None
+
+
+class WealthAssetOut(WealthAssetIn):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: uuid.UUID
+    financing_name: str | None = None
+    financing_balance: Decimal | None = None
 
 
 class WealthPart(BaseModel):
-    key: Literal["reserve", "stocks", "crypto", "debts"]
+    key: Literal["goods", "reserve", "stocks", "crypto", "debts"]
     label: str
     value: Decimal
     detail: str | None = None
@@ -23,9 +44,11 @@ class WealthOut(BaseModel):
     parts: list[WealthPart]
     assets: Decimal
     debts: Decimal
-    total: Decimal
+    total: Decimal  # bens + investimentos − dívidas
+    total_without_debts: Decimal
     change: Decimal | None  # vs. mês anterior registrado
     history: list[WealthPoint]
+    goods: list[WealthAssetOut]
     notes: list[str]
 
 

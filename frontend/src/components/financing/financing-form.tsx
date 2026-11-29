@@ -20,6 +20,7 @@ export function FinancingForm({ onDone, onCancel }: { onDone: (id: string) => vo
   const [firstDue, setFirstDue] = useState("");
   const [index, setIndex] = useState("");
   const [fees, setFees] = useState("");
+  const [downPayment, setDownPayment] = useState("");
   const [error, setError] = useState<string | null>(null);
 
   async function onSubmit(e: FormEvent<HTMLFormElement>) {
@@ -45,6 +46,7 @@ export function FinancingForm({ onDone, onCancel }: { onDone: (id: string) => vo
         index_name: index.trim() ? "TR" : null,
         index_monthly_pct: (Number(index.replace(",", ".")) || 0).toFixed(4),
         monthly_fees: (parseAmount(fees) ?? 0).toFixed(2),
+        down_payment: parseAmount(downPayment) ? parseAmount(downPayment)!.toFixed(2) : null,
       });
       onDone(created.id);
     } catch (err) {
@@ -81,6 +83,8 @@ export function FinancingForm({ onDone, onCancel }: { onDone: (id: string) => vo
           <Field id="fm-first" label="1ª prestação" type="date" value={firstDue} onChange={(e) => setFirstDue(e.target.value)} />
           <Field id="fm-index" label="Correção TR (% ao mês, opcional)" inputMode="decimal" placeholder="0" value={index} onChange={(e) => setIndex(e.target.value)} />
           <Field id="fm-fees" label="Seguros e taxas por mês (R$)" inputMode="decimal" placeholder="0,00" value={fees} onChange={(e) => setFees(e.target.value)} />
+          <Field id="fm-down" label="Entrada (R$, opcional)" inputMode="decimal" placeholder="0,00" hint="Inclua o FGTS usado na compra."
+            value={downPayment} onChange={(e) => setDownPayment(e.target.value)} />
         </div>
         <div className="sm:w-72">
           <p className="mb-1 text-sm font-medium text-zinc-700">Sistema de amortização</p>
