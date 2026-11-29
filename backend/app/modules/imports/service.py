@@ -141,7 +141,9 @@ async def preview(
     finally:
         del data  # o arquivo não é mais necessário
 
-    enrich(statement, ctx.user.name)
+    # "Pix para mim mesmo" é reconhecido pelo nome do titular da conta (pode ser outra pessoa do grupo).
+    holder = await session.get(User, account.owner_id) if account.owner_id else None
+    enrich(statement, holder.name if holder else ctx.user.name)
     txs = statement.transactions
     for tx in txs:
         tx.amount = tx.amount.quantize(CENT)

@@ -184,16 +184,13 @@ async def workspace_by_id(session: AsyncSession, workspace_id: uuid.UUID) -> Wor
 
 
 async def by_member(session: AsyncSession, workspace_id: uuid.UUID, date_from: dt.date, date_to: dt.date):
-    """Gastos por pessoa: quem importou ou lançou (o "por Fulano" da lista de transações).
-
-    Se o lançamento não tem autor (ex.: a pessoa saiu do grupo), usa quem cadastrou a conta.
-    """
+    """Ganhos e gastos por pessoa: o titular da conta; sem titular, quem importou ou lançou."""
     from app.modules.accounts.models import FinancialAccount
     from app.modules.auth.models import User
     from app.modules.dashboard.schemas import MemberSpending
     from app.modules.workspaces.models import WorkspaceMember
 
-    person = func.coalesce(Transaction.created_by, FinancialAccount.created_by)
+    person = func.coalesce(FinancialAccount.owner_id, Transaction.created_by, FinancialAccount.created_by)
     rows = await session.execute(
         select(person, func.sum(_expense), func.sum(_income))
         .join(FinancialAccount, FinancialAccount.id == Transaction.account_id)

@@ -5,13 +5,19 @@ import { useState, type FormEvent } from "react";
 import { Alert, Button, Card, Field, SelectField } from "@/components/ui";
 import { ApiError } from "@/lib/api";
 import { ACCOUNT_TYPE_LABEL, INSTITUTION_LABEL } from "@/lib/labels";
-import { useAccounts, useArchiveAccount, useCreateAccount } from "@/lib/queries";
+import { useAuth } from "@/lib/auth-context";
+import { useAccounts, useArchiveAccount, useCreateAccount, useMembers, useSetAccountOwner } from "@/lib/queries";
 import type { AccountType, Institution } from "@/lib/types";
 
 export function AccountsCard() {
   const accounts = useAccounts();
   const create = useCreateAccount();
   const archive = useArchiveAccount();
+  const setOwner = useSetAccountOwner();
+  const { activeWorkspace, user } = useAuth();
+  const isGroup = activeWorkspace?.type === "group";
+  const members = useMembers(isGroup);
+  const [ownerId, setOwnerId] = useState("");
 
   const [name, setName] = useState("");
   const [type, setType] = useState<AccountType>("checking");
@@ -27,7 +33,7 @@ export function AccountsCard() {
       return;
     }
     try {
-      await create.mutateAsync({ name: name.trim(), type, institution });
+      await create.mutateAsync({ name: name.trim(), type, institution, owner_id: isGroup && ownerId ? ownerId : null });
       setName("");
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Não foi possível criar a conta.");
@@ -52,7 +58,10 @@ export function AccountsCard() {
       <h2 id="contas" className="scroll-mt-24 text-base font-semibold">
         Contas
       </h2>
-      <p className="mt-1 text-sm text-zinc-500">Contas correntes, cartões de crédito e dinheiro.</p>
+      <p className="mt-1 text-sm text-zinc-500">
+        Contas correntes, cartões de crédito e dinheiro.
+        {isGroup && " O titular é quem recebe os ganhos e gastos da conta, não importa quem importou o extrato."}
+      </p>
 
       <ul className="mt-3 divide-y divide-zinc-100">
         {accounts.data?.map((a) => (
@@ -62,6 +71,22 @@ export function AccountsCard() {
               <span className="block text-xs text-zinc-500">
                 {ACCOUNT_TYPE_LABEL[a.type]} · {INSTITUTION_LABEL[a.institution]}
               </span>
+              {isGroup && (
+                <label className="mt-1 flex items-center gap-1.5 text-xs text-zinc-500">
+                  Titular
+                  <select
+                    aria-label={`Titular de ${a.name}`}
+                    value={a.owner?.id ?? ""}
+                    onChange={(e) => e.target.value && setOwner.mutate({ id: a.id, owner_id: e.target.value })}
+                    className="rounded-md border border-zinc-200 bg-white px-1.5 py-0.5 text-xs text-zinc-700"
+                  >
+                    {!a.owner && <option value="">—</option>}
+                    {(members.data ?? []).map((m) => (
+                      <option key={m.user_id} value={m.user_id}>{m.name}</option>
+                    ))}
+                  </select>
+                </label>
+              )}
             </span>
             <button
               type="button"
@@ -117,6 +142,14 @@ export function AccountsCard() {
             ))}
           </SelectField>
         </div>
+        {isGroup && (
+          <SelectField id="account-owner" label="Titular (de quem é a conta)" value={ownerId || user?.id || ""}
+            onChange={(e) => setOwnerId(e.target.value)}>
+            {(members.data ?? []).map((m) => (
+              <option key={m.user_id} value={m.user_id}>{m.name}</option>
+            ))}
+          </SelectField>
+        )}
         <Button type="submit" loading={create.isPending} className="w-full sm:w-auto">
           Adicionar conta
         </Button>

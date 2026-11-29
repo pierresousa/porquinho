@@ -11,14 +11,14 @@ router = APIRouter(prefix="/accounts", tags=["accounts"])
 
 @router.get("", response_model=list[AccountOut])
 async def list_accounts(ctx: CurrentWorkspace, session: DbSession, include_archived: bool = False):
-    return await service.list_accounts(session, ctx.workspace.id, include_archived)
+    return await service.to_out(session, await service.list_accounts(session, ctx.workspace.id, include_archived))
 
 
 @router.post("", response_model=AccountOut, status_code=status.HTTP_201_CREATED)
 async def create_account(payload: AccountIn, ctx: CurrentWorkspace, session: DbSession):
     account = await service.create_account(session, ctx.workspace.id, ctx.user.id, payload)
     await session.commit()
-    return account
+    return (await service.to_out(session, [account]))[0]
 
 
 @router.patch("/{account_id}", response_model=AccountOut)
@@ -28,7 +28,7 @@ async def update_account(
     account = await service.get_account(session, ctx.workspace.id, account_id)
     await service.update_account(session, account, payload)
     await session.commit()
-    return account
+    return (await service.to_out(session, [account]))[0]
 
 
 @router.delete("/{account_id}", status_code=status.HTTP_204_NO_CONTENT)
