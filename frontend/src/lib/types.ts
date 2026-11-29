@@ -80,6 +80,8 @@ export interface Transaction {
   categorization_source: string;
   created_by: Ref | null;
   created_at: string;
+  tags?: string[];
+  split_parent_id?: string | null;
 }
 
 export interface Totals {
@@ -104,6 +106,7 @@ export interface TransactionInput {
   notes: string | null;
   installment_no: number | null;
   installment_total: number | null;
+  tags?: string[];
 }
 
 export interface TransactionFilters {
@@ -114,6 +117,7 @@ export interface TransactionFilters {
   kind?: TransactionKind;
   q?: string;
   uncategorized?: boolean;
+  tag?: string;
   limit?: number;
   offset?: number;
 }
@@ -1160,4 +1164,19 @@ export interface CardOverview {
   used: string;
   available: string | null;
   future_share: string | null;
+}
+
+export interface SplitParts {
+  parent_id: string;
+  total: string;
+  parts: { id: string; category: (Ref & { icon: string | null }) | null; amount: string }[];
+}
+
+export interface TagSummary {
+  tag: string;
+  count: number;
+  expense: string;
+  income: string;
+  first_date: string;
+  last_date: string;
 }

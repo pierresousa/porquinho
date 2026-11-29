@@ -1,11 +1,12 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 
 import { MonthPicker } from "@/components/month-picker";
 import { Sheet } from "@/components/sheet";
 import { SplitThisTransaction } from "@/components/splits/split-transaction";
+import { SplitEditor } from "@/components/transactions/split-editor";
 import { TransactionForm } from "@/components/transactions/transaction-form";
 import { TransactionList } from "@/components/transactions/transaction-list";
 import { Button, Card, FilterSelect, PageHeader, SecondaryButton } from "@/components/ui";
@@ -24,6 +25,12 @@ export default function TransactionsPage() {
   const [categoryId, setCategoryId] = useState("");
   const [kind, setKind] = useState<TransactionKind | "">("");
   const [search, setSearch] = useState("");
+  const [tag, setTag] = useState("");
+  // Link direto: /transacoes?etiqueta=Viagem%20Praia mostra o evento inteiro (sem filtro de mês).
+  useEffect(() => {
+    const wanted = new URLSearchParams(window.location.search).get("etiqueta");
+    if (wanted) setTag(wanted);
+  }, []);
   const [limit, setLimit] = useState(PAGE_SIZE);
   const [editing, setEditing] = useState<Transaction | null>(null);
   const [creating, setCreating] = useState(false);
@@ -31,8 +38,9 @@ export default function TransactionsPage() {
   const range = monthRange(month);
   const filters = useMemo(
     () => ({
-      date_from: range.from,
-      date_to: range.to,
+      date_from: tag ? undefined : range.from,
+      date_to: tag ? undefined : range.to,
+      tag: tag || undefined,
       account_id: accountId || undefined,
       category_id: categoryId === "none" ? undefined : categoryId || undefined,
       uncategorized: categoryId === "none" || undefined,
@@ -40,7 +48,7 @@ export default function TransactionsPage() {
       q: search.trim() || undefined,
       limit,
     }),
-    [range.from, range.to, accountId, categoryId, kind, search, limit],
+    [range.from, range.to, accountId, categoryId, kind, search, limit, tag],
   );
 
   const transactions = useTransactions(filters);
@@ -85,8 +93,18 @@ export default function TransactionsPage() {
         </Card>
       )}
 
+      {tag && (
+        <div className="mb-3 flex items-center justify-between gap-3 rounded-2xl bg-brand-50 px-4 py-3 text-sm">
+          <span>Etiqueta <strong>#{tag}</strong> — todos os meses</span>
+          <button type="button" className="font-medium text-brand-700" onClick={() => {
+            setTag("");
+            window.history.replaceState(null, "", "/transacoes");
+          }}>Limpar</button>
+        </div>
+      )}
+
       {/* Mês */}
-      <div className="mb-3">
+      <div className={`mb-3 ${tag ? "hidden" : ""}`}>
         <MonthPicker
           month={month}
           onChange={(m) => {
@@ -209,6 +227,9 @@ export default function TransactionsPage() {
         onClose={closeSheet}
       >
         <TransactionForm key={editing?.id ?? "new"} transaction={editing ?? undefined} onDone={closeSheet} />
+        {editing && ["expense", "income", "refund"].includes(editing.kind) && (
+          <SplitEditor key={`cat-split-${editing.id}`} transaction={editing} onDone={closeSheet} />
+        )}
         {editing && <SplitThisTransaction key={`split-${editing.id}`} transaction={editing} />}
       </Sheet>
     </>

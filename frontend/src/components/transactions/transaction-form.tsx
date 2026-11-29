@@ -14,6 +14,7 @@ import {
   useCategories,
   useDeleteTransaction,
   useSaveTransaction,
+  useTags,
 } from "@/lib/queries";
 import type { Transaction, TransactionKind } from "@/lib/types";
 
@@ -54,6 +55,8 @@ export function TransactionForm({
   const [accountId, setAccountId] = useState(transaction?.account.id ?? "");
   const [categoryId, setCategoryId] = useState(transaction?.category?.id ?? "");
   const [notes, setNotes] = useState(transaction?.notes ?? "");
+  const [tags, setTags] = useState((transaction?.tags ?? []).join(", "));
+  const knownTags = useTags();
   const [installmentNo, setInstallmentNo] = useState(transaction?.installment_no?.toString() ?? "");
   const [installmentTotal, setInstallmentTotal] = useState(
     transaction?.installment_total?.toString() ?? "",
@@ -135,6 +138,7 @@ export function TransactionForm({
           notes: notes.trim() || null,
           installment_no: hasInstallments ? Number(installmentNo) || null : null,
           installment_total: hasInstallments ? Number(installmentTotal) || null : null,
+          tags: tags.split(",").map((t) => t.trim()).filter(Boolean),
         },
       });
       onDone();
@@ -300,6 +304,19 @@ export function TransactionForm({
           />
         </div>
       )}
+
+      <Field
+        id="tx-tags"
+        label="Etiquetas (opcional)"
+        hint="Separe por vírgula. Ex.: Viagem Praia — para somar o custo de um evento."
+        list="tx-tags-known"
+        maxLength={200}
+        value={tags}
+        onChange={(e) => setTags(e.target.value)}
+      />
+      <datalist id="tx-tags-known">
+        {(knownTags.data ?? []).map((t) => <option key={t.tag} value={t.tag} />)}
+      </datalist>
 
       <Field
         id="tx-notes"

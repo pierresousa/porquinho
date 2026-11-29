@@ -11,6 +11,8 @@ import {
 import { api, toQuery } from "./api";
 import { useAuth } from "./auth-context";
 import type {
+  SplitParts,
+  TagSummary,
   CardOverview,
   CryptoSale,
   AccountBalanceView,
@@ -213,6 +215,32 @@ export function useSaveTransaction() {
       qc.invalidateQueries({ queryKey: ["transactions", ws] });
       qc.invalidateQueries({ queryKey: ["dashboard", ws] });
       qc.invalidateQueries({ queryKey: ["categorization", ws] });
+    },
+  });
+}
+
+export function useTags() {
+  const ws = useWorkspaceKey();
+  return useQuery({ queryKey: ["transactions", ws, "tags"], queryFn: () => api<TagSummary[]>("/transactions/tags") });
+}
+
+export function useSplitParts(id: string, enabled: boolean) {
+  const ws = useWorkspaceKey();
+  return useQuery({
+    queryKey: ["transactions", ws, "split", id],
+    queryFn: () => api<SplitParts>(`/transactions/${id}/split`),
+    enabled,
+  });
+}
+
+export function useSaveSplit() {
+  const ws = useWorkspaceKey();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, parts }: { id: string; parts: { category_id: string | null; amount: string }[] }) =>
+      api<SplitParts>(`/transactions/${id}/split`, { method: "PUT", json: { parts } }),
+    onSuccess: () => {
+      for (const key of ["transactions", "dashboard", "reports", "review"]) qc.invalidateQueries({ queryKey: [key, ws] });
     },
   });
 }
