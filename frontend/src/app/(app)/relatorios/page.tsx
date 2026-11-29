@@ -1,12 +1,13 @@
 "use client";
 
+import Link from "next/link";
 import { useMemo, useState } from "react";
 
 import { CategoryTable } from "@/components/reports/category-table";
 import { ReportChart, type ReportPoint } from "@/components/reports/report-chart";
 import { Card, PageHeader, Segmented } from "@/components/ui";
 import { formatBRL, formatMonthShort, formatPercent, formatShortDate, todayISO, toISODate } from "@/lib/format";
-import { useProjection, useReport } from "@/lib/queries";
+import { useProjection, useReport, useTags } from "@/lib/queries";
 
 type Mode = "year" | "period";
 
@@ -29,6 +30,34 @@ function Tile({ label, value, hint }: { label: string; value: string; hint?: str
       <p className="mt-1 text-lg font-semibold tracking-tight text-zinc-900">{value}</p>
       {hint && <p className="mt-0.5 text-xs text-zinc-500">{hint}</p>}
     </div>
+  );
+}
+
+function TagsCard() {
+  const { data } = useTags();
+  if (!data || data.length === 0) return null;
+  return (
+    <Card>
+      <h2 className="text-base font-semibold">Etiquetas</h2>
+      <p className="mt-0.5 text-sm text-zinc-500">Custo total de cada evento, somando todos os meses.</p>
+      <ul className="mt-3 divide-y divide-zinc-100">
+        {data.map((t) => (
+          <li key={t.tag}>
+            <Link href={`/transacoes?etiqueta=${encodeURIComponent(t.tag)}`}
+              className="flex items-baseline justify-between gap-3 py-2 text-sm hover:bg-zinc-50">
+              <span className="min-w-0">
+                <span className="block truncate font-medium">#{t.tag}</span>
+                <span className="block text-xs text-zinc-500">
+                  {t.count} lançamento(s) · {formatShortDate(t.first_date)}
+                  {t.first_date !== t.last_date && ` a ${formatShortDate(t.last_date)}`}
+                </span>
+              </span>
+              <span className="shrink-0 font-semibold tabular-nums">{formatBRL(t.expense)}</span>
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </Card>
   );
 }
 
@@ -226,6 +255,7 @@ export default function ReportsPage() {
               )}
             </Card>
           </div>
+          <TagsCard />
           <p className="text-xs text-zinc-500">
             {data.transactions} lançamento(s) no período. Transferências entre contas e pagamentos de fatura não entram nos
             totais; estornos abatem as despesas.

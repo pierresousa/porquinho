@@ -29,6 +29,8 @@ function Subtitle({ t, showAuthor }: { t: Transaction; showAuthor: boolean }) {
   ];
   if (t.installment_no && t.installment_total) parts.push(`${t.installment_no}/${t.installment_total}`);
   if (showAuthor && t.created_by) parts.push(`por ${t.created_by.name.split(" ")[0]}`);
+  if (t.split_parent_id) parts.push("parte de divisão");
+  for (const tag of t.tags ?? []) parts.push(`#${tag}`);
   return <span className="block truncate text-xs text-zinc-500">{parts.join(" · ")}</span>;
 }
 
@@ -113,13 +115,15 @@ export function TransactionList({
                   >
                     {t.description}
                   </button>
-                  {(showAuthor || (t.installment_no && t.installment_total)) && (
+                  {(showAuthor || (t.installment_no && t.installment_total) || t.split_parent_id || (t.tags ?? []).length > 0) && (
                     <span className="block text-xs text-zinc-500">
                       {[
                         t.installment_no && t.installment_total
                           ? `Parcela ${t.installment_no}/${t.installment_total}`
                           : null,
                         showAuthor && t.created_by ? `por ${t.created_by.name}` : null,
+                        t.split_parent_id ? "parte de divisão" : null,
+                        ...(t.tags ?? []).map((tag) => `#${tag}`),
                       ]
                         .filter(Boolean)
                         .join(" · ")}

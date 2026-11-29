@@ -17,6 +17,10 @@ from app.modules.transactions.schemas import (
     Totals,
     TransactionIn,
     TransactionOut,
+    SplitIn,
+    SplitOut,
+    SplitPartOut,
+    TagSummary,
     TransactionUpdate,
     check_consistency,
 )
@@ -34,6 +38,7 @@ class TransactionFilters:
     kind: str | None = None
     q: str | None = None
     uncategorized: bool = False
+    tag: str | None = None
 
 
 def to_out(t: Transaction) -> TransactionOut:
@@ -54,6 +59,8 @@ def to_out(t: Transaction) -> TransactionOut:
         notes=t.notes,
         installment_no=t.installment_no,
         installment_total=t.installment_total,
+        tags=list(t.tags or []),
+        split_parent_id=t.split_parent_id,
         categorization_source=t.categorization_source,
         created_by=Ref(id=t.creator.id, name=t.creator.name) if t.creator else None,
         created_at=t.created_at,
@@ -78,6 +85,8 @@ def _conditions(workspace_id: uuid.UUID, f: TransactionFilters) -> list:
         conds.append(Transaction.kind == f.kind)
     if f.q and f.q.strip():
         conds.append(Transaction.description.ilike(f"%{_escape_like(f.q.strip())}%", escape="\\"))
+    if f.tag:
+        conds.append(Transaction.tags.any(f.tag))
     if f.uncategorized:
         conds.append(Transaction.category_id.is_(None))
         conds.append(Transaction.kind.in_(["income", "expense", "refund"]))
@@ -182,6 +191,7 @@ async def create_transaction(
         notes=data.notes or None,
         installment_no=data.installment_no,
         installment_total=data.installment_total,
+        tags=data.tags,
         categorization_source="manual" if data.category_id else "none",
     )
     session.add(transaction)
@@ -210,6 +220,8 @@ async def update_transaction(
     user_id: uuid.UUID | None = None,
 ) -> Transaction:
     changes = data.model_dump(exclude_unset=True)
+    if changes.get("tags", []) is None:
+        changes.pop("tags")
     previous_category = transaction.category_id
     # Campos obrigatórios não podem ser "limpos".
     for required in ("account_id", "date", "description", "amount", "kind"):
@@ -277,5 +289,93 @@ async def update_transaction(
 
 
 async def delete_transaction(session: AsyncSession, transaction: Transaction) -> None:
-    transaction.deleted_at = dt.datetime.now(dt.UTC)
+    now = dt.datetime.now(dt.UTC)
+    transaction.deleted_at = now
+    if transaction.split_parent_id:
+        # Apagar uma parte devolve o valor para o lançamento original.
+        parent = await session.get(Transaction, transaction.split_parent_id)
+        if parent is not None and parent.deleted_at is None:
+            parent.amount += transaction.amount
+    else:
+        for child in await session.scalars(select(Transaction).where(Transaction.split_parent_id == transaction.id,
+                                                                     Transaction.deleted_at.is_(None))):
+            child.deleted_at = now
     await session.flush()
+
+
+# ---------------------------------------------------------------- dividir em categorias
+
+async def _group(session: AsyncSession, workspace_id: uuid.UUID, transaction: Transaction) -> tuple[Transaction, list[Transaction]]:
+    parent = transaction
+    if transaction.split_parent_id:
+        parent = await get_transaction(session, workspace_id, transaction.split_parent_id)
+    children = list(await session.scalars(
+        _with_relations(select(Transaction))
+        .where(Transaction.split_parent_id == parent.id, Transaction.deleted_at.is_(None))
+        .order_by(Transaction.created_at)
+        .execution_options(populate_existing=True)
+    ))
+    return parent, children
+
+
+def _split_out(parent: Transaction, children: list[Transaction]) -> SplitOut:
+    def ref(t: Transaction):
+        c = t.category
+        return CategoryRef(id=c.id, name=c.name, icon=c.icon, color=c.color) if c else None
+
+    parts = [parent, *children]
+    return SplitOut(parent_id=parent.id, total=sum((abs(t.amount) for t in parts), ZERO),
+                    parts=[SplitPartOut(id=t.id, category=ref(t), amount=abs(t.amount)) for t in parts])
+
+
+async def get_split(session: AsyncSession, workspace_id: uuid.UUID, transaction: Transaction) -> SplitOut:
+    parent, children = await _group(session, workspace_id, transaction)
+    return _split_out(parent, children)
+
+
+async def split_transaction(session: AsyncSession, workspace_id: uuid.UUID, transaction: Transaction,
+                            data: SplitIn, user_id: uuid.UUID) -> SplitOut:
+    parent, children = await _group(session, workspace_id, transaction)
+    if parent.kind not in ("expense", "income", "refund"):
+        raise InvalidInput("Só dá para dividir despesas, ganhos e estornos.")
+    total = abs(parent.amount + sum((c.amount for c in children), ZERO))
+    if sum((p.amount for p in data.parts), ZERO) != total:
+        brl = f"{total:,.2f}".replace(",", "X").replace(".", ",").replace("X", ".")
+        raise InvalidInput(f"A soma das partes precisa dar R$ {brl}.")
+    for p in data.parts:
+        await _validate_refs(session, workspace_id, parent.account_id, p.category_id, parent.kind, False)
+    sign = -1 if parent.amount < 0 else 1
+    for c in children:
+        await session.delete(c)
+    first, *rest = data.parts
+    parent.amount = sign * first.amount
+    if first.category_id != parent.category_id:
+        parent.category_id = first.category_id
+        parent.categorization_source = "manual" if first.category_id else "none"
+    for p in rest:
+        session.add(Transaction(
+            id=uuid.uuid4(), workspace_id=workspace_id, account_id=parent.account_id, category_id=p.category_id,
+            created_by=user_id, import_batch_id=parent.import_batch_id, date=parent.date, amount=sign * p.amount,
+            kind=parent.kind, description=parent.description, notes=parent.notes, tags=list(parent.tags or []),
+            categorization_source="manual" if p.category_id else "none", split_parent_id=parent.id,
+        ))
+    await session.flush()
+    parent = await get_transaction(session, workspace_id, parent.id)
+    _, children = await _group(session, workspace_id, parent)
+    return _split_out(parent, children)
+
+
+async def tag_summary(session: AsyncSession, workspace_id: uuid.UUID) -> list[TagSummary]:
+    tag = func.unnest(Transaction.tags).label("tag")
+    sub = (select(tag, Transaction.kind, Transaction.amount, Transaction.date)
+           .where(Transaction.workspace_id == workspace_id, Transaction.deleted_at.is_(None))
+           .subquery())
+    rows = await session.execute(
+        select(sub.c.tag, func.count(),
+               func.coalesce(func.sum(case((sub.c.kind.in_(["expense", "refund"]), -sub.c.amount), else_=0)), 0),
+               func.coalesce(func.sum(case((sub.c.kind == "income", sub.c.amount), else_=0)), 0),
+               func.min(sub.c.date), func.max(sub.c.date))
+        .group_by(sub.c.tag).order_by(func.max(sub.c.date).desc())
+    )
+    return [TagSummary(tag=t, count=n, expense=Decimal(e).quantize(ZERO), income=Decimal(i).quantize(ZERO),
+                       first_date=a, last_date=b) for t, n, e, i, a, b in rows]
