@@ -6,11 +6,56 @@ import { display } from "@/components/landing/fonts";
 import { SiteFooter } from "@/components/landing/site-footer";
 import { SiteHeader } from "@/components/landing/site-header";
 import { StatementHero } from "@/components/landing/statement-hero";
+import { SITE_DESCRIPTION, SITE_NAME, SITE_TAGLINE, SITE_URL } from "@/lib/site";
+
+const TITLE = `${SITE_NAME}: controle financeiro a partir do seu extrato`;
+const DESCRIPTION =
+  "Envie o extrato do Nubank, Itaú, Inter, Bradesco, Banco do Brasil, Santander, C6, Sicoob ou Caixa e veja " +
+  "para onde vai o seu dinheiro, quanto sobra no mês e quanto cabe naquela compra parcelada. Para você, para " +
+  "a família e para seus investimentos. Grátis.";
 
 export const metadata: Metadata = {
-  title: { absolute: "Porquinho · seu extrato vira um plano" },
-  description:
-    "Envie o extrato do Itaú, Nubank ou Inter e veja para onde vai o seu dinheiro, quanto sobra no mês e quanto cabe naquela compra. Para você, para a família e para seus investimentos.",
+  title: { absolute: TITLE },
+  description: DESCRIPTION,
+  alternates: { canonical: "/" },
+  openGraph: { title: `${SITE_NAME} · ${SITE_TAGLINE}`, description: DESCRIPTION, url: "/" },
+  twitter: { title: `${SITE_NAME} · ${SITE_TAGLINE}`, description: DESCRIPTION },
+};
+
+// Dados estruturados (schema.org) para os buscadores entenderem o que é o site.
+const JSON_LD = {
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "WebSite",
+      "@id": `${SITE_URL}/#site`,
+      url: `${SITE_URL}/`,
+      name: SITE_NAME,
+      alternateName: "Porquinho",
+      inLanguage: "pt-BR",
+    },
+    {
+      "@type": "WebApplication",
+      "@id": `${SITE_URL}/#app`,
+      name: SITE_NAME,
+      url: `${SITE_URL}/`,
+      description: SITE_DESCRIPTION,
+      applicationCategory: "FinanceApplication",
+      operatingSystem: "Web, Android, iOS",
+      inLanguage: "pt-BR",
+      isAccessibleForFree: true,
+      offers: { "@type": "Offer", price: "0", priceCurrency: "BRL" },
+      featureList: [
+        "Importação de extratos e faturas (PDF, CSV, OFX)",
+        "Categorização automática que aprende com você",
+        "Orçamento familiar compartilhado",
+        "Simulador de compras parceladas",
+        "Ações, FIIs e imposto de renda mensal",
+        "Criptomoedas por endereço público",
+        "Divisão de despesas com amigos",
+      ],
+    },
+  ],
 };
 
 const BANKS = ["Itaú", "Nubank", "Inter", "Bradesco", "Banco do Brasil", "Santander", "C6", "Sicoob", "Caixa"];
@@ -42,6 +87,7 @@ function Feature({ title, children, className = "" }: { title: string; children:
 export default function LandingPage() {
   return (
     <div className={`${display.variable} min-h-dvh bg-paper text-plum`}>
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(JSON_LD) }} />
       <SiteHeader />
 
       <main>
@@ -52,7 +98,7 @@ export default function LandingPage() {
               Seu extrato vira um plano.
             </h1>
             <p className="mt-6 text-lg leading-relaxed text-plum/75">
-              Envie o extrato do banco e do cartão. O Porquinho organiza cada gasto, mostra quanto sobra no mês e
+              Envie o extrato do banco e do cartão. O Porquinho Finance organiza cada gasto, mostra quanto sobra no mês e
               responde a pergunta que importa antes de passar o cartão: cabe no meu salário?
             </p>
             <div className="mt-8 flex flex-wrap items-center gap-3">
@@ -226,7 +272,7 @@ export default function LandingPage() {
             O próximo salário já pode chegar com destino.
           </h2>
           <p className="mx-auto mt-4 max-w-lg text-lg text-plum/70">
-            Crie a conta, envie o extrato do último mês e veja o resultado em poucos minutos.
+            Crie sua conta no Porquinho Finance, envie o extrato do último mês e veja o resultado em poucos minutos.
           </p>
           <Link
             href="/cadastro"

@@ -4,7 +4,7 @@ import type { MetadataRoute } from "next";
  *  Torna o Porquinho instalável na tela inicial (Android/Chrome/Edge; iOS usa o apple-touch-icon). */
 export default function manifest(): MetadataRoute.Manifest {
   return {
-    name: "Porquinho — finanças pessoais e da família",
+    name: "Porquinho Finance — finanças pessoais e da família",
     short_name: "Porquinho",
     description: "Gestão financeira pessoal, familiar e de investimentos.",
     lang: "pt-BR",

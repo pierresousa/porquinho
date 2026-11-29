@@ -35,7 +35,20 @@ const nextConfig: NextConfig = {
     return [{ source: "/api/:path*", destination: `${apiUrl}/api/:path*` }];
   },
   async headers() {
-    return [{ source: "/:path*", headers: securityHeaders }];
+    // Telas com login e links pessoais (convites, redefinir senha) ficam fora dos buscadores.
+    const privatePaths = [
+      "dashboard", "transacoes", "relatorios", "planejamento", "investimentos", "divisoes", "importar",
+      "configuracoes", "fechamento", "revisao", "calendario", "cartoes", "simulador", "convite", "divisao",
+      "esqueci-senha", "redefinir-senha", "api",
+    ];
+    const noindex = [{ key: "X-Robots-Tag", value: "noindex, nofollow" }];
+    return [
+      { source: "/:path*", headers: securityHeaders },
+      ...privatePaths.flatMap((p) => [
+        { source: `/${p}`, headers: noindex },
+        { source: `/${p}/:path*`, headers: noindex },
+      ]),
+    ];
   },
 };
 
