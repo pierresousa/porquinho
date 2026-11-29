@@ -6,9 +6,10 @@ Para cada mês futuro:
     despesas = contas fixas + parcelas já assumidas + prestações de financiamentos
                + gastos do dia a dia
 
-"Gastos do dia a dia" = média das despesas dos últimos meses completos (sem parcelas)
-menos as contas fixas e os financiamentos, que já aparecem nos extratos e por isso já
-estão dentro dessa média. A pessoa pode trocar a estimativa por um valor fixo.
+"Gastos do dia a dia" = média das despesas dos últimos meses completos, tirando os
+lançamentos que a projeção já conta à parte e que foram encontrados nos extratos: parcelas,
+contas fixas e prestações de financiamentos (ver ``daytoday``). A pessoa pode trocar a
+estimativa por um valor fixo.
 """
 
 import datetime as dt
@@ -22,7 +23,9 @@ from app.core.deps import WorkspaceContext
 from app.modules.categories.models import Category
 from app.modules.financing.service import monthly_payments
 from app.modules.planning.models import RecurringBill
+from app.modules.planning import daytoday
 from app.modules.planning.schemas import (
+    DayToDayOut,
     BillIn,
     BillUpdate,
     ProjectionBaseline,
@@ -167,10 +170,12 @@ async def projection(
 
     bills_first = q(sum((b.amount for b in bills if b.applies_to(start)), ZERO))
     financing_first = q(financing.get(month_key(start), ZERO))
+    breakdown = await daytoday.estimate(session, workspace_id, today)
+    months_used = breakdown.months_used
     if variable_override is not None:
         variable, source = q(variable_override), "manual"
     else:
-        variable, source = q(max(ZERO, avg_expense - bills_first - financing_first)), "auto"
+        variable, source = breakdown.day_to_day, "auto"
 
     rows: list[ProjectionMonth] = []
     cumulative = ZERO
@@ -219,6 +224,7 @@ async def projection(
             variable_estimate=variable,
             variable_source=source,
             goal_pct=goal,
+            day_to_day=DayToDayOut(**{k: v for k, v in vars(breakdown).items() if k != "months_used"}) if months_used else None,
         ),
         months=rows,
         total_income=q(sum((r.income for r in rows), ZERO)),

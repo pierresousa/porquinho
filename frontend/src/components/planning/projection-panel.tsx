@@ -6,7 +6,7 @@ import { Bar, CartesianGrid, ComposedChart, Line, ResponsiveContainer, Tooltip, 
 import { Card, Field, Segmented } from "@/components/ui";
 import { formatAmountInput, formatBRL, formatCompactBRL, formatMonthShort, formatPercent, parseAmount } from "@/lib/format";
 import { useProjection } from "@/lib/queries";
-import type { ProjectionMonth } from "@/lib/types";
+import type { Projection, ProjectionMonth } from "@/lib/types";
 
 const PARTS = [
   { key: "bills", name: "Contas fixas", color: "var(--chart-series-1)" },
@@ -224,14 +224,17 @@ export function ProjectionPanel({ onGoTo }: { onGoTo: (tab: "contas" | "financia
                 <>ainda não há meses completos com gastos para calcular a média — informe um valor abaixo.</>
               ) : data.baseline.variable_source === "auto" ? (
                 <>
-                  média dos últimos {data.baseline.months_used} mês(es) ({formatBRL(data.baseline.average_expense)}, sem parcelas) menos contas fixas e
-                  financiamentos = <strong>{formatBRL(data.baseline.variable_estimate)}</strong>/mês.
+                  o que você gastou em média nos últimos {data.baseline.months_used} mês(es), tirando o que já entra à
+                  parte na projeção = <strong>{formatBRL(data.baseline.variable_estimate)}</strong>/mês.
                 </>
               ) : (
                 <>valor que você informou: <strong>{formatBRL(data.baseline.variable_estimate)}</strong>/mês.</>
               )}
             </li>
           </ul>
+          {data.baseline.variable_source === "auto" && data.baseline.day_to_day && (
+            <DayToDayBreakdown d={data.baseline.day_to_day} months={data.baseline.months_used} />
+          )}
           <div className="mt-3 max-w-xs">
             <Field
               id="proj-variable"
@@ -251,6 +254,54 @@ export function ProjectionPanel({ onGoTo }: { onGoTo: (tab: "contas" | "financia
           )}
         </Card>
       )}
+    </div>
+  );
+}
+
+function DayToDayBreakdown({
+  d,
+  months,
+}: {
+  d: NonNullable<Projection["baseline"]["day_to_day"]>;
+  months: number;
+}) {
+  const rows: [string, string, string | null][] = [
+    ["Parcelas de compras", d.installments, null],
+    ["Contas fixas", d.bills, d.bills_found.length ? d.bills_found.join(", ") : null],
+    ["Financiamentos", d.financing, d.financing_found.length ? d.financing_found.join(", ") : null],
+  ];
+  const missing = [...d.bills_missing, ...d.financing_missing];
+  return (
+    <div className="mt-3 rounded-xl bg-zinc-50 p-3 text-sm">
+      <p className="text-xs font-medium text-zinc-500">Média mensal dos últimos {months} mês(es)</p>
+      <dl className="mt-2 space-y-1.5">
+        <div className="flex justify-between gap-3">
+          <dt className="text-zinc-700">Todas as despesas</dt>
+          <dd className="tabular-nums">{formatBRL(d.total)}</dd>
+        </div>
+        {rows.map(([label, value, detail]) => (
+          <div key={label} className="flex justify-between gap-3">
+            <dt className="min-w-0 text-zinc-600">
+              − {label}
+              {detail && <span className="block truncate text-xs text-zinc-400">{detail}</span>}
+            </dt>
+            <dd className="shrink-0 tabular-nums text-zinc-600">{formatBRL(Number(value) ? -Number(value) : 0)}</dd>
+          </div>
+        ))}
+        <div className="flex justify-between gap-3 border-t border-zinc-200 pt-1.5 font-semibold text-zinc-900">
+          <dt>= Dia a dia</dt>
+          <dd className="tabular-nums">{formatBRL(d.day_to_day)}</dd>
+        </div>
+      </dl>
+      {missing.length > 0 && (
+        <p className="mt-2 text-xs text-amber-700">
+          Não achei nos extratos: {missing.join(", ")}. Por isso não saíram da média. Se elas são pagas por uma conta
+          que você não importa, está certo assim; se o valor ou o dia mudaram, ajuste o cadastro.
+        </p>
+      )}
+      <p className="mt-2 text-xs text-zinc-500">
+        Pagamento de fatura, transferências entre suas contas e aportes na reserva não contam como gasto.
+      </p>
     </div>
   );
 }

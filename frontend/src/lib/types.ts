@@ -590,6 +590,17 @@ export interface Projection {
     variable_estimate: string;
     variable_source: "auto" | "manual";
     goal_pct: string | null;
+    day_to_day: {
+      total: string;
+      installments: string;
+      bills: string;
+      financing: string;
+      day_to_day: string;
+      bills_found: string[];
+      bills_missing: string[];
+      financing_found: string[];
+      financing_missing: string[];
+    } | null;
   };
   months: ProjectionMonth[];
   total_income: string;
