@@ -11,6 +11,7 @@ import {
 import { api, toQuery } from "./api";
 import { useAuth } from "./auth-context";
 import type {
+  AskAnswer,
   SplitParts,
   TagSummary,
   DueCalendar,
@@ -1180,5 +1181,18 @@ export function useBalanceAction<TInput>(fn: (input: TInput) => Promise<unknown>
     onSuccess: () => {
       for (const key of ["account-balances", "wealth"]) qc.invalidateQueries({ queryKey: [key, ws] });
     },
+  });
+}
+
+export function useAskExamples() {
+  return useQuery({ queryKey: ["ask-examples"], queryFn: () => api<string[]>("/ask/examples"), staleTime: Infinity });
+}
+
+export function useAsk(question: string | null) {
+  const ws = useWorkspaceKey();
+  return useQuery({
+    queryKey: ["ask", ws, question],
+    queryFn: () => api<AskAnswer>(`/ask${toQuery({ q: question ?? "" })}`),
+    enabled: !!question,
   });
 }

@@ -25,6 +25,7 @@ from app.modules.financing.router import router as financing_router
 from app.modules.financing.router import fgts_router
 from app.modules.planning.router import router as planning_router
 from app.modules.reports.router import router as reports_router
+from app.modules.ask.router import router as ask_router
 from app.modules.calendar.router import router as calendar_router
 from app.modules.cards.router import router as cards_router
 from app.modules.goals.router import router as goals_router
@@ -152,6 +153,7 @@ api.include_router(push_router)
 api.include_router(fgts_router)
 api.include_router(cards_router)
 api.include_router(calendar_router)
+api.include_router(ask_router)
 api.include_router(split_invites_router)
 
 app.include_router(api)
