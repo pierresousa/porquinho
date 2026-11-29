@@ -25,6 +25,7 @@ async def to_out(session: AsyncSession, accounts: list[FinancialAccount]) -> lis
     names = {u.id: u.name for u in await session.scalars(select(User).where(User.id.in_(ids)))} if ids else {}
     return [
         AccountOut(id=a.id, name=a.name, type=a.type, institution=a.institution, archived_at=a.archived_at,
+                   card_limit=a.card_limit, card_due_day=a.card_due_day,
                    owner=OwnerRef(id=a.owner_id, name=names[a.owner_id]) if a.owner_id in names else None)
         for a in accounts
     ]

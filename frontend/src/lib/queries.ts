@@ -11,6 +11,8 @@ import {
 import { api, toQuery } from "./api";
 import { useAuth } from "./auth-context";
 import type {
+  CardOverview,
+  CryptoSale,
   AccountBalanceView,
   FgtsHolder,
   MemberSpending,
@@ -96,6 +98,44 @@ export function useCreateAccount() {
     mutationFn: (input: { name: string; type: AccountType; institution: Institution; owner_id?: string | null }) =>
       api<Account>("/accounts", { method: "POST", json: input }),
     onSuccess: () => qc.invalidateQueries({ queryKey: ["accounts", ws] }),
+  });
+}
+
+export function useCards() {
+  const ws = useWorkspaceKey();
+  return useQuery({ queryKey: ["cards", ws], queryFn: () => api<CardOverview[]>("/cards") });
+}
+
+export function useUpdateCardSettings() {
+  const ws = useWorkspaceKey();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, ...json }: { id: string; card_limit?: string; card_due_day?: number }) =>
+      api<Account>(`/accounts/${id}`, { method: "PATCH", json }),
+    onSuccess: () => {
+      for (const key of ["accounts", "cards"]) qc.invalidateQueries({ queryKey: [key, ws] });
+    },
+  });
+}
+
+export function useCryptoSales(month: string | null) {
+  const ws = useWorkspaceKey();
+  return useQuery({
+    queryKey: ["crypto", ws, "portfolio", "sales", month],
+    queryFn: () => api<CryptoSale[]>(`/crypto/sales${toQuery({ month: month ?? "" })}`),
+    enabled: !!month,
+  });
+}
+
+export function useSetNotSale() {
+  const ws = useWorkspaceKey();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, not_sale }: { id: string; not_sale: boolean }) =>
+      api<void>(`/crypto/movements/${id}/not-sale`, { method: "PUT", json: { not_sale } }),
+    onSuccess: () => {
+      for (const key of ["crypto", "tax-report"]) qc.invalidateQueries({ queryKey: [key, ws] });
+    },
   });
 }
 

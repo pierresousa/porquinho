@@ -29,6 +29,7 @@ from app.modules.crypto.chains import (
 from app.modules.crypto.http import ProviderError, new_client
 from app.modules.crypto.models import CryptoMovement, CryptoPeriod, CryptoWallet
 from app.modules.crypto.providers import bitcoin, evm
+from app.modules.crypto import taxes
 from app.modules.crypto.xpub import is_xpub
 from app.modules.crypto.schemas import (
     AddressIn,
@@ -38,6 +39,8 @@ from app.modules.crypto.schemas import (
     ChainOut,
     CryptoWarning,
     PeriodAsset,
+    CryptoSaleOut,
+    CryptoTaxMonth,
     PeriodOut,
     SavedPeriodIn,
     SavedPeriodOut,
@@ -428,8 +431,10 @@ async def portfolio(
         else:
             priced_asset.setdefault(m.asset, None)
 
-    # Custo médio por ativo.
+    # Custo médio por ativo. Cada saída para terceiros é uma alienação (venda, troca ou pagamento):
+    # ganho = valor no dia − custo médio da parte que saiu.
     state: dict[str, dict] = defaultdict(lambda: {"qty": ZERO, "usd": ZERO, "brl": ZERO, "complete": True})
+    sales: list[taxes.Sale] = []
     for m in movements:
         if priced_asset.get(m.asset) is None:
             continue
@@ -447,10 +452,18 @@ async def portfolio(
             else:
                 s["complete"] = False
         else:
+            cost_out = None
             if s["qty"] > 0:
                 ratio = min(m.quantity / s["qty"], Decimal(1))
+                cost_out = s["brl"] * ratio if s["complete"] else None
                 s["usd"] -= s["usd"] * ratio
                 s["brl"] -= s["brl"] * ratio
+            if m.direction == "out" and not m.not_sale:
+                sales.append(taxes.Sale(
+                    movement_id=m.id, when=m.occurred_at, asset=m.asset, quantity=m.quantity,
+                    proceeds=m.quantity * m.price_brl if m.price_brl is not None else None, cost=cost_out,
+                    counterparty=m.counterparty,
+                ))
             s["qty"] -= m.quantity
             if s["qty"] < 0:  # histórico incompleto
                 s["qty"], s["usd"], s["brl"], s["complete"] = ZERO, ZERO, ZERO, False
@@ -572,6 +585,10 @@ async def portfolio(
         period=period,
         saved_periods=saved_periods,
         warnings=sorted(warnings, key=lambda w: w.date, reverse=True)[:50],
+        tax_months=[CryptoTaxMonth(**vars(t)) for t in taxes.months(sales)],
+        sales=[CryptoSaleOut(movement_id=x.movement_id, date=x.when, asset=x.asset, quantity=x.quantity,
+                             proceeds=_round(x.proceeds), cost=_round(x.cost), gain=_round(x.gain),
+                             counterparty=x.counterparty) for x in sales],
     )
 
 
@@ -654,3 +671,14 @@ async def add_address(session: AsyncSession, workspace_id: uuid.UUID, user_id: u
     await session.flush()
     out = AddressOut(address=address, checks=checks, added=[w.chain for w in created], sync_errors={}, new_movements=0)
     return out, created
+
+
+async def set_not_sale(session: AsyncSession, workspace_id: uuid.UUID, movement_id: uuid.UUID, value: bool) -> None:
+    m = await session.scalar(
+        select(CryptoMovement).join(CryptoWallet, CryptoWallet.id == CryptoMovement.wallet_id)
+        .where(CryptoMovement.id == movement_id, CryptoWallet.workspace_id == workspace_id)
+    )
+    if m is None or m.direction != "out":
+        raise NotFound("Saída não encontrada.")
+    m.not_sale = value
+    await session.flush()

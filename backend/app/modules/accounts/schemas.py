@@ -23,6 +23,8 @@ class AccountUpdate(BaseModel):
     type: AccountType | None = None
     institution: Institution | None = None
     owner_id: uuid.UUID | None = None
+    card_limit: Annotated[Decimal, Field(ge=0, max_digits=14, decimal_places=2)] | None = None
+    card_due_day: Annotated[int, Field(ge=1, le=31)] | None = None
 
 
 class OwnerRef(BaseModel):
@@ -38,6 +40,8 @@ class AccountOut(BaseModel):
     type: AccountType
     institution: Institution
     owner: OwnerRef | None = None
+    card_limit: Decimal | None = None
+    card_due_day: int | None = None
     archived_at: datetime | None
 
 

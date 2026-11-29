@@ -3,6 +3,8 @@ import uuid
 from decimal import Decimal
 
 from sqlalchemy import (
+    text,
+    Boolean,
     Date,
     DateTime,
     ForeignKey,
@@ -64,6 +66,8 @@ class CryptoMovement(UUIDPkMixin, Base):
     # Custo real informado pela pessoa (ex.: comprou na corretora e depois sacou): total da entrada.
     cost_brl: Mapped[Decimal | None] = mapped_column(Numeric(18, 2))
     cost_usd: Mapped[Decimal | None] = mapped_column(Numeric(18, 2))
+    # Saída que não foi venda (ex.: envio para a própria conta na corretora): fica fora do IR.
+    not_sale: Mapped[bool] = mapped_column(Boolean, default=False, server_default=text("false"))
 
 
 class MarketPrice(Base):

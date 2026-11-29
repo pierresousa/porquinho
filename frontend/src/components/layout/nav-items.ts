@@ -2,6 +2,7 @@ import type { ComponentType, SVGProps } from "react";
 
 import {
   CalendarIcon,
+  CardIcon,
   ChartBarIcon,
   HomeIcon,
   ListIcon,
@@ -27,6 +28,10 @@ export const NAV_ITEMS: NavItem[] = [
   { href: "/transacoes", label: "Transações", shortLabel: "Extrato", icon: ListIcon, mobile: true },
   { href: "/relatorios", label: "Relatórios", shortLabel: "Relatórios", icon: ChartBarIcon, mobile: true },
   { href: "/planejamento", label: "Planejamento", shortLabel: "Planejar", icon: CalendarIcon, mobile: true },
+  {
+    href: "/cartoes", label: "Cartões", shortLabel: "Cartões", icon: CardIcon, mobile: false,
+    hint: "Faturas, vencimentos e limite",
+  },
   {
     href: "/investimentos", label: "Investimentos", shortLabel: "Investir", icon: TrendingIcon, mobile: false,
     hint: "Reserva, ações, FIIs e cripto",
