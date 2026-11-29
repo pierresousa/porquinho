@@ -1,9 +1,11 @@
+import datetime as dt
 import uuid
 
 from fastapi import APIRouter, Request, Response, status
 
 from app.core.deps import CurrentWorkspace, DbSession
 from app.modules.stocks import service
+from app.modules.viewcache import service as viewcache
 from app.modules.imports.service import read_upload
 from app.modules.stocks.schemas import B3ImportOut, IncomeIn, QuoteOut, StocksOverview, TradeIn, clean_ticker
 from app.shared.errors import InvalidInput
@@ -13,9 +15,13 @@ router = APIRouter(prefix="/stocks", tags=["stocks"])
 
 @router.get("", response_model=StocksOverview, summary="Carteira, proventos e IR mensal")
 async def overview(ctx: CurrentWorkspace, session: DbSession, refresh: bool = False) -> StocksOverview:
-    result = await service.overview(session, ctx.workspace.id, refresh=refresh)
-    await session.commit()  # grava o cache de cotações
-    return result
+    async def compute(s, ws_id):
+        result = await service.overview(s, ws_id, refresh=refresh)
+        await s.flush()  # grava o cache de cotações
+        return result
+
+    return await viewcache.get(session, ctx.workspace.id, "stocks", StocksOverview, compute,
+                               dt.timedelta(minutes=5), refresh)
 
 
 @router.get("/quote/{ticker}", response_model=QuoteOut, summary="Confere um código da B3")

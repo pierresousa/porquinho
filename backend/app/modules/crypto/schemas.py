@@ -144,6 +144,7 @@ class NotSaleIn(BaseModel):
 
 
 class PortfolioOut(BaseModel):
+    cached_at: dt.datetime | None = None  # último cálculo guardado (None = calculado agora)
     assets: list[AssetPosition]
     other_tokens: int  # tokens sem cotação (ex.: airdrops), escondidos dos totais
     wallets: list[WalletOut]

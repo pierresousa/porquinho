@@ -19,6 +19,7 @@ import {
   setAccessToken,
   setWorkspaceId,
 } from "./api";
+import { clearPersistedCache } from "./cache-storage";
 import type { Me, TokenResponse, User, Workspace } from "./types";
 
 type Status = "loading" | "authenticated" | "unauthenticated";
@@ -80,6 +81,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const resetToLoggedOut = useCallback(() => {
     clearSession();
     queryClient.clear(); // não deixa dados de um usuário para o próximo
+    clearPersistedCache();
     setMe(null);
     setActiveId(null);
     setStatus("unauthenticated");

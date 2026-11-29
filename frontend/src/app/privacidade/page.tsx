@@ -86,7 +86,9 @@ export default function PrivacyPage() {
         </li>
         <li>
           No seu navegador: um cookie de sessão (para manter você conectado) e duas preferências no armazenamento local
-          (o espaço escolhido e a moeda da aba de cripto). Não usamos cookies de anúncio nem de rastreamento.
+          (o espaço escolhido e a moeda da aba de cripto), além de uma cópia dos últimos resumos exibidos
+          (patrimônio, investimentos, painel) para as telas abrirem na hora — ela fica só neste navegador e é
+          apagada ao sair da conta. Não usamos cookies de anúncio nem de rastreamento.
         </li>
       </ul>
 

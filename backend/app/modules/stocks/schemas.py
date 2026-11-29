@@ -113,6 +113,7 @@ class TaxMonthOut(BaseModel):
 
 
 class StocksOverview(BaseModel):
+    cached_at: dt.datetime | None = None  # último cálculo guardado (None = calculado agora)
     value: Decimal
     cost: Decimal
     result: Decimal

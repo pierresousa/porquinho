@@ -10,6 +10,7 @@ os.environ["DATABASE_URL"] = os.environ.get(
 )
 os.environ.setdefault("JWT_SECRET", "test-secret-with-enough-length-123")
 os.environ.setdefault("CRON_SECRET", "cron-de-teste")
+os.environ.setdefault("VIEW_CACHE", "0")
 
 import pytest_asyncio  # noqa: E402
 from httpx import ASGITransport, AsyncClient  # noqa: E402

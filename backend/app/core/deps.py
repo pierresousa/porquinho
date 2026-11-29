@@ -5,7 +5,7 @@ from dataclasses import dataclass
 from typing import Annotated
 
 import jwt
-from fastapi import Depends, Header, HTTPException, status
+from fastapi import Depends, Header, HTTPException, Request, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -53,6 +53,7 @@ class WorkspaceContext:
 
 
 async def get_workspace_context(
+    request: Request,
     session: DbSession,
     user: CurrentUser,
     x_workspace_id: Annotated[uuid.UUID | None, Header()] = None,
@@ -69,6 +70,11 @@ async def get_workspace_context(
     if membership is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Workspace não encontrado.")
     workspace, role = membership
+    if request.method not in ("GET", "HEAD", "OPTIONS"):
+        # Alterou algo no espaço: os cálculos guardados (patrimônio, ações, cripto) ficam velhos.
+        from app.modules.viewcache import service as viewcache
+
+        await viewcache.invalidate(workspace.id)
     return WorkspaceContext(user=user, workspace=workspace, role=role)
 
 

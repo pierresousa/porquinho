@@ -9,6 +9,7 @@ from fastapi import APIRouter, Response, status
 from app.core.deps import CurrentUser, CurrentWorkspace, DbSession
 from app.modules.crypto.models import CryptoWallet
 from app.modules.crypto import analysis, service
+from app.modules.viewcache import service as viewcache
 from app.modules.crypto.schemas import (
     AddressIn,
     AddressOut,
@@ -40,10 +41,20 @@ async def portfolio(
     session: DbSession,
     date_from: dt.date | None = None,
     date_to: dt.date | None = None,
+    refresh: bool = False,
 ) -> PortfolioOut:
     if date_from and date_to and date_from > date_to:
         raise InvalidInput("A data inicial é posterior à final.")
-    return await service.portfolio(session, ctx.workspace.id, date_from, date_to)
+    if date_from or date_to:
+        return await service.portfolio(session, ctx.workspace.id, date_from, date_to)
+
+    async def compute(s, ws_id):
+        result = await service.portfolio(s, ws_id)
+        await s.flush()
+        return result
+
+    return await viewcache.get(session, ctx.workspace.id, "crypto", PortfolioOut, compute,
+                               dt.timedelta(minutes=2), refresh)
 
 
 @router.post("/addresses", response_model=AddressOut, status_code=status.HTTP_201_CREATED,

@@ -626,6 +626,7 @@ export function useCryptoPortfolio(period?: { date_from?: string; date_to?: stri
     queryKey: ["crypto", ws, "portfolio", period ?? null],
     queryFn: () => api<CryptoPortfolio>(`/crypto/portfolio${toQuery(period ?? {})}`),
     staleTime: 60 * 1000,
+    refetchInterval: (q) => refetchWhileCached(q.state.data, 90 * 1000),
     placeholderData: keepPreviousData,
   });
 }
@@ -872,6 +873,7 @@ export function useStocks() {
     queryKey: ["stocks", ws],
     queryFn: () => api<StocksOverview>("/stocks"),
     staleTime: 60 * 1000,
+    refetchInterval: (q) => refetchWhileCached(q.state.data),
   });
 }
 
@@ -1103,9 +1105,20 @@ export function useGoalAction<TInput>(fn: (input: TInput) => Promise<GoalsData |
 
 // ------------------------------------------------------------- patrimônio e IR
 
+/** Servidor devolveu um cálculo guardado com mais de alguns minutos: ele já está recalculando em
+ * segundo plano, então buscamos de novo em instantes para mostrar o valor novo. */
+export function refetchWhileCached(data: { cached_at?: string | null } | undefined, maxAgeMs = 4 * 60 * 1000) {
+  if (!data?.cached_at) return false;
+  return Date.now() - new Date(data.cached_at).getTime() > maxAgeMs ? 6000 : false;
+}
+
 export function useWealth() {
   const ws = useWorkspaceKey();
-  return useQuery({ queryKey: ["wealth", ws], queryFn: () => api<WealthData>("/wealth") });
+  return useQuery({
+    queryKey: ["wealth", ws],
+    queryFn: () => api<WealthData>("/wealth"),
+    refetchInterval: (q) => refetchWhileCached(q.state.data),
+  });
 }
 
 export function useTaxReport(year: number) {

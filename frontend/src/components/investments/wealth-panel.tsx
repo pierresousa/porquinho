@@ -171,7 +171,14 @@ export function WealthPanel() {
   return (
     <div className="grid gap-4 lg:grid-cols-2">
       <Card className="lg:col-span-2">
-        <p className="text-sm text-zinc-500">Patrimônio total</p>
+        <p className="flex flex-wrap items-baseline justify-between gap-2 text-sm text-zinc-500">
+          Patrimônio total
+          {data.cached_at && (
+            <span className="text-xs text-zinc-400">
+              cotações de {new Date(data.cached_at).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}
+            </span>
+          )}
+        </p>
         <p className="mt-1 text-4xl font-semibold tracking-tight tabular-nums text-zinc-900">
           {formatBRL(withDebts && hasLinked ? data.total : data.total_without_debts)}
         </p>
