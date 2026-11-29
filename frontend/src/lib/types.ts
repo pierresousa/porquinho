@@ -35,7 +35,8 @@ export interface Me {
 }
 
 export type AccountType = "checking" | "credit_card" | "cash";
-export type Institution = "nubank" | "itau" | "inter" | "other";
+export type Institution =
+  | "nubank" | "itau" | "inter" | "bradesco" | "bb" | "santander" | "c6" | "sicoob" | "caixa" | "other";
 
 export interface Account {
   id: string;
