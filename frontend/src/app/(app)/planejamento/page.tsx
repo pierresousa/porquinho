@@ -7,12 +7,13 @@ import { GoalsPanel } from "@/components/goals/goals-panel";
 import { BudgetsPanel } from "@/components/insights/budgets-panel";
 import { BillSuggestionsCard } from "@/components/planning/bill-suggestions-card";
 import { BillsCard } from "@/components/planning/bills-card";
+import { IndependencePanel } from "@/components/planning/independence-panel";
 import { ProjectionPanel } from "@/components/planning/projection-panel";
 import { PromisesCard } from "@/components/simulator/promises-card";
 import { SimulatorPanel } from "@/components/simulator/simulator-panel";
 import { PageHeader } from "@/components/ui";
 
-type Tab = "projecao" | "objetivos" | "orcamentos" | "contas" | "financiamentos" | "simulador";
+type Tab = "projecao" | "objetivos" | "orcamentos" | "contas" | "financiamentos" | "simulador" | "independencia";
 
 const TABS: { id: Tab; label: string }[] = [
   { id: "projecao", label: "Projeção" },
@@ -21,6 +22,7 @@ const TABS: { id: Tab; label: string }[] = [
   { id: "contas", label: "Contas fixas e renda" },
   { id: "financiamentos", label: "Financiamentos" },
   { id: "simulador", label: "Simular compra" },
+  { id: "independencia", label: "Independência" },
 ];
 
 export default function PlanningPage() {
@@ -70,6 +72,7 @@ export default function PlanningPage() {
       )}
       {tab === "financiamentos" && <FinancingPanel />}
       {tab === "simulador" && <SimulatorPanel />}
+      {tab === "independencia" && <IndependencePanel />}
     </>
   );
 }
