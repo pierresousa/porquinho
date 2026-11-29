@@ -5,6 +5,7 @@ import { useState, type ReactNode } from "react";
 
 import { ApiError } from "@/lib/api";
 import { AuthProvider } from "@/lib/auth-context";
+import { CachePersistence } from "@/lib/persist-cache";
 
 export function Providers({ children }: { children: ReactNode }) {
   const [queryClient] = useState(
@@ -25,7 +26,10 @@ export function Providers({ children }: { children: ReactNode }) {
 
   return (
     <QueryClientProvider client={queryClient}>
-      <AuthProvider>{children}</AuthProvider>
+      <AuthProvider>
+        <CachePersistence />
+        {children}
+      </AuthProvider>
     </QueryClientProvider>
   );
 }

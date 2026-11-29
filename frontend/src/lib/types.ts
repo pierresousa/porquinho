@@ -455,6 +455,7 @@ export interface CryptoWarning {
 }
 
 export interface CryptoPortfolio {
+  cached_at?: string | null;
   assets: CryptoAsset[];
   other_tokens: number;
   wallets: CryptoWallet[];
@@ -823,6 +824,7 @@ export interface StockIncome {
 }
 
 export interface StocksOverview {
+  cached_at?: string | null;
   value: string;
   cost: string;
   result: string;
@@ -1050,6 +1052,7 @@ export interface CryptoEntry {
 }
 
 export interface WealthData {
+  cached_at?: string | null;
   parts: { key: "goods" | "paid" | "cash" | "reserve" | "stocks" | "crypto" | "debts"; label: string; value: string; detail: string | null }[];
   assets: string;
   debts: string;

@@ -3,16 +3,26 @@ import uuid
 
 from fastapi import APIRouter, Query, Response
 
-from app.core.deps import CurrentWorkspace, DbSession
+from app.core.deps import CurrentWorkspace, DbSession, WorkspaceContext
+from app.modules.viewcache import service as viewcache
 from app.modules.wealth import service
 from app.modules.wealth.schemas import TaxReportOut, WealthAssetIn, WealthAssetOut, WealthOut
+from app.modules.workspaces.models import Workspace
+
+FRESH = dt.timedelta(minutes=5)
 
 router = APIRouter(tags=["wealth"])
 
 
 @router.get("/wealth", response_model=WealthOut, summary="Patrimônio total (e histórico mensal)")
-async def wealth(ctx: CurrentWorkspace, session: DbSession) -> WealthOut:
-    return await service.overview(session, ctx)
+async def wealth(ctx: CurrentWorkspace, session: DbSession, refresh: bool = False) -> WealthOut:
+    async def compute(s, ws_id):
+        workspace = await s.get(Workspace, ws_id)
+        result = await service.overview(s, WorkspaceContext(user=ctx.user, workspace=workspace, role=ctx.role))
+        await s.flush()
+        return result
+
+    return await viewcache.get(session, ctx.workspace.id, "wealth", WealthOut, compute, FRESH, refresh)
 
 
 @router.get("/tax-report", response_model=TaxReportOut, summary="Rascunho para a declaração do IR")

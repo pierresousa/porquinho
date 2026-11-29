@@ -42,6 +42,7 @@ class WealthPoint(BaseModel):
 
 
 class WealthOut(BaseModel):
+    cached_at: dt.datetime | None = None  # último cálculo guardado (None = calculado agora)
     parts: list[WealthPart]
     assets: Decimal
     debts: Decimal
