@@ -5,7 +5,7 @@ import { useState } from "react";
 
 import { CategoryBreakdown } from "@/components/dashboard/category-breakdown";
 import { GoalCard } from "@/components/dashboard/goal-card";
-import { MembersCard } from "@/components/dashboard/members-card";
+import { MembersCards } from "@/components/dashboard/members-card";
 import { AnomaliesCard, BudgetsSummaryCard, MonthCloseBanner } from "@/components/insights/dashboard-cards";
 import { RemindersCard } from "@/components/insights/reminders-card";
 import { MonthlyChart } from "@/components/dashboard/monthly-chart";
@@ -109,7 +109,7 @@ export default function DashboardPage() {
           {isCurrent && <BudgetsSummaryCard month={monthKey} />}
           <MonthlyChart data={data} />
           <CategoryBreakdown data={data} />
-          {activeWorkspace?.type === "group" && <MembersCard range={{ date_from: range.from, date_to: range.to }} />}
+          {activeWorkspace?.type === "group" && <MembersCards range={{ date_from: range.from, date_to: range.to }} />}
           <div className="flex flex-wrap gap-x-5 gap-y-2 text-sm lg:col-span-2">
             <Link href="/relatorios" className="font-medium text-brand-600">
               Ver o ano inteiro em Relatórios →
