@@ -5,6 +5,7 @@ import { useState } from "react";
 
 import { CategoryBreakdown } from "@/components/dashboard/category-breakdown";
 import { GoalCard } from "@/components/dashboard/goal-card";
+import { AnomaliesCard, BudgetsSummaryCard, MonthCloseBanner } from "@/components/insights/dashboard-cards";
 import { MonthlyChart } from "@/components/dashboard/monthly-chart";
 import { PaceChart } from "@/components/dashboard/pace-chart";
 import { MonthPicker } from "@/components/month-picker";
@@ -27,6 +28,11 @@ export default function DashboardPage() {
   const data = dashboard.data;
   const firstName = user?.name.split(" ")[0] ?? "";
   const net = data ? Number(data.net) : 0;
+  const monthKey = range.from.slice(0, 7);
+  const now = new Date();
+  const currentKey = monthRange(now).from.slice(0, 7);
+  const isCurrent = monthKey === currentKey;
+  const lastMonthKey = monthRange(addMonths(now, -1)).from.slice(0, 7);
 
   const stats = [
     { label: "Ganhos", value: data ? formatBRL(data.income) : "—", tone: "text-zinc-900" },
@@ -48,6 +54,8 @@ export default function DashboardPage() {
         />
         <MonthPicker month={month} onChange={setMonth} />
       </div>
+
+      {isCurrent && now.getDate() <= 10 && <MonthCloseBanner month={lastMonthKey} />}
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         {stats.map((stat) => (
@@ -94,6 +102,8 @@ export default function DashboardPage() {
             <GoalCard data={data} />
           </div>
           <PaceChart data={data} />
+          {isCurrent && <AnomaliesCard />}
+          {isCurrent && <BudgetsSummaryCard month={monthKey} />}
           <MonthlyChart data={data} />
           <CategoryBreakdown data={data} />
           <div className="flex flex-wrap gap-x-5 gap-y-2 text-sm lg:col-span-2">
@@ -103,6 +113,11 @@ export default function DashboardPage() {
             <Link href="/planejamento" className="font-medium text-brand-600">
               Projeção dos próximos meses →
             </Link>
+            {!isCurrent && (
+              <Link href={`/fechamento?mes=${monthKey}`} className="font-medium text-brand-600">
+                Fechamento deste mês →
+              </Link>
+            )}
           </div>
         </div>
       )}

@@ -891,3 +891,61 @@ export interface AuthSession {
   user_agent: string | null;
   current: boolean;
 }
+
+// ------------------------------------------------------------- orçamentos e fechamento
+
+export interface CategoryBudget {
+  category: CatRef;
+  amount: string;
+  spent: string;
+  remaining: string;
+  pct: string;
+  status: "ok" | "warning" | "over";
+  projected: string | null;
+  average: string;
+}
+
+export interface BudgetsData {
+  month: string;
+  current: boolean;
+  day: number | null;
+  days_in_month: number;
+  total_budget: string;
+  total_spent: string;
+  budgets: CategoryBudget[];
+  suggestions: { category: CatRef; average: string; suggested: string }[];
+}
+
+export interface SpendingAnomaly {
+  category: CatRef;
+  spent: string;
+  average: string;
+  projected: string;
+  kind: "above" | "pace";
+  text: string;
+}
+
+export interface CategoryChange {
+  category: CatRef | null;
+  amount: string;
+  average: string;
+  diff: string;
+}
+
+export interface MonthClose {
+  month: string;
+  income: string;
+  expense: string;
+  net: string;
+  savings_rate: string | null;
+  goal_pct: string | null;
+  met_goal: boolean | null;
+  previous_expense: string | null;
+  transactions: number;
+  increases: CategoryChange[];
+  decreases: CategoryChange[];
+  biggest: { id: string; date: string; description: string; amount: string; category: CatRef | null }[];
+  budgets_kept: number;
+  budgets_over: CategoryBudget[];
+  headline: string;
+}
