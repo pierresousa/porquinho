@@ -2,17 +2,20 @@
 
 import { createContext, useContext, useEffect, useRef, useState, type FormEvent } from "react";
 
+import { Sheet } from "@/components/sheet";
 import { Alert, Button, Card, Field, SecondaryButton, Segmented, SelectField } from "@/components/ui";
 import { ApiError } from "@/lib/api";
-import { formatMoney, formatPercent, formatShortDate, todayISO, type Currency } from "@/lib/format";
+import { formatBRL, formatMoney, formatPercent, formatShortDate, parseAmount, todayISO, type Currency } from "@/lib/format";
 import {
   useAddAddress,
   useAddWallet,
   useCryptoChains,
+  useCryptoEntries,
   useCryptoPortfolio,
   useDeleteCryptoPeriod,
   useDeleteWallet,
   useSaveCryptoPeriod,
+  useSetEntryCost,
   useSyncStale,
   useSyncWallet,
 } from "@/lib/queries";
@@ -123,13 +126,13 @@ function AddWallet() {
         {message && (message.ok ? <p className="text-sm text-emerald-700">✓ {message.text}</p> : <Alert>{message.text}</Alert>)}
         <Field
           id="cw-address"
-          label="Endereço (Bitcoin ou 0x…)"
-          placeholder="bc1q… ou 0x…"
+          label="Endereço (Bitcoin, xpub ou 0x…)"
+          placeholder="bc1q…, zpub… ou 0x…"
           autoComplete="off"
           spellCheck={false}
           value={address}
           onChange={(e) => setAddress(e.target.value)}
-          hint={chain ? undefined : `Endereços 0x são procurados em ${evmCount || "todas as"} redes EVM automaticamente.`}
+          hint={chain ? undefined : `Endereços 0x são procurados em ${evmCount || "todas as"} redes EVM automaticamente. Na Trezor/Ledger, use a chave pública (xpub/zpub) da conta Bitcoin para ler todos os endereços de uma vez.`}
         />
         <Field id="cw-label" label="Apelido (opcional)" placeholder="Ex.: Ledger" maxLength={60} value={label} onChange={(e) => setLabel(e.target.value)} />
         <details className="text-sm">
@@ -154,8 +157,88 @@ function AddWallet() {
   );
 }
 
+function EntriesSheet({ asset, onClose }: { asset: string | null; onClose: () => void }) {
+  const entries = useCryptoEntries(asset);
+  const save = useSetEntryCost();
+  const [editing, setEditing] = useState<string | null>(null);
+  const [value, setValue] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  return (
+    <Sheet open={asset !== null} title={`Entradas de ${asset ?? ""}`} onClose={onClose}>
+      <p className="text-sm text-zinc-500">
+        Por padrão, cada entrada custa a cotação do dia em que chegou na carteira. Se você comprou antes (na
+        corretora) e depois sacou, informe quanto pagou: o preço médio passa a usar esse valor.
+      </p>
+      {entries.isLoading ? (
+        <div className="mt-3 h-20 animate-pulse rounded-xl bg-zinc-100" />
+      ) : (
+        <ul className="mt-3 divide-y divide-zinc-100">
+          {(entries.data ?? []).map((e) => (
+            <li key={e.id} className="py-2.5 text-sm">
+              <div className="flex items-baseline justify-between gap-3">
+                <span>
+                  <span className="font-medium">{formatQty(e.quantity)}</span>
+                  <span className="block text-xs text-zinc-500">
+                    {formatShortDate(e.occurred_at.slice(0, 10))} · {e.chain}
+                  </span>
+                </span>
+                <span className="text-right">
+                  {e.manual ? (
+                    <>
+                      <span className="font-semibold">{formatBRL(e.cost_brl!)}</span>
+                      <span className="block text-xs text-zinc-400 line-through">{e.day_cost_brl ? formatBRL(e.day_cost_brl) : ""}</span>
+                    </>
+                  ) : (
+                    <span className="text-zinc-700">{e.day_cost_brl ? formatBRL(e.day_cost_brl) : "sem cotação"}</span>
+                  )}
+                </span>
+              </div>
+              {editing === e.id ? (
+                <form
+                  className="mt-2 flex flex-wrap items-end gap-2"
+                  onSubmit={async (ev) => {
+                    ev.preventDefault();
+                    setError(null);
+                    const amount = parseAmount(value);
+                    if (!amount || amount <= 0) return setError("Informe quanto pagou.");
+                    try {
+                      await save.mutateAsync({ id: e.id, cost_brl: amount.toFixed(2) });
+                      setEditing(null);
+                    } catch (err) {
+                      setError(err instanceof ApiError ? err.message : "Não foi possível salvar.");
+                    }
+                  }}
+                >
+                  <div className="w-40">
+                    <Field id={`cost-${e.id}`} label="Paguei (R$)" inputMode="decimal" value={value} onChange={(ev) => setValue(ev.target.value)} />
+                  </div>
+                  <Button type="submit" loading={save.isPending}>Salvar</Button>
+                  <SecondaryButton type="button" onClick={() => setEditing(null)}>Cancelar</SecondaryButton>
+                </form>
+              ) : (
+                <div className="mt-1 flex gap-3 text-xs">
+                  <button type="button" className="font-medium text-brand-600" onClick={() => { setEditing(e.id); setValue(""); }}>
+                    {e.manual ? "Alterar custo" : "Informar quanto paguei"}
+                  </button>
+                  {e.manual && (
+                    <button type="button" className="text-zinc-500" onClick={() => save.mutate({ id: e.id, cost_brl: null })}>
+                      Usar cotação do dia
+                    </button>
+                  )}
+                </div>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+      {error && <div className="mt-2"><Alert>{error}</Alert></div>}
+    </Sheet>
+  );
+}
+
 function AssetsCard({ assets, otherTokens }: { assets: CryptoAsset[]; otherTokens: number }) {
   const { fmt, pick } = useMoney();
+  const [entriesOf, setEntriesOf] = useState<string | null>(null);
   if (assets.length === 0) return null;
   return (
     <Card className="lg:col-span-2">
@@ -175,7 +258,12 @@ function AssetsCard({ assets, otherTokens }: { assets: CryptoAsset[]; otherToken
           <tbody className="divide-y divide-zinc-100">
             {assets.map((a) => (
               <tr key={a.asset}>
-                <td className="py-2.5 pr-3 font-semibold">{a.asset}</td>
+                <td className="py-2.5 pr-3 font-semibold">
+                  {a.asset}
+                  <button type="button" onClick={() => setEntriesOf(a.asset)} className="block text-xs font-normal text-brand-600">
+                    entradas
+                  </button>
+                </td>
                 <td className="py-2.5 pr-3 text-right">{formatQty(a.quantity)}</td>
                 <td className="py-2.5 pr-3 text-right">
                   {pick(a.average_cost_brl, a.average_cost_usd) ? (
@@ -205,6 +293,7 @@ function AssetsCard({ assets, otherTokens }: { assets: CryptoAsset[]; otherToken
           {otherTokens} token(s) sem cotação (geralmente airdrops não solicitados) ficam fora dos totais.
         </p>
       )}
+      <EntriesSheet asset={entriesOf} onClose={() => setEntriesOf(null)} />
     </Card>
   );
 }

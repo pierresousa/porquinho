@@ -210,9 +210,13 @@ def chain_status(chain: Chain) -> tuple[bool, str | None]:
 def validate_address(chain: Chain, address: str) -> str:
     address = address.strip()
     if chain.kind == "bitcoin":
+        from app.modules.crypto.xpub import is_xpub
+
+        if is_xpub(address):
+            return address
         candidate = address.lower() if address.lower().startswith("bc1") else address
         if not BTC_ADDRESS.match(candidate):
-            raise ValueError("Endereço Bitcoin inválido (use um endereço que começa com bc1, 1 ou 3; xpub ainda não é suportado).")
+            raise ValueError("Endereço Bitcoin inválido: use um endereço (bc1…, 1…, 3…) ou a chave pública xpub/ypub/zpub.")
         return candidate
     if not EVM_ADDRESS.match(address):
         raise ValueError("Endereço inválido: deve começar com 0x e ter 42 caracteres.")

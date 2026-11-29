@@ -29,6 +29,7 @@ from app.modules.crypto.chains import (
 from app.modules.crypto.http import ProviderError, new_client
 from app.modules.crypto.models import CryptoMovement, CryptoPeriod, CryptoWallet
 from app.modules.crypto.providers import bitcoin, evm
+from app.modules.crypto.xpub import is_xpub
 from app.modules.crypto.schemas import (
     AddressIn,
     AddressOut,
@@ -146,7 +147,10 @@ async def sync_wallet(session: AsyncSession, wallet: CryptoWallet) -> SyncOut:
     async with new_client() as client:
         try:
             if chain.kind == "bitcoin":
-                result = await bitcoin.fetch(client, wallet.address, wallet.sync_cursor)
+                if is_xpub(wallet.address):
+                    result = await bitcoin.fetch_xpub(client, wallet.address)
+                else:
+                    result = await bitcoin.fetch(client, wallet.address, wallet.sync_cursor)
             else:
                 result = await evm.fetch(client, chain, wallet.address, wallet.sync_cursor)
         except ProviderError as exc:
@@ -231,6 +235,48 @@ def _lookalike(candidate: str, known: set[str]) -> str | None:
     return None
 
 
+def _entry_cost(m: CryptoMovement) -> tuple[Decimal | None, Decimal | None]:
+    """Custo total de uma entrada: o que você informou ou, na falta, a cotação do dia."""
+    if m.cost_brl is not None and m.cost_usd is not None:
+        return m.cost_usd, m.cost_brl
+    if m.price_usd is None or m.price_brl is None:
+        return None, None
+    return m.quantity * m.price_usd, m.quantity * m.price_brl
+
+
+async def list_entries(session: AsyncSession, workspace_id: uuid.UUID, asset: str) -> list[CryptoMovement]:
+    return list(await session.scalars(
+        select(CryptoMovement)
+        .join(CryptoWallet, CryptoWallet.id == CryptoMovement.wallet_id)
+        .where(CryptoWallet.workspace_id == workspace_id, CryptoMovement.asset == asset,
+               CryptoMovement.direction == "in")
+        .order_by(CryptoMovement.occurred_at.desc())
+        .limit(300)
+    ))
+
+
+async def set_entry_cost(
+    session: AsyncSession, workspace_id: uuid.UUID, movement_id: uuid.UUID, cost_brl: Decimal | None,
+    cost_usd: Decimal | None,
+) -> None:
+    m = await session.scalar(
+        select(CryptoMovement).join(CryptoWallet, CryptoWallet.id == CryptoMovement.wallet_id)
+        .where(CryptoMovement.id == movement_id, CryptoWallet.workspace_id == workspace_id)
+    )
+    if m is None or m.direction != "in":
+        raise NotFound("Entrada não encontrada.")
+    if cost_brl is None:
+        m.cost_brl = m.cost_usd = None
+    else:
+        if cost_usd is None:
+            # Converte pelo dólar do dia da entrada (a mesma PTAX usada nas cotações).
+            if not m.price_brl or not m.price_usd:
+                raise InvalidInput("Informe também o valor em US$: ainda não há cotação para esse dia.")
+            cost_usd = (cost_brl * m.price_usd / m.price_brl).quantize(Decimal("0.01"))
+        m.cost_brl, m.cost_usd = cost_brl, cost_usd
+    await session.flush()
+
+
 def _period_assets(movements, priced_asset, suspicious, internal, start: dt.date, end: dt.date) -> list[PeriodAsset]:
     """Compras (entradas) e saídas só dentro do período; o preço médio ignora o que havia antes."""
     stats: dict[str, dict] = defaultdict(
@@ -247,9 +293,10 @@ def _period_assets(movements, priced_asset, suspicious, internal, start: dt.date
         if m.direction == "in":
             st["buys"] += 1
             st["qty"] += m.quantity
-            if m.price_brl is not None and m.price_usd is not None:
-                st["brl"] += m.quantity * m.price_brl
-                st["usd"] += m.quantity * m.price_usd
+            cost_usd, cost_brl = _entry_cost(m)
+            if cost_brl is not None and cost_usd is not None:
+                st["brl"] += cost_brl
+                st["usd"] += cost_usd
             else:
                 st["complete"] = False
         else:
@@ -387,9 +434,10 @@ async def portfolio(
             continue
         if m.direction == "in":
             s["qty"] += m.quantity
-            if m.price_usd is not None and m.price_brl is not None:
-                s["usd"] += m.quantity * m.price_usd
-                s["brl"] += m.quantity * m.price_brl
+            cost_usd, cost_brl = _entry_cost(m)
+            if cost_usd is not None and cost_brl is not None:
+                s["usd"] += cost_usd
+                s["brl"] += cost_brl
             else:
                 s["complete"] = False
         else:
@@ -549,7 +597,7 @@ async def add_address(session: AsyncSession, workspace_id: uuid.UUID, user_id: u
     checks: list[ChainCheck] = []
     targets: list[str] = []
     lowered = raw.lower()
-    if BTC_ADDRESS.match(lowered if lowered.startswith("bc1") else raw):
+    if BTC_ADDRESS.match(lowered if lowered.startswith("bc1") else raw) or is_xpub(raw):
         chain = CHAINS["bitcoin"]
         address = validate_address(chain, raw)
         if "bitcoin" in registered:
@@ -585,7 +633,8 @@ async def add_address(session: AsyncSession, workspace_id: uuid.UUID, user_id: u
                 targets.append(fallback)
     else:
         raise InvalidInput(
-            "Endereço não reconhecido. Use um endereço Bitcoin (bc1…, 1…, 3…) ou EVM (0x… com 42 caracteres)."
+            "Endereço não reconhecido. Use um endereço Bitcoin (bc1…, 1…, 3…), a chave pública xpub/ypub/zpub "
+            "da carteira ou um endereço EVM (0x… com 42 caracteres)."
         )
 
     created = []

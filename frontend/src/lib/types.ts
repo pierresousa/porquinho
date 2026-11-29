@@ -991,3 +991,15 @@ export interface GoalsData {
   fits: "yes" | "tight" | "no" | null;
   text: string;
 }
+
+export interface CryptoEntry {
+  id: string;
+  occurred_at: string;
+  chain: string;
+  quantity: string;
+  day_cost_brl: string | null;
+  day_cost_usd: string | null;
+  cost_brl: string | null;
+  cost_usd: string | null;
+  manual: boolean;
+}

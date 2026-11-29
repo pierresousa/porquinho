@@ -1,10 +1,13 @@
 import datetime as dt
 import uuid
+from decimal import Decimal
 from typing import Literal
 
+from sqlalchemy import select
 from fastapi import APIRouter, Response, status
 
 from app.core.deps import CurrentUser, CurrentWorkspace, DbSession
+from app.modules.crypto.models import CryptoWallet
 from app.modules.crypto import analysis, service
 from app.modules.crypto.schemas import (
     AddressIn,
@@ -12,6 +15,8 @@ from app.modules.crypto.schemas import (
     BtcAnalysisOut,
     ChainOut,
     PortfolioOut,
+    EntryCostIn,
+    EntryOut,
     SavedPeriodIn,
     SyncOut,
     WalletIn,
@@ -93,6 +98,29 @@ async def rename(wallet_id: uuid.UUID, payload: WalletUpdate, ctx: CurrentWorksp
 async def delete(wallet_id: uuid.UUID, ctx: CurrentWorkspace, session: DbSession) -> Response:
     wallet = await service.get_wallet(session, ctx.workspace.id, wallet_id)
     await service.delete_wallet(session, wallet)
+    await session.commit()
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.get("/entries", response_model=list[EntryOut], summary="Entradas de um ativo, para informar o custo real")
+async def entries(asset: str, ctx: CurrentWorkspace, session: DbSession) -> list[EntryOut]:
+    rows = await service.list_entries(session, ctx.workspace.id, asset)
+    wallets = await session.scalars(select(CryptoWallet).where(CryptoWallet.workspace_id == ctx.workspace.id))
+    chains = {w.id: w.chain for w in wallets}
+    return [
+        EntryOut(
+            id=m.id, occurred_at=m.occurred_at, chain=chains.get(m.wallet_id, ""), quantity=m.quantity,
+            day_cost_brl=(m.quantity * m.price_brl).quantize(Decimal("0.01")) if m.price_brl is not None else None,
+            day_cost_usd=(m.quantity * m.price_usd).quantize(Decimal("0.01")) if m.price_usd is not None else None,
+            cost_brl=m.cost_brl, cost_usd=m.cost_usd, manual=m.cost_brl is not None,
+        )
+        for m in rows
+    ]
+
+
+@router.put("/entries/{movement_id}/cost", status_code=status.HTTP_204_NO_CONTENT, summary="Informar quanto pagou")
+async def set_cost(movement_id: uuid.UUID, payload: EntryCostIn, ctx: CurrentWorkspace, session: DbSession) -> Response:
+    await service.set_entry_cost(session, ctx.workspace.id, movement_id, payload.cost_brl, payload.cost_usd)
     await session.commit()
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
