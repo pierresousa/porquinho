@@ -93,13 +93,11 @@ async def test_projection_combines_everything(client, auth):
     base = data["baseline"]
     assert base["average_expense"] == "5000.00" and base["months_used"] == 3
     assert base["bills_monthly"] == "2100.00" and base["financing_monthly"] == "1066.19"
-    # Cada conta e prestação foi achada no extrato e saiu da média; o que sobra é o dia a dia.
+    # Média − parcelas − contas fixas − prestação (pelos valores cadastrados) = dia a dia.
     assert base["variable_estimate"] == "1833.81" and base["variable_source"] == "auto"
     d2d = base["day_to_day"]
     assert (d2d["total"], d2d["installments"], d2d["bills"], d2d["financing"]) == (
         "5100.00", "100.00", "2100.00", "1066.19")
-    assert d2d["bills_found"] == ["Academia", "Aluguel"] and d2d["financing_found"] == ["Moto"]
-    assert d2d["bills_missing"] == ["Seguro"]  # cadastrada, mas sem lançamento parecido: não sai da média
 
     m1, m2, m3 = data["months"][:3]
     assert m1["month"] == _month(1).strftime("%Y-%m")

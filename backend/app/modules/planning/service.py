@@ -6,10 +6,9 @@ Para cada mês futuro:
     despesas = contas fixas + parcelas já assumidas + prestações de financiamentos
                + gastos do dia a dia
 
-"Gastos do dia a dia" = média das despesas dos últimos meses completos, tirando os
-lançamentos que a projeção já conta à parte e que foram encontrados nos extratos: parcelas,
-contas fixas e prestações de financiamentos (ver ``daytoday``). A pessoa pode trocar a
-estimativa por um valor fixo.
+"Gastos do dia a dia" = média das despesas dos últimos meses completos menos parcelas,
+contas fixas e prestações de financiamentos, que a projeção já conta à parte (ver
+``daytoday``). A pessoa pode trocar a estimativa por um valor fixo.
 """
 
 import datetime as dt
@@ -170,7 +169,7 @@ async def projection(
 
     bills_first = q(sum((b.amount for b in bills if b.applies_to(start)), ZERO))
     financing_first = q(financing.get(month_key(start), ZERO))
-    breakdown = await daytoday.estimate(session, workspace_id, today)
+    breakdown = await daytoday.estimate(session, workspace_id, today, bills_first, financing_first)
     months_used = breakdown.months_used
     if variable_override is not None:
         variable, source = q(variable_override), "manual"
