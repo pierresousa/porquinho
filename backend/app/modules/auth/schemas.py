@@ -29,6 +29,7 @@ class UserOut(BaseModel):
     email: str
     has_password: bool = True
     needs_terms: bool = False  # termos/política mudaram desde o último aceite
+    notify_email: bool = True  # lembretes por e-mail
 
 
 class TokenOut(BaseModel):
@@ -65,7 +66,8 @@ class ProvidersOut(BaseModel):
 
 
 class ProfileIn(BaseModel):
-    name: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=120)]
+    name: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=120)] | None = None
+    notify_email: bool | None = None
 
 
 class DeleteAccountIn(BaseModel):

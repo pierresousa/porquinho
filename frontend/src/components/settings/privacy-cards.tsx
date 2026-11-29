@@ -65,6 +65,7 @@ export function ProfileCard() {
           </div>
         </dl>
       )}
+      <NotifyToggle />
       <button
         type="button"
         onClick={logout}
@@ -74,6 +75,37 @@ export function ProfileCard() {
         Sair
       </button>
     </Card>
+  );
+}
+
+function NotifyToggle() {
+  const { user, reload } = useAuth();
+  const [saving, setSaving] = useState(false);
+  const on = user?.notify_email !== false;
+  return (
+    <label className="mt-4 flex items-start gap-3 rounded-xl bg-zinc-50 p-3 text-sm">
+      <input
+        type="checkbox"
+        className="mt-0.5 h-4 w-4 accent-brand-600"
+        checked={on}
+        disabled={saving}
+        onChange={async () => {
+          setSaving(true);
+          try {
+            await api("/auth/me", { method: "PATCH", json: { notify_email: !on } });
+            await reload();
+          } finally {
+            setSaving(false);
+          }
+        }}
+      />
+      <span>
+        <span className="font-medium text-zinc-800">Lembretes por e-mail</span>
+        <span className="block text-xs text-zinc-500">
+          Avisa quando a fatura fecha ou o extrato do mês já pode ser importado. No máximo um e-mail por dia.
+        </span>
+      </span>
+    </label>
   );
 }
 

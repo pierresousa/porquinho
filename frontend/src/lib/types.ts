@@ -10,6 +10,7 @@ export interface User {
   email: string;
   has_password?: boolean;
   needs_terms?: boolean;
+  notify_email?: boolean;
 }
 
 export interface Workspace {
@@ -948,4 +949,22 @@ export interface MonthClose {
   budgets_kept: number;
   budgets_over: CategoryBudget[];
   headline: string;
+}
+
+export interface BillSuggestion {
+  key: string;
+  description: string;
+  amount: string;
+  median: string;
+  day_of_month: number;
+  category: CatRef;
+  months: number;
+  last_date: string;
+}
+
+export interface ImportReminder {
+  key: string;
+  account_name: string;
+  kind: "card" | "checking";
+  text: string;
 }

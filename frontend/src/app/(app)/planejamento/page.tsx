@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 
 import { FinancingPanel } from "@/components/financing/financing-panel";
 import { BudgetsPanel } from "@/components/insights/budgets-panel";
+import { BillSuggestionsCard } from "@/components/planning/bill-suggestions-card";
 import { BillsCard } from "@/components/planning/bills-card";
 import { ProjectionPanel } from "@/components/planning/projection-panel";
 import { PromisesCard } from "@/components/simulator/promises-card";
@@ -59,6 +60,7 @@ export default function PlanningPage() {
       {tab === "orcamentos" && <BudgetsPanel />}
       {tab === "contas" && (
         <div className="grid gap-4 lg:grid-cols-2">
+          <BillSuggestionsCard />
           <BillsCard />
           <PromisesCard />
         </div>
