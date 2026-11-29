@@ -31,6 +31,7 @@ class Financing(UUIDPkMixin, TimestampMixin, Base):
     index_monthly_pct: Mapped[Decimal] = mapped_column(PCT, default=0, server_default=text("0"))
     monthly_fees: Mapped[Decimal] = mapped_column(MONEY, default=0, server_default=text("0"))
     property_value: Mapped[Decimal | None] = mapped_column(MONEY)
+    down_payment: Mapped[Decimal | None] = mapped_column(MONEY)  # entrada (inclui FGTS usado na compra)
     cet_pct: Mapped[Decimal | None] = mapped_column(PCT)
     source: Mapped[str] = mapped_column(String(10), default="manual", server_default="manual")
     notes: Mapped[str | None] = mapped_column(Text)
@@ -68,3 +69,15 @@ class FinancingEntry(UUIDPkMixin, TimestampMixin, Base):
     installments_reduced: Mapped[int | None] = mapped_column(SmallInteger)
 
     financing: Mapped[Financing] = relationship(back_populates="entries")
+
+
+class FgtsHolder(UUIDPkMixin, Base):
+    """Pessoa CLT da casa: salário bruto (depósito mensal de 8%) e saldo atual do FGTS."""
+
+    __tablename__ = "fgts_holders"
+
+    workspace_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("workspaces.id", ondelete="CASCADE"), index=True)
+    name: Mapped[str] = mapped_column(String(80))
+    gross_salary: Mapped[Decimal] = mapped_column(MONEY)
+    balance: Mapped[Decimal] = mapped_column(MONEY, default=0, server_default=text("0"))
+    balance_date: Mapped[dt.date | None] = mapped_column(Date)

@@ -11,6 +11,7 @@ import {
 import { api, toQuery } from "./api";
 import { useAuth } from "./auth-context";
 import type {
+  FgtsHolder,
   MemberSpending,
   TaxReport,
   WealthData,
@@ -989,4 +990,27 @@ export function useMemberSpending(range: { date_from: string; date_to: string },
     queryFn: () => api<MemberSpending[]>(`/dashboard/members${toQuery(range)}`),
     enabled,
   });
+}
+
+export function useFgtsHolders() {
+  const ws = useWorkspaceKey();
+  return useQuery({ queryKey: ["fgts", ws], queryFn: () => api<FgtsHolder[]>("/fgts") });
+}
+
+export function useFgtsAction<TInput>(fn: (input: TInput) => Promise<FgtsHolder[] | void>) {
+  const ws = useWorkspaceKey();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: fn,
+    onSuccess: (data) => {
+      if (data) qc.setQueryData(["fgts", ws], data);
+      else qc.invalidateQueries({ queryKey: ["fgts", ws] });
+    },
+  });
+}
+
+export function useGoodsAction<TInput>(fn: (input: TInput) => Promise<unknown>) {
+  const ws = useWorkspaceKey();
+  const qc = useQueryClient();
+  return useMutation({ mutationFn: fn, onSuccess: () => qc.invalidateQueries({ queryKey: ["wealth", ws] }) });
 }

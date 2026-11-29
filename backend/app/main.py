@@ -22,6 +22,7 @@ from app.modules.crypto.router import router as crypto_router
 from app.modules.dashboard.router import router as dashboard_router
 from app.modules.export.router import router as export_router
 from app.modules.financing.router import router as financing_router
+from app.modules.financing.router import fgts_router
 from app.modules.planning.router import router as planning_router
 from app.modules.reports.router import router as reports_router
 from app.modules.goals.router import router as goals_router
@@ -146,6 +147,7 @@ api.include_router(reminders_router)
 api.include_router(goals_router)
 api.include_router(wealth_router)
 api.include_router(push_router)
+api.include_router(fgts_router)
 api.include_router(split_invites_router)
 
 app.include_router(api)

@@ -4,17 +4,19 @@ import { useState } from "react";
 
 import { BalanceChart } from "@/components/financing/balance-chart";
 import { Alert, Button, Card, Field, SecondaryButton, Segmented } from "@/components/ui";
-import { ApiError } from "@/lib/api";
+import { ApiError, api } from "@/lib/api";
 import { formatAmountInput, formatBRL, formatPercent, parseAmount, todayISO } from "@/lib/format";
 import {
   useAddExtra,
   useDeleteFinancing,
   useDeleteFinancingEntry,
+  useFgtsAction,
+  useFgtsHolders,
   useFinancing,
   useSimulateExtra,
   useUpdateFinancing,
 } from "@/lib/queries";
-import type { ExtraMode, FinancingDetail as Detail, ScheduleRow } from "@/lib/types";
+import type { ExtraMode, FgtsHolder, FinancingDetail as Detail, PayoffResult, ScheduleRow } from "@/lib/types";
 
 function date(iso: string | null) {
   if (!iso) return "—";
@@ -191,12 +193,186 @@ function ExtraCard({ f }: { f: Detail }) {
   );
 }
 
+function PayoffCard({ f }: { f: Detail }) {
+  const fgts = useFgtsHolders();
+  const [extra, setExtra] = useState("");
+  const [selic, setSelic] = useState("");
+  const [ir, setIr] = useState("15");
+  const [useFgts, setUseFgts] = useState(true);
+  const [result, setResult] = useState<PayoffResult | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const hasFgts = (fgts.data ?? []).length > 0;
+
+  async function run() {
+    setBusy(true);
+    setError(null);
+    try {
+      const s = Number(selic.replace(",", "."));
+      setResult(await api<PayoffResult>(`/financings/${f.id}/payoff`, {
+        method: "POST",
+        json: {
+          extra: (parseAmount(extra) ?? 0).toFixed(2),
+          selic: selic && Number.isFinite(s) && s > 0 ? s.toFixed(2) : null,
+          ir_pct: (Number(ir.replace(",", ".")) || 0).toFixed(1),
+          use_fgts: useFgts,
+        },
+      }));
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "Não foi possível simular.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Card>
+      <h2 className="text-base font-semibold">Quitar mais cedo</h2>
+      <p className="mt-0.5 text-sm text-zinc-500">
+        Compara, com o mesmo dinheiro saindo do bolso: amortizar todo mês, juntar na Selic e quitar de uma vez, e usar o
+        FGTS a cada 2 anos.
+      </p>
+      <div className="mt-3 grid gap-3 sm:grid-cols-3">
+        <Field id="po-extra" label="Quanto a mais por mês (R$)" inputMode="decimal" placeholder="0,00" value={extra}
+          onChange={(e) => setExtra(e.target.value)} />
+        <Field id="po-selic" label="Selic (% a.a.)" inputMode="decimal" placeholder="atual do Banco Central" value={selic}
+          onChange={(e) => setSelic(e.target.value)} />
+        <Field id="po-ir" label="IR sobre o rendimento (%)" inputMode="decimal" value={ir} hint="15% para mais de 2 anos."
+          onChange={(e) => setIr(e.target.value)} />
+      </div>
+      <label className="mt-3 flex items-center gap-2 text-sm text-zinc-700">
+        <input type="checkbox" className="h-4 w-4 accent-brand-600" checked={useFgts} disabled={!hasFgts}
+          onChange={(e) => setUseFgts(e.target.checked)} />
+        Incluir o FGTS {hasFgts ? "" : "(cadastre quem é CLT abaixo)"}
+      </label>
+      <Button className="mt-3" loading={busy} onClick={run}>Comparar</Button>
+      {error && <div className="mt-3"><Alert>{error}</Alert></div>}
+
+      {result && (
+        <div className="mt-4 space-y-3">
+          <p className="rounded-xl bg-zinc-50 p-3 text-sm text-zinc-700">
+            {result.verdict}{" "}
+            <span className="text-xs text-zinc-500">
+              Selic {Number(result.selic).toFixed(2).replace(".", ",")}% a.a.
+              {result.selic_source === "bcb" ? " (Banco Central)" : result.selic_source === "fallback" ? " (estimada; Banco Central fora do ar)" : ""}.
+            </span>
+          </p>
+          <div className="relative overflow-x-auto">
+            <table className="w-full min-w-[560px] text-sm">
+              <thead className="text-left text-xs text-zinc-500">
+                <tr>
+                  <th className="py-2 pr-3 font-medium">Estratégia</th>
+                  <th className="py-2 pr-3 text-right font-medium">Quita em</th>
+                  <th className="py-2 pr-3 text-right font-medium">Juros e encargos</th>
+                  <th className="py-2 pr-3 text-right font-medium">Rendimento</th>
+                  <th className="py-2 text-right font-medium">Economia</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-zinc-100 align-top">
+                {result.scenarios.map((s) => (
+                  <tr key={s.key} className={s.best ? "bg-emerald-50/70" : ""}>
+                    <td className="py-2.5 pr-3">
+                      <span className="font-medium">{s.title}</span>
+                      {s.best && <span className="ml-2 rounded-full bg-emerald-100 px-2 py-0.5 text-xs font-medium text-emerald-800">melhor</span>}
+                      <span className="block text-xs text-zinc-500">{s.note}</span>
+                    </td>
+                    <td className="py-2.5 pr-3 text-right">
+                      {monthYear(s.end)}
+                      {s.months_saved > 0 && <span className="block text-xs text-emerald-700">{s.months_saved} meses antes</span>}
+                    </td>
+                    <td className="py-2.5 pr-3 text-right tabular-nums">{formatBRL(s.charges)}</td>
+                    <td className="py-2.5 pr-3 text-right tabular-nums">{Number(s.earnings) ? formatBRL(s.earnings) : "—"}</td>
+                    <td className="py-2.5 text-right font-semibold tabular-nums">{Number(s.saved) > 0 ? formatBRL(s.saved) : "—"}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <p className="text-xs text-zinc-500">
+            Economia = juros e encargos a menos que &ldquo;Como está&rdquo;, somando o que o dinheiro guardado rendeu. FGTS
+            rende cerca de 3% a.a. e recebe 8% do salário bruto (13 salários + 1/3 de férias por ano). Simulação: o banco
+            pode ter regras próprias para usar o FGTS.
+          </p>
+        </div>
+      )}
+      <FgtsHolders />
+    </Card>
+  );
+}
+
+function FgtsHolders() {
+  const fgts = useFgtsHolders();
+  const save = useFgtsAction((body: { id?: string; data: object }) =>
+    body.id
+      ? api<FgtsHolder[]>(`/fgts/${body.id}`, { method: "PUT", json: body.data })
+      : api<FgtsHolder[]>("/fgts", { method: "POST", json: body.data }),
+  );
+  const remove = useFgtsAction((id: string) => api<void>(`/fgts/${id}`, { method: "DELETE" }));
+  const [adding, setAdding] = useState(false);
+  const [name, setName] = useState("");
+  const [gross, setGross] = useState("");
+  const [balance, setBalance] = useState("");
+  const [error, setError] = useState<string | null>(null);
+
+  return (
+    <div className="mt-5 border-t border-zinc-100 pt-4">
+      <h3 className="text-sm font-semibold">FGTS de quem é CLT</h3>
+      <ul className="mt-2 space-y-1.5 text-sm">
+        {(fgts.data ?? []).map((h) => (
+          <li key={h.id} className="flex flex-wrap items-baseline justify-between gap-2">
+            <span>
+              <span className="font-medium">{h.name}</span>{" "}
+              <span className="text-xs text-zinc-500">
+                salário bruto {formatBRL(h.gross_salary)} · saldo {formatBRL(h.balance)} · deposita ~{formatBRL(h.monthly_deposit)}/mês
+              </span>
+            </span>
+            <button type="button" className="text-xs text-zinc-400 hover:text-red-600" onClick={() => remove.mutate(h.id)}>Remover</button>
+          </li>
+        ))}
+      </ul>
+      {adding ? (
+        <form
+          className="mt-2 grid gap-2 sm:grid-cols-4 sm:items-end"
+          onSubmit={async (e) => {
+            e.preventDefault();
+            setError(null);
+            const g = parseAmount(gross);
+            if (!name.trim() || !g) return setError("Informe o nome e o salário bruto.");
+            try {
+              await save.mutateAsync({ data: { name: name.trim(), gross_salary: g.toFixed(2), balance: (parseAmount(balance) ?? 0).toFixed(2) } });
+              setAdding(false);
+              setName("");
+              setGross("");
+              setBalance("");
+            } catch (err) {
+              setError(err instanceof ApiError ? err.message : "Não foi possível salvar.");
+            }
+          }}
+        >
+          <Field id="fg-name" label="Nome" value={name} maxLength={80} onChange={(e) => setName(e.target.value)} />
+          <Field id="fg-gross" label="Salário bruto (R$)" inputMode="decimal" value={gross} onChange={(e) => setGross(e.target.value)} />
+          <Field id="fg-balance" label="Saldo do FGTS hoje (R$)" inputMode="decimal" value={balance} onChange={(e) => setBalance(e.target.value)} />
+          <Button type="submit" loading={save.isPending}>Salvar</Button>
+        </form>
+      ) : (
+        <button type="button" className="mt-2 text-sm font-medium text-brand-600" onClick={() => setAdding(true)}>
+          Adicionar pessoa
+        </button>
+      )}
+      {error && <div className="mt-2"><Alert>{error}</Alert></div>}
+      <p className="mt-2 text-xs text-zinc-500">O saldo aparece no app do FGTS. Ele não é lido automaticamente.</p>
+    </div>
+  );
+}
+
 function SettingsCard({ f, onDeleted }: { f: Detail; onDeleted: () => void }) {
   const update = useUpdateFinancing();
   const remove = useDeleteFinancing();
   const [index, setIndex] = useState(Number(f.index_monthly_pct).toFixed(4).replace(".", ","));
   const [fees, setFees] = useState(formatAmountInput(Number(f.monthly_fees)));
   const [name, setName] = useState(f.name);
+  const [down, setDown] = useState(f.down_payment ? formatAmountInput(Number(f.down_payment)) : "");
+  const [assetValue, setAssetValue] = useState(f.property_value ? formatAmountInput(Number(f.property_value)) : "");
   const [confirm, setConfirm] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -207,7 +383,11 @@ function SettingsCard({ f, onDeleted }: { f: Detail; onDeleted: () => void }) {
     try {
       await update.mutateAsync({
         id: f.id,
-        patch: { name: name.trim() || f.name, index_monthly_pct: i.toFixed(4), monthly_fees: (parseAmount(fees) ?? 0).toFixed(2) },
+        patch: {
+          name: name.trim() || f.name, index_monthly_pct: i.toFixed(4), monthly_fees: (parseAmount(fees) ?? 0).toFixed(2),
+          down_payment: parseAmount(down) ? parseAmount(down)!.toFixed(2) : null,
+          property_value: parseAmount(assetValue) ? parseAmount(assetValue)!.toFixed(2) : null,
+        },
       });
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Não foi possível salvar.");
@@ -231,6 +411,11 @@ function SettingsCard({ f, onDeleted }: { f: Detail; onDeleted: () => void }) {
         <Field id="fs-name" label="Nome" value={name} maxLength={80} onChange={(e) => setName(e.target.value)} />
         <Field id="fs-index" label={`${f.index_name ?? "Correção"} (% ao mês)`} inputMode="decimal" value={index} onChange={(e) => setIndex(e.target.value)} />
         <Field id="fs-fees" label="Seguros e taxas por mês (R$)" inputMode="decimal" value={fees} onChange={(e) => setFees(e.target.value)} />
+        <Field id="fs-down" label="Entrada (R$)" inputMode="decimal" placeholder="0,00" hint="Inclua o FGTS usado na compra."
+          value={down} onChange={(e) => setDown(e.target.value)} />
+        <Field id="fs-asset" label="Valor do bem (R$, opcional)" inputMode="decimal"
+          placeholder={f.down_payment ? formatAmountInput(Number(f.down_payment) + Number(f.principal)) : "entrada + financiado"}
+          value={assetValue} onChange={(e) => setAssetValue(e.target.value)} />
       </div>
       <div className="mt-3 flex flex-wrap items-center gap-3">
         <SecondaryButton type="button" onClick={save} disabled={update.isPending}>
@@ -291,10 +476,15 @@ export function FinancingDetailView({ id, onBack, onImport }: { id: string; onBa
           <Kpi label="Próxima prestação" value={f.next_payment ? formatBRL(f.next_payment) : "—"} hint={f.next_due ? `vence ${date(f.next_due)}` : undefined} />
           <Kpi label="Parcelas" value={`${f.paid_installments} pagas`} hint={`faltam ${f.remaining_installments}`} />
           <Kpi label="Quitação prevista" value={monthYear(f.end_date)} />
+          <Kpi label="Valor do bem" value={f.asset_value ? formatBRL(f.asset_value) : "—"}
+            hint={f.down_payment ? `entrada de ${formatBRL(f.down_payment)}` : "informe a entrada nas premissas"} />
           <Kpi label="Valor financiado" value={formatBRL(f.principal)} />
           <Kpi label="Já pago" value={formatBRL(f.paid_so_far)} hint="prestações + amortizações" />
           <Kpi label="Juros e correção a pagar" value={formatBRL(f.interest_remaining)} hint="estimativa até o fim" />
           <Kpi label="Total a pagar" value={formatBRL(f.total_remaining)} hint="todas as prestações restantes" />
+          {f.total_cost && (
+            <Kpi label="Custo total do bem" value={formatBRL(f.total_cost)} hint="entrada + tudo pago + tudo que falta" />
+          )}
         </div>
         <div className="mt-4">
           <div className="flex justify-between text-xs text-zinc-500">
@@ -310,6 +500,7 @@ export function FinancingDetailView({ id, onBack, onImport }: { id: string; onBa
         </div>
       </Card>
 
+      <PayoffCard f={f} />
       <ExtraCard f={f} />
 
       <Card>

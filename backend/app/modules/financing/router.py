@@ -10,6 +10,10 @@ from app.modules.financing.schemas import (
     ExtraIn,
     ExtraSimulationIn,
     ExtraSimulationOut,
+    FgtsHolderIn,
+    FgtsHolderOut,
+    PayoffIn,
+    PayoffOut,
     FinancingDetail,
     FinancingIn,
     FinancingSummary,
@@ -21,6 +25,7 @@ from app.modules.financing.schemas import (
 from app.modules.imports.service import read_upload
 
 router = APIRouter(prefix="/financings", tags=["financings"])
+fgts_router = APIRouter(prefix="/fgts", tags=["financings"])
 
 _BINARY_BODY = {
     "requestBody": {
@@ -118,3 +123,37 @@ async def simulate_extra(
     financing_id: uuid.UUID, data: ExtraSimulationIn, ctx: CurrentWorkspace, session: DbSession
 ) -> ExtraSimulationOut:
     return service.simulate_extra(await service.get(session, ctx.workspace.id, financing_id), data)
+
+
+@router.post("/{financing_id}/payoff", response_model=PayoffOut,
+             summary="Quitar mais cedo: amortizar todo mês, juntar na Selic ou usar o FGTS")
+async def payoff(financing_id: uuid.UUID, data: PayoffIn, ctx: CurrentWorkspace, session: DbSession) -> PayoffOut:
+    f = await service.get(session, ctx.workspace.id, financing_id)
+    return await service.payoff_strategies(session, f, data)
+
+
+@fgts_router.get("", response_model=list[FgtsHolderOut], summary="Pessoas CLT da casa (salário bruto e FGTS)")
+async def list_fgts(ctx: CurrentWorkspace, session: DbSession) -> list[FgtsHolderOut]:
+    return [service.fgts_out(h) for h in await service.list_fgts(session, ctx.workspace.id)]
+
+
+@fgts_router.post("", response_model=list[FgtsHolderOut], status_code=201)
+async def add_fgts(data: FgtsHolderIn, ctx: CurrentWorkspace, session: DbSession) -> list[FgtsHolderOut]:
+    await service.save_fgts(session, ctx.workspace.id, data)
+    await session.commit()
+    return [service.fgts_out(h) for h in await service.list_fgts(session, ctx.workspace.id)]
+
+
+@fgts_router.put("/{holder_id}", response_model=list[FgtsHolderOut])
+async def update_fgts(holder_id: uuid.UUID, data: FgtsHolderIn, ctx: CurrentWorkspace,
+                      session: DbSession) -> list[FgtsHolderOut]:
+    await service.save_fgts(session, ctx.workspace.id, data, holder_id)
+    await session.commit()
+    return [service.fgts_out(h) for h in await service.list_fgts(session, ctx.workspace.id)]
+
+
+@fgts_router.delete("/{holder_id}", status_code=204)
+async def delete_fgts(holder_id: uuid.UUID, ctx: CurrentWorkspace, session: DbSession) -> Response:
+    await service.delete_fgts(session, ctx.workspace.id, holder_id)
+    await session.commit()
+    return Response(status_code=204)

@@ -23,13 +23,16 @@ from app.modules.investments import service as reserve
 from app.modules.stocks import engine as stock_engine
 from app.modules.stocks import service as stocks
 from app.modules.stocks.models import StockIncome
-from app.modules.wealth.models import NetWorthSnapshot
+from app.shared.errors import NotFound
+from app.modules.wealth.models import NetWorthSnapshot, WealthAsset
 from app.modules.wealth.schemas import (
     TaxAsset,
     TaxDebt,
     TaxIncome,
     TaxMonth,
     TaxReportOut,
+    WealthAssetIn,
+    WealthAssetOut,
     WealthOut,
     WealthPart,
     WealthPoint,
@@ -73,12 +76,19 @@ async def overview(session: AsyncSession, ctx: WorkspaceContext, today: dt.date 
     if pf.assets and not pf.prices_available:
         notes.append("Cotação de cripto indisponível no momento: o valor pode estar zerado.")
 
-    fins = [f for f in await financing._load_all(session, ws) if f.is_active]
-    debts = q(sum((financing.evolve(f, today).today_state.balance for f in fins), ZERO))
+    all_fins = await financing._load_all(session, ws)
+    fins = [f for f in all_fins if f.is_active]
+    balances = {f.id: financing.evolve(f, today).today_state.balance for f in all_fins}
+    debts = q(sum((balances[f.id] for f in fins), ZERO))
 
-    assets = reserve_value + stocks_value + crypto_value
+    goods = await list_goods(session, ws, all_fins, balances)
+    goods_value = q(sum((g.value for g in goods), ZERO))
+
+    assets = goods_value + reserve_value + stocks_value + crypto_value
     total = q(assets - debts)
     parts = [
+        WealthPart(key="goods", label="Bens (imóveis, veículos…)", value=goods_value,
+                   detail=", ".join(g.name for g in goods) or None),
         WealthPart(key="reserve", label="Reserva de emergência", value=reserve_value),
         WealthPart(key="stocks", label="Ações e FIIs", value=stocks_value,
                    detail=f"{len(st.positions)} ativo(s)" if st.positions else None),
@@ -95,8 +105,8 @@ async def overview(session: AsyncSession, ctx: WorkspaceContext, today: dt.date 
     if snap is None:
         snap = NetWorthSnapshot(workspace_id=ws, month=month)
         session.add(snap)
-    snap.reserve, snap.stocks, snap.crypto, snap.debts, snap.total = (
-        reserve_value, stocks_value, crypto_value, debts, total)
+    snap.reserve, snap.stocks, snap.crypto, snap.goods, snap.debts, snap.total = (
+        reserve_value, stocks_value, crypto_value, goods_value, debts, total)
     snap.updated_at = dt.datetime.now(dt.UTC)
     await session.commit()
 
@@ -104,14 +114,54 @@ async def overview(session: AsyncSession, ctx: WorkspaceContext, today: dt.date 
         select(NetWorthSnapshot).where(NetWorthSnapshot.workspace_id == ws).order_by(NetWorthSnapshot.month)
     ))
     points = [
-        WealthPoint(month=h.month.strftime("%Y-%m"), assets=q(h.reserve + h.stocks + h.crypto), debts=h.debts,
+        WealthPoint(month=h.month.strftime("%Y-%m"), assets=q(h.goods + h.reserve + h.stocks + h.crypto), debts=h.debts,
                     total=h.total)
         for h in history[-24:]
     ]
     change = q(points[-1].total - points[-2].total) if len(points) >= 2 else None
     notes.append("O saldo das contas correntes não entra: o Porquinho não sabe o saldo inicial de cada conta.")
-    return WealthOut(parts=parts, assets=q(assets), debts=debts, total=total, change=change, history=points,
-                     notes=notes)
+    if goods:
+        notes.append("Bens entram pelo valor que você informou como \"vale hoje\"; atualize de vez em quando.")
+    return WealthOut(parts=parts, assets=q(assets), debts=debts, total=total, total_without_debts=q(assets),
+                     change=change, history=points, goods=goods, notes=notes)
+
+
+async def list_goods(session: AsyncSession, ws, fins=None, balances=None) -> list[WealthAssetOut]:
+    rows = list(await session.scalars(select(WealthAsset).where(WealthAsset.workspace_id == ws)
+                                      .order_by(WealthAsset.value.desc())))
+    if fins is None:
+        fins = await financing._load_all(session, ws)
+        balances = {f.id: financing.evolve(f).today_state.balance for f in fins}
+    names = {f.id: f.name for f in fins}
+    return [
+        WealthAssetOut(id=g.id, kind=g.kind, name=g.name, value=g.value, purchase_value=g.purchase_value,
+                       purchase_date=g.purchase_date, financing_id=g.financing_id,
+                       financing_name=names.get(g.financing_id), financing_balance=balances.get(g.financing_id))
+        for g in rows
+    ]
+
+
+async def save_good(session: AsyncSession, ws, data: WealthAssetIn, asset_id=None) -> None:
+    if data.financing_id:
+        f = await financing.get(session, ws, data.financing_id)  # garante que é do mesmo espaço
+        data = data.model_copy(update={"financing_id": f.id})
+    if asset_id:
+        g = await session.get(WealthAsset, asset_id)
+        if g is None or g.workspace_id != ws:
+            raise NotFound("Bem não encontrado.")
+        for k, v in data.model_dump().items():
+            setattr(g, k, v)
+    else:
+        session.add(WealthAsset(workspace_id=ws, **data.model_dump()))
+    await session.flush()
+
+
+async def delete_good(session: AsyncSession, ws, asset_id) -> None:
+    g = await session.get(WealthAsset, asset_id)
+    if g is None or g.workspace_id != ws:
+        raise NotFound("Bem não encontrado.")
+    await session.delete(g)
+    await session.flush()
 
 
 # ------------------------------------------------------------------ IR
@@ -122,6 +172,13 @@ STOCK_GROUPS = {
     "fii": ("07 – Fundos", "03", "Cotas de fundo imobiliário"),
     "etf": ("07 – Fundos", None, "Cotas de ETF (confira o código no programa)"),
     "bdr": ("04 – Aplicações e investimentos", None, "BDR (confira o código no programa)"),
+}
+GOODS_CODES = {
+    "apartamento": ("01 – Bens imóveis", "11"),
+    "casa": ("01 – Bens imóveis", "12"),
+    "terreno": ("01 – Bens imóveis", "13"),
+    "carro": ("02 – Bens móveis", "01"),
+    "moto": ("02 – Bens móveis", "01"),
 }
 STABLES = {"USDT", "USDC", "DAI", "USDC.e", "BUSD", "TUSD", "FDUSD", "PYUSD"}
 
@@ -172,6 +229,23 @@ async def tax_report(session: AsyncSession, ctx: WorkspaceContext, year: int) ->
         assets.append(TaxAsset(group="08 – Criptoativos", code=None, name=a.asset,
                                discrimination=f"{a.asset} vendido/transferido em {year}.",
                                previous=q(a.cost_basis_brl or ZERO), current=ZERO))
+
+    # ---- bens: custo de aquisição
+    for g in await session.scalars(select(WealthAsset).where(WealthAsset.workspace_id == ws)):
+        group, code = GOODS_CODES.get(g.kind, (None, None))
+        cost = g.purchase_value if g.purchase_value is not None else None
+        bought = g.purchase_date
+        prev_v = cost if cost is not None and bought and bought <= prev_end else ZERO
+        now_v = cost if cost is not None and (bought is None or bought <= end) else ZERO
+        if cost is None:
+            notes.append(f"{g.name}: informe o valor e a data de compra para aparecer em Bens e direitos.")
+            continue
+        assets.append(TaxAsset(
+            group=group or "Outros bens", code=code, name=g.name,
+            discrimination=(f"{g.name}, adquirido em {bought:%d/%m/%Y}" if bought else g.name)
+            + (" (financiado: informe também em Dívidas e ônus)." if g.financing_id else "."),
+            previous=q(prev_v), current=q(now_v),
+        ))
 
     # ---- reserva
     moves = await reserve._moves(session, ws)

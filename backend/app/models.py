@@ -9,7 +9,7 @@ from app.modules.auth.models import PasswordResetToken, RefreshToken, User
 from app.modules.categories.models import Category
 from app.modules.categorization.models import CategorizationFeedback, CategorizationRule
 from app.modules.crypto.models import CryptoMovement, CryptoPeriod, CryptoWallet, FxRate, MarketPrice
-from app.modules.financing.models import Financing, FinancingEntry
+from app.modules.financing.models import FgtsHolder, Financing, FinancingEntry
 from app.modules.imports.models import ImportBatch
 from app.modules.goals.models import SavingsGoal
 from app.modules.insights.models import CategoryBudget
@@ -21,7 +21,7 @@ from app.modules.salary.models import SalaryPromise
 from app.modules.splits.models import SplitExpense, SplitGroup, SplitInvite, SplitParticipant, SplitPayment
 from app.modules.stocks.models import StockIncome, StockQuote, StockTrade
 from app.modules.transactions.models import Transaction
-from app.modules.wealth.models import NetWorthSnapshot
+from app.modules.wealth.models import NetWorthSnapshot, WealthAsset
 from app.modules.workspaces.models import Workspace, WorkspaceInvite, WorkspaceMember
 
 __all__ = [
@@ -37,6 +37,7 @@ __all__ = [
     "CryptoWallet",
     "EmergencyReserve",
     "FinancialAccount",
+    "FgtsHolder",
     "Financing",
     "FinancingEntry",
     "FxRate",
@@ -61,6 +62,7 @@ __all__ = [
     "StockTrade",
     "Transaction",
     "User",
+    "WealthAsset",
     "Workspace",
     "WorkspaceInvite",
     "WorkspaceMember",
