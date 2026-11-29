@@ -11,6 +11,7 @@ from app.modules.categorization.models import CategorizationFeedback, Categoriza
 from app.modules.crypto.models import CryptoMovement, CryptoPeriod, CryptoWallet, FxRate, MarketPrice
 from app.modules.financing.models import Financing, FinancingEntry
 from app.modules.imports.models import ImportBatch
+from app.modules.insights.models import CategoryBudget
 from app.modules.investments.models import EmergencyReserve, ReserveMovement
 from app.modules.planning.models import RecurringBill
 from app.modules.salary.models import SalaryPromise
@@ -20,6 +21,7 @@ from app.modules.transactions.models import Transaction
 from app.modules.workspaces.models import Workspace, WorkspaceInvite, WorkspaceMember
 
 __all__ = [
+    "CategoryBudget",
     "Base",
     "CategorizationFeedback",
     "CategorizationRule",

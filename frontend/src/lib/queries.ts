@@ -11,6 +11,9 @@ import {
 import { api, toQuery } from "./api";
 import { useAuth } from "./auth-context";
 import type {
+  BudgetsData,
+  MonthClose,
+  SpendingAnomaly,
   CryptoSavedPeriodInput,
   SplitDetail,
   SplitJoinOption,
@@ -845,4 +848,49 @@ export function useCreateSplit() {
       api<SplitDetail>("/splits", { method: "POST", json: input }),
     onSuccess: () => qc.invalidateQueries({ queryKey: ["splits", user?.id], exact: true }),
   });
+}
+
+// ------------------------------------------------------------- orçamentos e fechamento
+
+export function useBudgets(month: string) {
+  const ws = useWorkspaceKey();
+  return useQuery({
+    queryKey: ["budgets", ws, month],
+    queryFn: () => api<BudgetsData>(`/budgets${toQuery({ month })}`),
+    placeholderData: keepPreviousData,
+  });
+}
+
+export function useAnomalies() {
+  const ws = useWorkspaceKey();
+  return useQuery({ queryKey: ["anomalies", ws], queryFn: () => api<SpendingAnomaly[]>("/insights/anomalies") });
+}
+
+export function useMonthClose(month: string) {
+  const ws = useWorkspaceKey();
+  return useQuery({
+    queryKey: ["month-close", ws, month],
+    queryFn: () => api<MonthClose>(`/insights/month-close${toQuery({ month })}`),
+  });
+}
+
+function useBudgetMutation<TInput>(fn: (input: TInput) => Promise<unknown>) {
+  const ws = useWorkspaceKey();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: fn,
+    onSuccess: () => {
+      for (const key of ["budgets", "month-close"]) qc.invalidateQueries({ queryKey: [key, ws] });
+    },
+  });
+}
+
+export function useSetBudget() {
+  return useBudgetMutation(({ categoryId, amount }: { categoryId: string; amount: string }) =>
+    api<void>(`/budgets/${categoryId}`, { method: "PUT", json: { amount } }),
+  );
+}
+
+export function useDeleteBudget() {
+  return useBudgetMutation((categoryId: string) => api<void>(`/budgets/${categoryId}`, { method: "DELETE" }));
 }
