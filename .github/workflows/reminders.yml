@@ -1,0 +1,21 @@
+# Lembretes diários de importação por e-mail.
+# Fica desligado até você configurar, em Settings → Secrets and variables → Actions:
+#   - variável REMINDERS_URL: https://SUA-API.onrender.com/api/v1/internal/reminders/run
+#   - segredo CRON_SECRET: o mesmo valor da variável CRON_SECRET no Render
+# Custo: 1 execução por dia (~30 min/mês de Actions em repositório privado).
+name: Lembretes de importação
+
+on:
+  schedule:
+    - cron: "17 12 * * *" # 09h17 em Brasília
+  workflow_dispatch:
+
+jobs:
+  send:
+    if: ${{ vars.REMINDERS_URL != '' }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Disparar envio (acorda a API se estiver dormindo)
+        run: |
+          curl -fsS --retry 3 --retry-delay 30 --max-time 120 -X POST \
+            -H "X-Cron-Secret: ${{ secrets.CRON_SECRET }}" "${{ vars.REMINDERS_URL }}"

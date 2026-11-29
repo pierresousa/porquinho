@@ -11,6 +11,8 @@ import {
 import { api, toQuery } from "./api";
 import { useAuth } from "./auth-context";
 import type {
+  BillSuggestion,
+  ImportReminder,
   BudgetsData,
   MonthClose,
   SpendingAnomaly,
@@ -220,6 +222,7 @@ export function useCommitImport() {
       qc.invalidateQueries({ queryKey: ["transactions", ws] });
       qc.invalidateQueries({ queryKey: ["dashboard", ws] });
       qc.invalidateQueries({ queryKey: ["imports", ws] });
+      qc.invalidateQueries({ queryKey: ["reminders", ws] });
       qc.invalidateQueries({ queryKey: ["categorization", ws] });
     },
   });
@@ -234,6 +237,7 @@ export function useRevertImport() {
       qc.invalidateQueries({ queryKey: ["transactions", ws] });
       qc.invalidateQueries({ queryKey: ["dashboard", ws] });
       qc.invalidateQueries({ queryKey: ["imports", ws] });
+      qc.invalidateQueries({ queryKey: ["reminders", ws] });
     },
   });
 }
@@ -627,7 +631,27 @@ function usePlanningMutation<TInput, TOut>(fn: (input: TInput) => Promise<TOut>,
 }
 
 export function useCreateBill() {
-  return usePlanningMutation((input: BillInput) => api<Bill>("/bills", { method: "POST", json: input }), ["bills"]);
+  return usePlanningMutation(
+    (input: BillInput) => api<Bill>("/bills", { method: "POST", json: input }),
+    ["bills", "bill-suggestions"],
+  );
+}
+
+export function useBillSuggestions() {
+  const ws = useWorkspaceKey();
+  return useQuery({ queryKey: ["bill-suggestions", ws], queryFn: () => api<BillSuggestion[]>("/bills/suggestions") });
+}
+
+export function useDismissBillSuggestion() {
+  return usePlanningMutation(
+    (key: string) => api<void>("/bills/suggestions/dismiss", { method: "POST", json: { key } }),
+    ["bill-suggestions"],
+  );
+}
+
+export function useImportReminders() {
+  const ws = useWorkspaceKey();
+  return useQuery({ queryKey: ["reminders", ws], queryFn: () => api<ImportReminder[]>("/reminders") });
 }
 
 export function useUpdateBill() {

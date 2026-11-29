@@ -5,8 +5,8 @@ from typing import Annotated
 from fastapi import APIRouter, Query, Response
 
 from app.core.deps import CurrentWorkspace, DbSession
-from app.modules.planning import service
-from app.modules.planning.schemas import BillIn, BillOut, BillUpdate, ProjectionOut
+from app.modules.planning import recurring, service
+from app.modules.planning.schemas import BillIn, BillOut, BillSuggestion, BillUpdate, DismissIn, ProjectionOut
 from app.modules.transactions.schemas import CategoryRef
 
 router = APIRouter(tags=["planning"])
@@ -27,6 +27,24 @@ def _out(bill, category) -> BillOut:
         end_month=bill.end_month,
         is_active=bill.is_active,
     )
+
+
+@router.get("/bills/suggestions", response_model=list[BillSuggestion], summary="Contas fixas achadas nos extratos")
+async def bill_suggestions(ctx: CurrentWorkspace, session: DbSession) -> list[BillSuggestion]:
+    out = []
+    for s in await recurring.suggestions(session, ctx.workspace.id):
+        cat = s.pop("category")
+        out.append(BillSuggestion(
+            **s, category=CategoryRef(id=cat.id, name=cat.name, icon=cat.icon, color=cat.color) if cat else None,
+        ))
+    return out
+
+
+@router.post("/bills/suggestions/dismiss", status_code=204, summary="Não é conta fixa: não sugerir de novo")
+async def dismiss_suggestion(payload: DismissIn, ctx: CurrentWorkspace, session: DbSession) -> Response:
+    await recurring.dismiss(session, ctx.workspace.id, payload.key)
+    await session.commit()
+    return Response(status_code=204)
 
 
 @router.get("/bills", response_model=list[BillOut])

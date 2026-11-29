@@ -104,6 +104,7 @@ async def export_account(session: AsyncSession, user: User) -> dict:
             "login_com_google": user.google_sub is not None,
             "termos_versao_aceita": user.terms_version,
             "termos_aceitos_em": iso(user.terms_accepted_at),
+            "lembretes_por_email": user.notify_email,
         },
         "espacos": [
             {"nome": w.name, "tipo": str(w.type), "papel": str(m.role), "entrou_em": iso(m.joined_at)}
@@ -124,13 +125,16 @@ async def export_account(session: AsyncSession, user: User) -> dict:
 # ------------------------------------------------------------------ correção
 
 
-async def update_profile(session: AsyncSession, user: User, name: str) -> None:
-    user.name = name
-    await session.execute(
-        update(SplitParticipant)
-        .where(SplitParticipant.user_id == user.id, SplitParticipant.household_workspace_id.is_(None))
-        .values(display_name=name)
-    )
+async def update_profile(session: AsyncSession, user: User, name: str | None, notify_email: bool | None) -> None:
+    if notify_email is not None:
+        user.notify_email = notify_email
+    if name:
+        user.name = name
+        await session.execute(
+            update(SplitParticipant)
+            .where(SplitParticipant.user_id == user.id, SplitParticipant.household_workspace_id.is_(None))
+            .values(display_name=name)
+        )
     await session.flush()
 
 

@@ -108,3 +108,18 @@ class ProjectionOut(BaseModel):
     total_expense: Decimal
     total_net: Decimal
     first_negative_month: str | None
+
+
+class BillSuggestion(BaseModel):
+    key: str
+    description: str
+    amount: Decimal  # último valor
+    median: Decimal
+    day_of_month: int
+    category: CategoryRef | None
+    months: int  # em quantos dos últimos 6 meses apareceu
+    last_date: dt.date
+
+
+class DismissIn(BaseModel):
+    key: Annotated[str, StringConstraints(min_length=1, max_length=80)]

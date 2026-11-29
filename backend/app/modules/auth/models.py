@@ -1,7 +1,7 @@
 import uuid
 from datetime import datetime
 
-from sqlalchemy import DateTime, ForeignKey, String, func
+from sqlalchemy import Boolean, DateTime, ForeignKey, String, func, text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.core.db import Base
@@ -20,6 +20,8 @@ class User(UUIDPkMixin, TimestampMixin, Base):
     # Registro de aceite dos termos/política (LGPD: transparência e prova do aceite).
     terms_version: Mapped[str | None] = mapped_column(String(20))
     terms_accepted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # Lembretes por e-mail (extrato novo para importar). A pessoa desliga em Configurações.
+    notify_email: Mapped[bool] = mapped_column(Boolean, default=True, server_default=text("true"))
 
     @property
     def has_password(self) -> bool:

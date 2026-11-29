@@ -29,3 +29,12 @@ class RecurringBill(UUIDPkMixin, TimestampMixin, Base):
 
     def applies_to(self, month: dt.date) -> bool:
         return self.is_active and self.start_month <= month and (self.end_month is None or month <= self.end_month)
+
+
+class BillSuggestionDismissal(UUIDPkMixin, Base):
+    """Sugestão de conta fixa que a pessoa disse que não é conta fixa (não sugerir de novo)."""
+
+    __tablename__ = "bill_suggestion_dismissals"
+
+    workspace_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("workspaces.id", ondelete="CASCADE"), index=True)
+    key: Mapped[str] = mapped_column(String(80))

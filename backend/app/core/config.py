@@ -64,6 +64,8 @@ class Settings(BaseSettings):
     brevo_api_key: str | None = None
     email_from: str | None = None
     email_from_name: str = "Porquinho"
+    # Segredo do agendamento diário de lembretes (POST /internal/reminders/run). Sem ele, desligado.
+    cron_secret: str | None = None
     # Monitoramento de erros (opcional): DSN do Sentry.
     sentry_dsn: str | None = None  # opcional: cotações da B3 pela brapi.dev (reserva se o Yahoo falhar)
 

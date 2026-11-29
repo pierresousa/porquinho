@@ -120,7 +120,10 @@ export default function PrivacyPage() {
       <ul>
         <li>Mostrar seus lançamentos, relatórios, metas, simulações e investimentos.</li>
         <li>Sugerir categorias com base nas suas correções anteriores (o aprendizado é só da sua conta ou do seu grupo).</li>
-        <li>Enviar e-mails de serviço, como recuperação de senha. Não enviamos propaganda.</li>
+        <li>
+          Enviar e-mails de serviço: recuperação de senha e lembretes de importação (quando a fatura fecha ou o extrato
+          do mês já está disponível). Os lembretes podem ser desligados em Configurações. Não enviamos propaganda.
+        </li>
         <li>Manter o serviço seguro e corrigir erros.</li>
       </ul>
       <p>
@@ -145,7 +148,7 @@ export default function PrivacyPage() {
           <strong>Vercel</strong>: hospeda as páginas do site.
         </li>
         <li>
-          <strong>Brevo</strong>: envia os e-mails de recuperação de senha (recebe seu nome e e-mail).
+          <strong>Brevo</strong>: envia os e-mails de recuperação de senha e de lembretes (recebe seu nome e e-mail).
         </li>
         <li>
           <strong>Google</strong>: login, se você escolher essa opção.

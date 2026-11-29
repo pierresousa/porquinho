@@ -6,6 +6,7 @@ import { useState } from "react";
 import { CategoryBreakdown } from "@/components/dashboard/category-breakdown";
 import { GoalCard } from "@/components/dashboard/goal-card";
 import { AnomaliesCard, BudgetsSummaryCard, MonthCloseBanner } from "@/components/insights/dashboard-cards";
+import { RemindersCard } from "@/components/insights/reminders-card";
 import { MonthlyChart } from "@/components/dashboard/monthly-chart";
 import { PaceChart } from "@/components/dashboard/pace-chart";
 import { MonthPicker } from "@/components/month-picker";
@@ -55,6 +56,7 @@ export default function DashboardPage() {
         <MonthPicker month={month} onChange={setMonth} />
       </div>
 
+      {isCurrent && <RemindersCard />}
       {isCurrent && now.getDate() <= 10 && <MonthCloseBanner month={lastMonthKey} />}
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">

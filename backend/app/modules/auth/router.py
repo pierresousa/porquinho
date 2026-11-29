@@ -303,9 +303,9 @@ async def google_callback(
 # ------------------------------------------------- privacidade (LGPD, art. 18)
 
 
-@router.patch("/me", response_model=UserOut, summary="Corrigir o nome")
+@router.patch("/me", response_model=UserOut, summary="Corrigir o nome e escolher lembretes por e-mail")
 async def update_me(payload: ProfileIn, user: CurrentUser, session: DbSession) -> UserOut:
-    await privacy.update_profile(session, user, payload.name)
+    await privacy.update_profile(session, user, payload.name, payload.notify_email)
     await session.commit()
     return UserOut.model_validate(user)
 
