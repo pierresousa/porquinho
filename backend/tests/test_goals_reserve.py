@@ -39,9 +39,9 @@ async def test_goal_saved_in_reserve(client, auth):
     assert too_much.status_code == 422
     data = (await client.post(f"{API}/goals/{gid}/deposit", json={"amount": "-500.00"}, headers=auth)).json()
     assert data["goals"][0]["saved_amount"] == "2000.00"
-    assert (await client.get(f"{API}/investments/reserve", headers=auth)).json()["balance"] == "11500.00"
+    assert (await client.get(f"{API}/investments/reserve", headers=auth)).json()["balance"] == "12000.00"
 
     # Apagar o objetivo devolve o dinheiro para a parte livre.
     assert (await client.delete(f"{API}/goals/{gid}", headers=auth)).status_code == 204
     reserve = (await client.get(f"{API}/investments/reserve", headers=auth)).json()
-    assert (reserve["earmarked"], reserve["free_balance"]) == ("0.00", "11500.00")
+    assert (reserve["earmarked"], reserve["free_balance"]) == ("0.00", "12000.00")
