@@ -67,3 +67,54 @@ async def test_answers_with_workspace_data(client, auth):
     assert "R$ 5.000,00" in data["answer"]
 
     assert (await _ask(client, auth, "bom dia"))["understood"] is False
+
+
+def test_parser_more_dates_and_slang():
+    q = parse("quanto torrei com ifd no 1º trimestre", TODAY)
+    assert (q.subject, q.period.start, q.period.end) == ("ifd", dt.date(2026, 1, 1), dt.date(2026, 3, 31))
+    q = parse("quanto gastei no trimestre passado", TODAY)
+    assert (q.period.start, q.period.end) == (dt.date(2026, 7, 1), dt.date(2026, 9, 30))
+    q = parse("gastos com mercado livre no segundo semestre de 2025", TODAY)
+    assert (q.subject, q.period.start, q.period.end) == ("mercado livre", dt.date(2025, 7, 1), dt.date(2025, 12, 31))
+    q = parse("quanto gastei de 01/03 a 15/03", TODAY)
+    assert (q.period.start, q.period.end) == (dt.date(2026, 3, 1), dt.date(2026, 3, 15))
+    assert parse("quanto gastei em 10/2026", TODAY).period.end == dt.date(2026, 10, 31)
+    assert parse("quanto gastei dia 15 de março", TODAY).period.start == dt.date(2026, 3, 15)
+    q = parse("quantas corridas de uber desde março", TODAY)
+    assert (q.intent, q.subject, q.period.start) == ("count", "uber", dt.date(2026, 3, 1))
+    assert parse("quanto gastei na 99 em 2026", TODAY).subject == "99"
+    assert parse("quanto gastei com i food", TODAY).subject == "ifood"
+    q = parse("quanto caiu de salário este trimestre", TODAY)
+    assert (q.direction, q.period.start) == ("income", dt.date(2026, 10, 1))
+
+
+def test_brands_match_statement_descriptors():
+    from app.modules.ask.fuzzy import close_brand, raw_norm, text_matches
+
+    descs = ["IFD*62667039 RESTAURANTE", "IFD*iFoodOsascoBR", "99*SAO PAULOBR", "DL *UberRidesS", "Uber *Trip Help.U",
+             "MERCADOLIVRE*LOJA", "AMAZON BRSAO P", "NETFLIX.COM", "Supermercado 99 Preços"]
+
+    def hits(subject):
+        b = close_brand(subject)
+        return [d for d in descs if (b.matches(raw_norm(d)) if b else text_matches(subject, d))]
+
+    assert hits("ifood") == hits("ifd") == hits("ifod") == ["IFD*62667039 RESTAURANTE", "IFD*iFoodOsascoBR"]
+    assert hits("99") == ["99*SAO PAULOBR"]  # "Supermercado 99 Preços" não é a 99
+    assert hits("uber") == ["DL *UberRidesS", "Uber *Trip Help.U"]
+    assert hits("mercado livre") == ["MERCADOLIVRE*LOJA"]
+    assert hits("netflx") == ["NETFLIX.COM"]
+
+
+async def test_answers_with_brands(client, auth):
+    acc = await _account(client, auth)
+    year = dt.date.today().year
+    day = dt.date(year, 1, 10)
+    await _tx(client, auth, acc, day, "-43.97", "expense", "IFD*62667039 RESTAURANTE")
+    await _tx(client, auth, acc, day, "-7.95", "expense", "IFD*iFoodOsascoBR")
+    await _tx(client, auth, acc, day, "-14.20", "expense", "99*SAO PAULOBR")
+    await _tx(client, auth, acc, day, "-30.00", "expense", "Supermercado 99 Preços")
+
+    data = await _ask(client, auth, f"quanto gastei com ifood em {year}")
+    assert "R$ 51,92" in data["answer"] and "Empresa iFood" in data["interpretation"]
+    data = await _ask(client, auth, f"quantas corridas na 99 em {year}")
+    assert data["answer"].startswith("1 vez") and "R$ 14,20" in data["answer"]

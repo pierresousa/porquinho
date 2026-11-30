@@ -99,8 +99,9 @@ export default function AskPage() {
       )}
       <p className="mt-4 text-xs text-zinc-500">
         Entende: total gasto ou recebido, quantas vezes, média por mês, mês com mais ou menos gastos, maior compra,
-        onde mais gastou e quanto sobrou — por categoria (“mercado”, “carro”), loja (“iFood”, “Uber”) ou etiqueta
-        (“#Viagem Praia”), em qualquer período (“em 2026”, “mês passado”, “nos últimos 3 meses”).
+        onde mais gastou e quanto sobrou — por categoria (“mercado”, “carro”), empresa (“iFood” ou “ifd”, “99”,
+        “Uber”, “Mercado Livre”, com erros de digitação), qualquer trecho da descrição ou etiqueta (“#Viagem Praia”),
+        em qualquer período (“em 2026”, “mês passado”, “1º trimestre”, “desde março”, “de 01/03 a 15/03”).
       </p>
     </>
   );

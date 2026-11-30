@@ -61,6 +61,9 @@ compra compras conta contas categoria categorias loja lojas lugar lugares estabe
 cara caro top principais maiores menores este esse neste nesse esta essa nesta nessa atual passado passada ultimo ultimos
 ultima ultimas hoje ontem desde ja tudo sem lancamentos lancamento etiqueta tag pedido pedidos
 pedi pedimos comprei compramos usei usamos fui fomos tomei assinei abasteci abastecemos tenho temos ter sao
+torrei torramos desembolsei desembolsamos saiu sairam deixei deixamos larguei custou custaram caiu cairam pingou
+corrida corridas viagem viagens assinatura assinaturas mensalidade mensalidades fatura faturas cartao
+trimestre semestre primeiro primeira segundo segunda terceiro quarto dentro
 """.split())
 
 MONTH_LABEL = ["janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro",
@@ -105,12 +108,93 @@ def _number(tok: str) -> int | None:
     return int(tok) if tok.isdigit() else NUMBERS.get(tok)
 
 
+ORDINAL = {"primeiro": 1, "1o": 1, "1": 1, "segundo": 2, "2o": 2, "2": 2, "terceiro": 3, "3o": 3, "3": 3,
+           "quarto": 4, "4o": 4, "4": 4}
+
+
+def _year(text: str | None, default: int) -> int:
+    if not text:
+        return default
+    y = int(text)
+    return y + 2000 if y < 100 else y
+
+
+def parse_numeric_dates(raw: str, today: dt.date) -> tuple[Period | None, str]:
+    """Datas com barra, antes de normalizar: "de 01/03 a 15/03", "em 10/2026", "05/11/2026"."""
+
+    def cut(m: re.Match) -> str:
+        return (raw[: m.start()] + " " + raw[m.end():]).strip()
+
+    m = re.search(r"(\d{1,2})/(\d{1,2})(?:/(\d{2,4}))?\s*(?:a|ate|até|-)\s*(\d{1,2})/(\d{1,2})(?:/(\d{2,4}))?", raw)
+    if m:
+        y2 = _year(m[6], today.year)
+        y1 = _year(m[3], y2)
+        try:
+            start, end = dt.date(y1, int(m[2]), int(m[1])), dt.date(y2, int(m[5]), int(m[4]))
+        except ValueError:
+            return None, raw
+        return Period(start, end, f"{start:%d/%m/%Y} a {end:%d/%m/%Y}"), cut(m)
+    m = re.search(r"\b(\d{1,2})/(\d{1,2})/(\d{2,4})\b", raw)
+    if m:
+        try:
+            day = dt.date(_year(m[3], today.year), int(m[2]), int(m[1]))
+        except ValueError:
+            return None, raw
+        return Period(day, day, f"{day:%d/%m/%Y}"), cut(m)
+    m = re.search(r"\b(\d{1,2})/(\d{4})\b", raw)
+    if m and 1 <= int(m[1]) <= 12:
+        y, mo = int(m[2]), int(m[1])
+        return Period(dt.date(y, mo, 1), _month_end(y, mo), f"{MONTH_LABEL[mo - 1]} de {y}"), cut(m)
+    return None, raw
+
+
 def parse_period(q: str, today: dt.date) -> tuple[Period | None, str]:
     """(período, texto sem a parte do período)."""
     year = today.year
 
     def cut(m: re.Match) -> str:
         return (q[: m.start()] + " " + q[m.end():]).strip()
+
+    # trimestres e semestres
+    m = re.search(r"\b(?:no |do )?(primeiro|segundo|terceiro|quarto|[1-4]o?) (trimestre|semestre)(?: de| do)? ?(\d{4})?\b", q)
+    if m and (m[2] == "trimestre" or ORDINAL[m[1]] <= 2):
+        n, y = ORDINAL[m[1]], _year(m[3], year)
+        size = 3 if m[2] == "trimestre" else 6
+        start = dt.date(y, (n - 1) * size + 1, 1)
+        end = _month_end(y, start.month + size - 1)
+        return Period(start, min(end, today) if end >= today >= start else end, f"{n}º {m[2]} de {y}"), cut(m)
+    m = (re.search(r"\b(?:no |o )?(trimestre|semestre) (passado|anterior)\b()", q)
+         or re.search(r"\b()()(?:neste|nesse|este|esse|desse|deste|no) (trimestre|semestre)(?: atual)?\b", q))
+    if m:
+        unit = m[1] or m[3]  # grupos vazios "()" mantêm a mesma numeração nas duas buscas
+        size = 3 if unit == "trimestre" else 6
+        first = ((today.month - 1) // size) * size + 1
+        start = dt.date(year, first, 1)
+        if m[2]:
+            start = _add_months(start, -size)
+            return Period(start, _month_end(start.year, start.month + size - 1), f"{unit} passado"), cut(m)
+        return Period(start, today, f"este {unit}"), cut(m)
+    # "15 de março (de 2026)"
+    m = re.search(rf"\b(?:dia |no dia |em )?(\d{{1,2}}) de ({_MONTH_RE})(?: de (\d{{4}}))?\b", q)
+    if m:
+        try:
+            day = dt.date(_year(m[3], year), MONTHS[m[2]], int(m[1]))
+        except ValueError:
+            day = None
+        if day:
+            return Period(day, day, f"{day.day} de {MONTH_LABEL[day.month - 1]} de {day.year}"), cut(m)
+    # "desde março", "desde janeiro de 2025", "desde 2025"
+    m = re.search(rf"\bdesde (?:o comeco de |o inicio de )?(?:({_MONTH_RE})(?: de (\d{{4}}))?|(\d{{4}}))\b", q)
+    if m:
+        if m[3]:
+            start = dt.date(int(m[3]), 1, 1)
+        else:
+            mo = MONTHS[m[1]]
+            start = dt.date(_year(m[2], year if mo <= today.month else year - 1), mo, 1)
+        return Period(start, today, f"desde {start:%m/%Y}"), cut(m)
+    m = re.search(r"\b(?:no |nos )?ultimo ano\b|\bultimos doze meses\b", q)
+    if m:
+        return Period(_add_months(today.replace(day=1), -11), today, "últimos 12 meses"), cut(m)
 
     # de janeiro a março (de 2026)
     m = re.search(rf"\b(?:de|entre) ({_MONTH_RE})(?: de (\d{{4}}))? (?:a|ate|e) ({_MONTH_RE})(?: de (\d{{4}}))?\b", q)
@@ -174,7 +258,8 @@ def parse_period(q: str, today: dt.date) -> tuple[Period | None, str]:
 
 def parse(question: str, today: dt.date | None = None) -> Query:
     today = today or dt.date.today()
-    q = normalize(question)
+    numeric, raw_rest = parse_numeric_dates(question.lower(), today)
+    q = re.sub(r"\bi food\b", "ifood", normalize(raw_rest))
     tag = None
     m = re.search(r"#([\w]+(?: [\w]+)*)", q)
     if m:
@@ -186,12 +271,12 @@ def parse(question: str, today: dt.date | None = None) -> Query:
             tag = m[1].strip()
             q = q[: m.start()].strip()
 
-    period, rest = parse_period(q, today)
+    period, rest = (numeric, q) if numeric else parse_period(q, today)
 
-    income_words = re.search(r"\b(ganhei|ganhamos|recebi|recebemos|receita|receitas|renda|ganhos|entrou|entraram)\b", rest)
+    income_words = re.search(r"\b(ganhei|ganhamos|recebi|recebemos|receita|receitas|renda|ganhos|entrou|entraram|caiu|cairam|pingou)\b", rest)
     direction = "income" if income_words else "expense"
 
-    if re.search(r"\b(quantas vezes|quantas compras|quantos pedidos|quantos lancamentos|quantas)\b", rest):
+    if re.search(r"\b(quantas vezes|quantas compras|quantos pedidos|quantos lancamentos|quantas corridas|quantas|quantos)\b", rest):
         intent = "count"
     elif re.search(r"\b(qual|que|em que) mes\b", rest) or re.search(r"\bmes (em )?que (eu )?mais\b", rest):
         intent = "month_min" if re.search(r"\bmenos\b", rest) else "month_max"
@@ -214,10 +299,10 @@ def parse(question: str, today: dt.date | None = None) -> Query:
         else:
             period = Period(dt.date(today.year, 1, 1), today, f"{today.year}", default=True)
 
-    words = [w for w in rest.split() if w not in STOPWORDS and not w.isdigit() and len(w) > 1]
+    words = [w for w in rest.split() if w not in STOPWORDS and (not w.isdigit() or w == "99") and len(w) > 1]
     subject = " ".join(words) or None
     recognized = bool(re.search(
         r"\b(quanto|quanta|quantos|quantas|qual|quais|onde|media|gast\w*|ganh\w*|receb\w*|sobr\w*|maior|"
-        r"economiz\w*|despesas?|paguei|compras?)\b", rest)) or tag is not None
+        r"economiz\w*|despesas?|paguei|compras?|torr\w*|desembols\w*|custou|saiu|sairam|caiu)\b", rest)) or tag is not None
     return Query(intent=intent, direction=direction, period=period, subject=subject, tag=tag, by_merchant=by_merchant,
                  recognized=recognized)
