@@ -48,7 +48,7 @@ async def test_answers_with_workspace_data(client, auth):
 
     data = await _ask(client, auth, f"Quanto gastei com iFood em {year}?")
     assert "R$ 120,00" in data["answer"] and "2 lançamentos" in data["answer"]
-    assert any("ifood" in c for c in data["interpretation"])
+    assert "Empresa iFood" in data["interpretation"]
 
     data = await _ask(client, auth, f"Qual mês mais gastei com carro em {year}?")
     assert "Transporte" in data["interpretation"][1]
