@@ -9,6 +9,8 @@ from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.ask.parser import MONTH_LABEL, SYNONYMS, normalize, parse
+from app.modules.ask.brands import find_brand
+from app.modules.ask.fuzzy import close_brand, raw_norm, similar, text_matches
 from app.modules.ask.schemas import AskOut, AskRow
 from app.modules.categories.models import Category
 from app.modules.categorization.normalizer import merchant_key
@@ -20,7 +22,8 @@ EXAMPLES = [
     "Quanto gastei com iFood em 2026?",
     "Qual mês mais gastei com carro?",
     "Onde mais gastei no mês passado?",
-    "Quantas vezes pedi Uber nos últimos 3 meses?",
+    "Quantas corridas na 99 nos últimos 3 meses?",
+    "Quanto gastei no 1º trimestre?",
     "Quanto ganhei de PLR este ano?",
     "Qual foi minha maior compra em 2026?",
     "Quanto sobrou em outubro?",
@@ -66,6 +69,7 @@ def match_categories(subject: str, categories: list[Category], direction: str) -
         lambda n: n.startswith(target) or target.startswith(n),
         lambda n: target in n.split(),
         lambda n: len(target) >= 4 and any(w.startswith(target) or target.startswith(w) for w in n.split() if len(w) >= 4),
+        lambda n: len(target) >= 5 and any(similar(target, w) >= 0.85 for w in n.split() if len(w) >= 5),
     ):
         found = [c for c, n in names if test(n)]
         if found:
@@ -86,6 +90,7 @@ async def ask(session: AsyncSession, ws: uuid.UUID, question: str, today: dt.dat
     chips: list[str] = []
     category_ids: set[uuid.UUID] | None = None
     text_filter: str | None = None
+    brand_filter = None
     subject_label = None
 
     tag = None
@@ -101,7 +106,8 @@ async def ask(session: AsyncSession, ws: uuid.UUID, question: str, today: dt.dat
         subject_label = f"#{tag}"
         chips.append(f"Etiqueta {subject_label}")
     elif q.subject:
-        found = match_categories(q.subject, categories, q.direction)
+        exact_brand = find_brand(q.subject)
+        found = [] if exact_brand else match_categories(q.subject, categories, q.direction)
         if found:
             category_ids = {c.id for c in found}
             subject_label = " / ".join(c.name for c in found)
@@ -109,9 +115,15 @@ async def ask(session: AsyncSession, ws: uuid.UUID, question: str, today: dt.dat
             if found[0].kind == "income":
                 q.direction = "income" if q.intent != "net" else q.direction
         else:
-            text_filter = q.subject
-            subject_label = f"“{q.subject}”"
-            chips.append(f"Descrição contém {subject_label}")
+            brand = close_brand(q.subject)
+            if brand:
+                brand_filter = brand
+                subject_label = brand.name
+                chips.append(f"Empresa {brand.name}")
+            else:
+                text_filter = q.subject
+                subject_label = f"“{q.subject}”"
+                chips.append(f"Descrição parecida com {subject_label}")
 
     p = q.period
     rows = list(await session.scalars(
@@ -127,7 +139,9 @@ async def ask(session: AsyncSession, ws: uuid.UUID, question: str, today: dt.dat
             return False
         if category_ids is not None and t.category_id not in category_ids:
             return False
-        return not (text_filter and text_filter not in normalize(t.description))
+        if brand_filter is not None and not brand_filter.matches(raw_norm(t.description)):
+            return False
+        return not (text_filter and not text_matches(text_filter, t.description))
 
     rows = [t for t in rows if keep(t)]
     spend = [t for t in rows if t.kind in ("expense", "refund")]
