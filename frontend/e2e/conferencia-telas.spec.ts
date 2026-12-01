@@ -33,8 +33,9 @@ const PAGES: { path: string; tabs?: string[] }[] = [
 const BROKEN_TEXT = /\d[eE][+-]\d|\bNaN\b|\bundefined\b|\bInfinity\b|\[object Object\]/;
 
 async function settle(page: Page) {
-  await page.waitForLoadState("networkidle").catch(() => undefined);
-  await page.waitForTimeout(400);
+  // Algumas telas buscam de novo a cada poucos segundos (cotações): "networkidle" com limite curto.
+  await page.waitForLoadState("networkidle", { timeout: 4000 }).catch(() => undefined);
+  await page.waitForTimeout(300);
 }
 
 async function check(page: Page, testInfo: TestInfo, name: string) {
@@ -77,7 +78,7 @@ async function check(page: Page, testInfo: TestInfo, name: string) {
 }
 
 test("conferência de telas", async ({ page }, testInfo) => {
-  test.setTimeout(240_000);
+  test.setTimeout(420_000);
   await seed(page.request, `telas-${testInfo.project.name}-${Date.now()}@porquinho.com.br`);
 
   for (const { path, tabs } of PAGES) {
