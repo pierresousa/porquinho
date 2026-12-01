@@ -51,6 +51,7 @@ from app.modules.crypto.schemas import (
     WalletOut,
 )
 from app.shared.errors import Conflict, InvalidInput, NotFound
+from app.shared.numbers import clean
 
 ZERO = Decimal("0")
 CENT = Decimal("0.01")
@@ -224,8 +225,7 @@ def _round(value: Decimal | None, q: Decimal = CENT) -> Decimal | None:
 
 def _clean(qty: Decimal) -> Decimal:
     """Remove zeros à direita sem virar notação científica (100 e não 1E+2)."""
-    normalized = qty.normalize()
-    return normalized.quantize(Decimal(1)) if normalized.as_tuple().exponent > 0 else normalized
+    return clean(qty)
 
 
 def _lookalike(candidate: str, known: set[str]) -> str | None:

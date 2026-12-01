@@ -28,7 +28,7 @@ export default function AppLayout({ children }: { children: ReactNode }) {
         {/* key: ao trocar de contexto (pessoal ↔ grupo) a página recarrega seus dados */}
         <main
           key={activeWorkspace?.id}
-          className="mx-auto w-full max-w-6xl flex-1 px-4 pb-28 pt-5 md:px-8 md:pb-10 md:pt-8"
+          className="mx-auto w-full max-w-6xl flex-1 px-4 pb-36 pt-5 md:px-8 md:pb-10 md:pt-8"
         >
           <TermsBanner />
           {children}

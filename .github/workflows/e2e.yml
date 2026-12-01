@@ -28,6 +28,7 @@ jobs:
       JWT_SECRET: e2e-secret-with-enough-length-0123456789
       COOKIE_SECURE: "false"
       CORS_ORIGINS: http://localhost:3000
+      RATE_LIMIT_SCALE: "20"  # muitas telas por minuto do mesmo IP na conferência de telas
       API_INTERNAL_URL: http://127.0.0.1:8000
       CI: "true"
     steps:
@@ -71,6 +72,15 @@ jobs:
       - name: Playwright
         working-directory: frontend
         run: npx playwright test
+
+      - name: Imagens da conferência de telas
+        if: always()
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: conferencia-telas
+          path: frontend/playwright-report
+          retention-days: 7
 
       - name: Contexto das falhas
         if: failure()

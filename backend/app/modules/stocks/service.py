@@ -28,6 +28,7 @@ from app.modules.stocks.schemas import (
     TradeOut,
 )
 from app.shared.errors import InvalidInput, NotFound
+from app.shared.numbers import clean
 
 ZERO = Decimal("0")
 RATIO = Decimal("0.0001")
@@ -180,7 +181,7 @@ async def overview(
                 ticker=ticker,
                 name=qt.name if qt else None,
                 asset_type=p.asset_type,
-                quantity=p.quantity.normalize(),
+                quantity=clean(p.quantity),
                 average_price=p.average.quantize(Decimal("0.0001")),
                 cost=q(p.cost),
                 price=qt.price.quantize(Decimal("0.01")) if qt else None,
@@ -252,7 +253,7 @@ async def overview(
         trades=[
             TradeOut(
                 id=t.id, ticker=t.ticker, asset_type=t.asset_type, side=t.side, date=t.date,
-                quantity=t.quantity.normalize(), price=t.price, fees=t.fees,
+                quantity=clean(t.quantity), price=t.price, fees=t.fees,
                 total=q(t.quantity * t.price + (t.fees if t.side == "buy" else -t.fees)) if t.side != "split" else ZERO,
                 note=t.note,
             )

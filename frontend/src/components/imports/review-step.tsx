@@ -252,7 +252,7 @@ export function ReviewStep({
       </ul>
 
       {/* Barra de confirmação fixa */}
-      <div className="fixed inset-x-0 bottom-[calc(4.25rem+env(safe-area-inset-bottom))] z-10 border-t border-zinc-200 bg-white/95 px-4 py-3 backdrop-blur md:bottom-0 md:left-64">
+      <div data-bottom-bar className="fixed inset-x-0 bottom-[calc(4.25rem+env(safe-area-inset-bottom))] z-10 border-t border-zinc-200 bg-white/95 px-4 py-3 backdrop-blur md:bottom-0 md:left-64">
         <div className="mx-auto flex max-w-6xl items-center justify-between gap-3">
           <div className="min-w-0 text-xs text-zinc-500">
             <span className="font-medium text-zinc-800">{selectedRows.length} lançamentos</span>
