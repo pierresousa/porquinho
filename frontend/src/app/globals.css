@@ -132,3 +132,8 @@ main {
   text-decoration: underline;
   text-underline-offset: 2px;
 }
+
+/* Telas com barra de ação fixa embaixo (ex.: revisão da importação): o botão "+" sai da frente. */
+body:has([data-bottom-bar]) [data-quick-add] {
+  display: none;
+}

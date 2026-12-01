@@ -28,6 +28,7 @@ from app.modules.transactions.models import Transaction
 from app.modules.transactions.schemas import CategoryRef
 from app.modules.workspaces.models import Workspace
 from app.shared.errors import InvalidInput, NotFound
+from app.shared.numbers import br
 
 ZERO = Decimal("0")
 CENT = Decimal("0.01")
@@ -288,7 +289,7 @@ async def month_close(session: AsyncSession, workspace: Workspace, month: dt.dat
     if met is True:
         headline += " Meta de economia cumprida."
     elif met is False:
-        headline += f" Faltou para a meta de {goal.normalize()}%."
+        headline += f" Faltou para a meta de {br(goal)}%."
 
     return MonthCloseOut(
         month=month.strftime("%Y-%m"), income=income, expense=expense, net=q(net), savings_rate=rate,

@@ -42,7 +42,8 @@ export default function DashboardPage() {
     { label: "Saldo", value: data ? formatBRL(data.net) : "—", tone: net < 0 ? "text-rose-600" : "text-zinc-900" },
     {
       label: "Economia",
-      value: data ? formatPercent(data.goal.savings_rate) : "—",
+      // Economia de verdade: o que sobrou do que já entrou (a meta pode usar o salário prometido).
+      value: data && Number(data.income) > 0 ? formatPercent(Number(data.net) / Number(data.income)) : "—",
       tone: "text-brand-700",
     },
   ];

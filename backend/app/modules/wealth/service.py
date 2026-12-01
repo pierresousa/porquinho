@@ -26,6 +26,7 @@ from app.modules.stocks import service as stocks
 from app.modules.stocks.models import StockIncome
 from app.shared.errors import NotFound
 from app.modules.wealth.models import NetWorthSnapshot, WealthAsset
+from app.shared.numbers import br
 from app.modules.wealth.schemas import (
     CryptoTaxMonthOut,
     TaxAsset,
@@ -233,7 +234,7 @@ async def tax_report(session: AsyncSession, ctx: WorkspaceContext, year: int) ->
         qty = now.quantity if now else ZERO
         assets.append(TaxAsset(
             group=group, code=code, name=ticker,
-            discrimination=(f"{qty.normalize()} {label.split(' (')[0].lower()} {ticker}, preço médio "
+            discrimination=(f"{br(qty)} {label.split(' (')[0].lower()} {ticker}, preço médio "
                             f"{_brl(now.average if now else ZERO)}, custódia na corretora."),
             previous=q(prev.cost if prev and prev.quantity > 0 else ZERO),
             current=q(now.cost if now and now.quantity > 0 else ZERO),
@@ -248,7 +249,7 @@ async def tax_report(session: AsyncSession, ctx: WorkspaceContext, year: int) ->
         code = "01" if a.asset == "BTC" else "03" if a.asset in STABLES else "02"
         assets.append(TaxAsset(
             group="08 – Criptoativos", code=code, name=a.asset,
-            discrimination=f"{a.quantity.normalize()} {a.asset} em carteira própria (autocustódia).",
+            discrimination=f"{br(a.quantity)} {a.asset} em carteira própria (autocustódia).",
             previous=q(p.cost_basis_brl or ZERO) if p else ZERO, current=q(a.cost_basis_brl or ZERO),
         ))
         if not a.cost_complete:
