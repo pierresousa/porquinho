@@ -47,11 +47,11 @@ async function check(page: Page, testInfo: TestInfo, name: string) {
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
   expect.soft(overflow, `${name}: tela mais larga que o celular`).toBeLessThanOrEqual(0);
 
-  // Botão "+" por cima de algo clicável (olhando o fim da página, onde ele mais atrapalha).
+  // Botão "+" por cima de algo clicável no fim da página: lá não dá para rolar e tirar o item de baixo dele.
   const fab = page.locator("[data-quick-add]");
   if (await fab.isVisible()) {
-    for (const where of ["top", "bottom"] as const) {
-      await page.evaluate((w) => window.scrollTo(0, w === "top" ? 0 : document.body.scrollHeight), where);
+    for (const where of ["bottom"] as const) {
+      await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
       await page.waitForTimeout(150);
       const covered = await page.evaluate(() => {
         const plus = document.querySelector("[data-quick-add]")!.getBoundingClientRect();
@@ -65,7 +65,7 @@ async function check(page: Page, testInfo: TestInfo, name: string) {
         }
         return hits;
       });
-      expect.soft(covered, `${name}: botão "+" por cima de ${covered.join(", ")} (rolagem ${where})`).toEqual([]);
+      expect.soft(covered, `${name}: botão "+" por cima de ${covered.join(", ")} (fim da página, ${where})`).toEqual([]);
     }
     await page.evaluate(() => window.scrollTo(0, 0));
   }
