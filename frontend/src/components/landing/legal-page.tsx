@@ -19,14 +19,24 @@ export function Contact() {
   );
 }
 
-export function LegalPage({ title, intro, children }: { title: string; intro: ReactNode; children: ReactNode }) {
+export function LegalPage({
+  title,
+  intro,
+  children,
+  updatedAt = UPDATED_AT,
+}: {
+  title: string;
+  intro: ReactNode;
+  children: ReactNode;
+  updatedAt?: string;
+}) {
   return (
     <div className={`${display.variable} min-h-dvh bg-paper text-plum`}>
       <SiteHeader />
       <main className="mx-auto max-w-2xl px-5 pb-24 pt-6 sm:px-8">
         <Link href="/" className="text-sm text-plum/60 hover:text-plum">Voltar para o início</Link>
         <h1 className="mt-4 font-display text-4xl font-extrabold tracking-[-0.03em] sm:text-5xl">{title}</h1>
-        <p className="mt-3 text-sm text-plum/55">Atualizado em {UPDATED_AT}</p>
+        <p className="mt-3 text-sm text-plum/55">Atualizado em {updatedAt}</p>
         <div className="mt-8 rounded-2xl bg-brand-50 p-5 leading-relaxed text-plum/85 ring-1 ring-brand-200">{intro}</div>
         <div className="legal mt-10">{children}</div>
       </main>
