@@ -5,6 +5,7 @@ import type { ReactNode } from "react";
 import { display } from "@/components/landing/fonts";
 import { SiteFooter } from "@/components/landing/site-footer";
 import { SiteHeader } from "@/components/landing/site-header";
+import { ActiveUsers } from "@/components/landing/active-users";
 import { StatementHero } from "@/components/landing/statement-hero";
 import { SITE_DESCRIPTION, SITE_NAME, SITE_TAGLINE, SITE_URL } from "@/lib/site";
 
@@ -132,20 +133,7 @@ export default async function LandingPage() {
                 Já tenho conta
               </Link>
             </div>
-            {active !== null && active > 0 && (
-              <p className="mt-5 flex items-center gap-2 text-sm text-plum/75">
-                <span className="relative flex h-2.5 w-2.5" aria-hidden="true">
-                  <span className="absolute inline-flex h-full w-full rounded-full bg-emerald-500 opacity-60 motion-safe:animate-ping" />
-                  <span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-emerald-500" />
-                </span>
-                <span>
-                  <strong className="font-semibold text-plum">
-                    {active.toLocaleString("pt-BR")} {active === 1 ? "pessoa organizou" : "pessoas organizaram"}
-                  </strong>{" "}
-                  as finanças com o Porquinho nos últimos 30 dias.
-                </span>
-              </p>
-            )}
+            <ActiveUsers initial={active} />
             <p className="mt-8 text-sm text-plum/60">
               Lê extratos de{" "}
               {BANKS.map((bank, i) => (
