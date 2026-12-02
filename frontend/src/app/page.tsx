@@ -22,6 +22,25 @@ export const metadata: Metadata = {
   twitter: { title: `${SITE_NAME} · ${SITE_TAGLINE}`, description: DESCRIPTION },
 };
 
+// A página é refeita no máximo uma vez por hora (o número de pessoas ativas vem da API).
+export const revalidate = 3600;
+
+/** Pessoas que usaram de verdade nos últimos 30 dias. Se a API demorar (Render acordando), a página sai sem o número. */
+async function activeUsers(): Promise<number | null> {
+  const api = (process.env.API_INTERNAL_URL ?? "http://localhost:8000").replace(/\/$/, "");
+  try {
+    const resp = await fetch(`${api}/api/v1/public/stats`, {
+      next: { revalidate: 3600 },
+      signal: AbortSignal.timeout(5000),
+    });
+    if (!resp.ok) return null;
+    const data = (await resp.json()) as { active_users: number };
+    return typeof data.active_users === "number" ? data.active_users : null;
+  } catch {
+    return null;
+  }
+}
+
 // Dados estruturados (schema.org) para os buscadores entenderem o que é o site.
 const JSON_LD = {
   "@context": "https://schema.org",
@@ -84,7 +103,8 @@ function Feature({ title, children, className = "" }: { title: string; children:
   );
 }
 
-export default function LandingPage() {
+export default async function LandingPage() {
+  const active = await activeUsers();
   return (
     <div className={`${display.variable} min-h-dvh bg-paper text-plum`}>
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(JSON_LD) }} />
@@ -112,6 +132,20 @@ export default function LandingPage() {
                 Já tenho conta
               </Link>
             </div>
+            {active !== null && active > 0 && (
+              <p className="mt-5 flex items-center gap-2 text-sm text-plum/75">
+                <span className="relative flex h-2.5 w-2.5" aria-hidden="true">
+                  <span className="absolute inline-flex h-full w-full rounded-full bg-emerald-500 opacity-60 motion-safe:animate-ping" />
+                  <span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-emerald-500" />
+                </span>
+                <span>
+                  <strong className="font-semibold text-plum">
+                    {active.toLocaleString("pt-BR")} {active === 1 ? "pessoa organizou" : "pessoas organizaram"}
+                  </strong>{" "}
+                  as finanças com o Porquinho nos últimos 30 dias.
+                </span>
+              </p>
+            )}
             <p className="mt-8 text-sm text-plum/60">
               Lê extratos de{" "}
               {BANKS.map((bank, i) => (
