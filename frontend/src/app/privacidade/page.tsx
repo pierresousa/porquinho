@@ -12,6 +12,7 @@ export default function PrivacyPage() {
   return (
     <LegalPage
       title="Política de privacidade"
+      updatedAt="2 de dezembro de 2026"
       intro={
         <>
           <p>
@@ -20,8 +21,13 @@ export default function PrivacyPage() {
             Porquinho. Eles <strong>não são vendidos, não alimentam anúncios e não são repassados</strong> a ninguém.
           </p>
           <p className="mt-3">
-            Os dados não são criptografados de ponta a ponta: o responsável tem acesso técnico ao banco e se compromete a
-            usá-lo só para manter o serviço funcionando, atender pedidos seus ou cumprir a lei.
+            <strong>{CONTROLLER} se compromete a nunca abrir, ler ou consultar os seus dados financeiros.</strong> Os
+            dados não são criptografados de ponta a ponta, então o acesso técnico ao banco existe; o compromisso é não
+            usá-lo para olhar o que é seu. As únicas exceções estão descritas em{" "}
+            <a href="#compromisso" className="font-medium text-brand-700 underline underline-offset-2">
+              Compromisso de não acessar seus dados
+            </a>
+            .
           </p>
         </>
       }
@@ -37,6 +43,53 @@ export default function PrivacyPage() {
         Dúvidas e pedidos sobre seus dados podem ser feitos <Contact />. Como agente de tratamento de pequeno porte
         (Resolução CD/ANPD nº 2/2022), o Porquinho não tem um encarregado (DPO) nomeado: esse canal cumpre o papel de
         atendimento aos titulares.
+      </p>
+
+      <h2 id="compromisso">Compromisso de não acessar seus dados</h2>
+      <p>
+        {CONTROLLER} tem acesso técnico ao banco de dados porque mantém o serviço. Mesmo assim, assume publicamente o
+        compromisso de <strong>nunca abrir, ler, consultar, copiar ou analisar os dados financeiros de quem usa o
+        Porquinho</strong>: lançamentos, descrições, valores, saldos, contas, faturas, investimentos, endereços de
+        carteiras, objetivos, divisões e qualquer outro dado que você registre.
+      </p>
+      <p>Na prática, isso quer dizer:</p>
+      <ul>
+        <li>
+          <strong>Manutenção sem olhar o conteúdo.</strong> Atualizações do banco, backups e correções de erro são
+          feitos por rotinas automáticas, sem abrir os registros de ninguém. Os registros de erro não levam dados
+          pessoais.
+        </li>
+        <li>
+          <strong>Só números agregados.</strong> Os únicos números calculados sobre o uso são totais que não
+          identificam ninguém, como a quantidade de pessoas ativas mostrada na página inicial.
+        </li>
+        <li>
+          <strong>Backups trancados.</strong> As cópias de segurança são criptografadas e só são abertas para
+          recuperar o serviço depois de uma falha, nunca para consultar dados.
+        </li>
+        <li>
+          <strong>Exceções, sempre limitadas:</strong>
+          <ul>
+            <li>
+              <strong>Quando você pedir.</strong> Se você pedir ajuda com um problema que só dá para resolver olhando um
+              dado seu, ele só é acessado com a sua autorização por escrito, apenas no que você indicar, e você é
+              avisado do que foi feito.
+            </li>
+            <li>
+              <strong>Ordem judicial ou obrigação legal.</strong> Nesse caso, o acesso se limita ao que a ordem exige e
+              você é avisado, quando a lei permitir.
+            </li>
+          </ul>
+        </li>
+      </ul>
+      <p>
+        Descumprir esse compromisso viola esta política. Se desconfiar de qualquer acesso indevido, fale conosco{" "}
+        <Contact />; você também pode baixar seus dados ou excluir sua conta a qualquer momento, em Configurações. O
+        código do Porquinho é aberto, em{" "}
+        <a href="https://github.com/pierresousa/porquinho" className="font-medium text-brand-700 underline underline-offset-2">
+          github.com/pierresousa/porquinho
+        </a>
+        , para quem quiser conferir como os dados são tratados.
       </p>
 
       <h2 id="dados">Quais dados guardamos</h2>
@@ -155,6 +208,9 @@ export default function PrivacyPage() {
           <strong>Vercel</strong>: hospeda as páginas do site.
         </li>
         <li>
+          <strong>Backblaze</strong>: guarda a cópia de segurança semanal, já criptografada (Estados Unidos).
+        </li>
+        <li>
           <strong>Brevo</strong>: envia os e-mails de recuperação de senha e de lembretes (recebe seu nome e e-mail).
         </li>
         <li>
@@ -227,6 +283,8 @@ export default function PrivacyPage() {
         <li>Toda a comunicação usa conexão criptografada (HTTPS), e o banco aceita só conexões criptografadas.</li>
         <li>Senhas com Argon2, sessões que expiram e limite de tentativas de login.</li>
         <li>Links de recuperação de senha valem 30 minutos e só podem ser usados uma vez.</li>
+        <li>Cópia de segurança semanal do banco, criptografada antes de sair do servidor e guardada num serviço
+          privado (Backblaze), apagada depois de um ano.</li>
       </ul>
       <p>
         Nenhum sistema é totalmente imune a falhas. Se houver um incidente que possa afetar você, avisaremos e
