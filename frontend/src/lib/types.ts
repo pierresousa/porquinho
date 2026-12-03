@@ -1280,7 +1280,7 @@ export interface Envelope {
   deposited_this_month: string;
   spent_this_month: string;
   missing_this_month: string;
-  recent: { id: string; date: string; kind: "deposit" | "withdraw" | "spend"; description: string; amount: string }[];
+  recent: EnvelopeMove[];
 }
 
 export interface EnvelopesData {
@@ -1296,4 +1296,13 @@ export interface EnvelopeInput {
   monthly_amount: string | null;
   category_ids: string[];
   start_date?: string | null;
+}
+
+export interface EnvelopeMove {
+  id: string;
+  date: string;
+  kind: "deposit" | "withdraw" | "spend";
+  description: string;
+  amount: string;
+  note: string | null;
 }

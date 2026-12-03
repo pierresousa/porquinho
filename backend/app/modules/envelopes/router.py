@@ -63,3 +63,21 @@ async def set_transaction(transaction_id: uuid.UUID, payload: TxEnvelopeIn, ctx:
     await service.set_transaction(session, ctx.workspace.id, tx, payload.envelope_id, payload.auto)
     await session.commit()
     return transactions.to_out(await transactions.get_transaction(session, ctx.workspace.id, transaction_id))
+
+
+@router.patch("/envelopes/{envelope_id}/moves/{transaction_id}", response_model=EnvelopesOut,
+              summary="Corrigir um \"guardei\" ou \"retirei\" (valor, data, observação)")
+async def update_move(envelope_id: uuid.UUID, transaction_id: uuid.UUID, payload: MoveIn, ctx: CurrentWorkspace,
+                      session: DbSession) -> EnvelopesOut:
+    await service.update_move(session, ctx, envelope_id, transaction_id, payload)
+    await session.commit()
+    return await service.overview(session, ctx.workspace.id)
+
+
+@router.delete("/envelopes/{envelope_id}/moves/{transaction_id}", response_model=EnvelopesOut,
+               summary="Apagar um \"guardei\" ou \"retirei\"")
+async def delete_move(envelope_id: uuid.UUID, transaction_id: uuid.UUID, ctx: CurrentWorkspace,
+                      session: DbSession) -> EnvelopesOut:
+    await service.delete_move(session, ctx, envelope_id, transaction_id)
+    await session.commit()
+    return await service.overview(session, ctx.workspace.id)

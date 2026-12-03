@@ -50,6 +50,7 @@ class EnvelopeMoveOut(BaseModel):
     kind: str  # deposit | withdraw | spend
     description: str
     amount: Decimal  # efeito no saldo da caixinha (+ guardou, − gastou/retirou)
+    note: str | None = None  # observação do "guardei"/"retirei"
 
 
 class EnvelopeOut(BaseModel):
