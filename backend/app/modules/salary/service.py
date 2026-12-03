@@ -171,7 +171,7 @@ async def average_expense(
     start = add_months(first_of_month(today), -months)
     end = first_of_month(today) - dt.timedelta(days=1)
     month_col = func.date_trunc("month", cast(Transaction.date, TIMESTAMP))
-    is_spending = Transaction.kind.in_(["expense", "refund"])
+    is_spending = Transaction.kind.in_(["expense", "refund"]) & Transaction.envelope_id.is_(None)
     if not include_installments:
         is_spending = is_spending & Transaction.installment_total.is_(None)
     spent = case((is_spending, -Transaction.amount), else_=0)

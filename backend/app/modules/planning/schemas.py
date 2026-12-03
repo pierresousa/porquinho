@@ -72,6 +72,7 @@ class ProjectionMonth(BaseModel):
     installments: Decimal  # parcelas de compras já feitas
     financing: Decimal  # prestações de financiamentos
     variable: Decimal  # gastos do dia a dia (estimativa)
+    envelopes: Decimal = Decimal("0")  # quanto guardar nas caixinhas (valor sugerido por mês)
     expense: Decimal  # soma das despesas
     net: Decimal
     cumulative: Decimal
@@ -95,6 +96,7 @@ class ProjectionBaseline(BaseModel):
     months_used: int
     bills_monthly: Decimal
     financing_monthly: Decimal
+    envelopes_monthly: Decimal = Decimal("0")
     variable_estimate: Decimal
     variable_source: Literal["auto", "manual"]
     goal_pct: Decimal | None

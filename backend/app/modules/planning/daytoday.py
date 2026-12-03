@@ -53,6 +53,7 @@ async def estimate(
                 Transaction.workspace_id == workspace_id,
                 Transaction.deleted_at.is_(None),
                 Transaction.kind.in_(["expense", "refund"]),
+                Transaction.envelope_id.is_(None),  # guardar na caixinha entra na projeção à parte
                 Transaction.date >= start,
                 Transaction.date <= end,
             )

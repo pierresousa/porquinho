@@ -70,7 +70,7 @@ export default function ReviewPage() {
           <p className="text-sm text-zinc-600 lg:col-span-2">
             {data.open_items === 0
               ? "Tudo em dia neste mês."
-              : `${data.open_items} de 4 itens com pendência.`}
+              : `${data.open_items} ${data.open_items === 1 ? "item" : "itens"} com pendência.`}
           </p>
 
           <Step done={data.statements.length === 0} title="Extratos para importar">
@@ -157,6 +157,19 @@ export default function ReviewPage() {
               </>
             )}
           </Step>
+
+          {(data.envelopes ?? []).length > 0 && (
+            <Step done={false} title="Caixinhas para guardar">
+              <ul className="space-y-2 text-sm">
+                {(data.envelopes ?? []).map((e) => (
+                  <li key={e.id} className="flex items-baseline justify-between gap-3">
+                    <span>Falta guardar {formatBRL(e.missing)} na caixinha {e.name}</span>
+                    <Link href="/planejamento?aba=caixinhas" className="shrink-0 font-medium text-brand-600">Guardar</Link>
+                  </li>
+                ))}
+              </ul>
+            </Step>
+          )}
 
           <Step done={data.bill_suggestions_count === 0} title="Contas fixas sugeridas">
             {data.bill_suggestions_count === 0 ? (

@@ -10,7 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.modules.accounts.models import FinancialAccount
 from app.modules.categorization.normalizer import merchant_key
 from app.modules.insights import service as insights
-from app.modules.insights.schemas import DuplicatePair, ReviewOut, ReviewTx
+from app.modules.insights.schemas import DuplicatePair, ReviewEnvelope, ReviewOut, ReviewTx
 from app.modules.planning import recurring
 from app.modules.planning.models import BillSuggestionDismissal
 from app.modules.reminders import service as reminders
@@ -38,7 +38,7 @@ def find_duplicates(txs: list[Transaction], dismissed: set[str]) -> list[tuple[T
     """
     by_amount: dict = defaultdict(list)
     for t in txs:
-        if t.kind in ("expense", "income", "refund"):
+        if t.kind in ("expense", "income", "refund", "fund") and not (t.envelope_id and t.envelope_locked):
             by_amount[t.amount].append(t)
     pairs, used = [], set()
     for group in by_amount.values():
@@ -80,7 +80,13 @@ async def review(session: AsyncSession, workspace: Workspace, month: dt.date, to
     prev = insights.add_months(month, -1)
     close = await insights.month_close(session, workspace, prev)
 
-    items_open = sum([bool(uncategorized), bool(dups), bool(bills), bool(statements)])
+    from app.modules.envelopes import service as envelopes
+
+    missing_env = []
+    if month == today.replace(day=1):
+        missing_env = [ReviewEnvelope(id=e.id, name=e.name, missing=e.missing_this_month)
+                       for e in (await envelopes.overview(session, ws, today)).envelopes if e.missing_this_month > 0]
+    items_open = sum([bool(uncategorized), bool(dups), bool(bills), bool(statements), bool(missing_env)])
     return ReviewOut(
         month=month.strftime("%Y-%m"),
         uncategorized_count=len(uncategorized),
@@ -93,4 +99,5 @@ async def review(session: AsyncSession, workspace: Workspace, month: dt.date, to
         previous_month=prev.strftime("%Y-%m"),
         previous_headline=close.headline if close.transactions else None,
         open_items=items_open,
+        envelopes=missing_env,
     )

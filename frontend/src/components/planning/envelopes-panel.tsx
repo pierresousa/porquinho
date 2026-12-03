@@ -1,0 +1,272 @@
+"use client";
+
+import { useState, type FormEvent } from "react";
+
+import { Alert, Button, Card, Field, SecondaryButton } from "@/components/ui";
+import { ApiError } from "@/lib/api";
+import { formatAmountInput, formatBRL, formatShortDate, parseAmount } from "@/lib/format";
+import { useArchiveEnvelope, useCategories, useEnvelopeMove, useEnvelopes, useSaveEnvelope } from "@/lib/queries";
+import type { Envelope } from "@/lib/types";
+
+function errorText(err: unknown, fallback: string) {
+  return err instanceof ApiError ? err.message : fallback;
+}
+
+function EnvelopeForm({ envelope, taken, onDone }: { envelope?: Envelope; taken: Set<string>; onDone: () => void }) {
+  const categories = useCategories();
+  const save = useSaveEnvelope();
+  const [name, setName] = useState(envelope?.name ?? "");
+  const [icon, setIcon] = useState(envelope?.icon ?? "");
+  const [target, setTarget] = useState(envelope?.target_amount ? formatAmountInput(Number(envelope.target_amount)) : "");
+  const [monthly, setMonthly] = useState(envelope?.monthly_amount ? formatAmountInput(Number(envelope.monthly_amount)) : "");
+  const [selected, setSelected] = useState<string[]>(envelope?.categories.map((c) => c.id) ?? []);
+  const [error, setError] = useState<string | null>(null);
+
+  const options = (categories.data ?? []).filter((c) => c.kind === "expense" && c.name !== "Caixinhas");
+
+  async function submit(e: FormEvent) {
+    e.preventDefault();
+    setError(null);
+    const t = parseAmount(target);
+    const m = parseAmount(monthly);
+    try {
+      await save.mutateAsync({
+        id: envelope?.id,
+        name: name.trim(),
+        icon: icon.trim() || null,
+        target_amount: t ? t.toFixed(2) : envelope ? "0" : null,
+        monthly_amount: m ? m.toFixed(2) : envelope ? "0" : null,
+        category_ids: selected,
+      });
+      onDone();
+    } catch (err) {
+      setError(errorText(err, "Não foi possível salvar a caixinha."));
+    }
+  }
+
+  return (
+    <form onSubmit={submit} className="space-y-3">
+      {error && <Alert>{error}</Alert>}
+      <div className="grid grid-cols-[4.5rem_1fr] gap-2">
+        <Field id={`env-icon-${envelope?.id ?? "new"}`} label="Ícone" maxLength={4} placeholder="🏠" value={icon}
+          onChange={(e) => setIcon(e.target.value)} />
+        <Field id={`env-name-${envelope?.id ?? "new"}`} label="Nome" required maxLength={60}
+          placeholder="Manutenção da casa" value={name} onChange={(e) => setName(e.target.value)} />
+      </div>
+      <div className="grid grid-cols-2 gap-2">
+        <Field id={`env-target-${envelope?.id ?? "new"}`} label="Valor alvo (R$)" inputMode="decimal"
+          placeholder="Opcional" value={target} onChange={(e) => setTarget(e.target.value)} />
+        <Field id={`env-monthly-${envelope?.id ?? "new"}`} label="Guardar por mês (R$)" inputMode="decimal"
+          placeholder="Opcional" value={monthly} onChange={(e) => setMonthly(e.target.value)} />
+      </div>
+      <fieldset>
+        <legend className="text-sm font-medium text-zinc-700">Gastos destas categorias saem da caixinha</legend>
+        <p className="text-xs text-zinc-500">
+          Eles deixam de contar no mês. Dá para mudar lançamento por lançamento no Extrato.
+        </p>
+        <div className="mt-2 flex flex-wrap gap-1.5">
+          {options.map((c) => {
+            const on = selected.includes(c.id);
+            const busy = !on && taken.has(c.id);
+            return (
+              <button key={c.id} type="button" disabled={busy} aria-pressed={on}
+                title={busy ? "Já é de outra caixinha" : undefined}
+                onClick={() => setSelected(on ? selected.filter((x) => x !== c.id) : [...selected, c.id])}
+                className={`rounded-full px-2.5 py-1 text-xs ${on ? "bg-brand-600 text-white" : busy
+                  ? "bg-zinc-50 text-zinc-300" : "bg-zinc-100 text-zinc-700 hover:bg-zinc-200"}`}>
+                {c.icon ? `${c.icon} ` : ""}{c.name}
+              </button>
+            );
+          })}
+        </div>
+      </fieldset>
+      <div className="flex gap-2">
+        <Button type="submit" loading={save.isPending}>{envelope ? "Salvar" : "Criar caixinha"}</Button>
+        <SecondaryButton type="button" onClick={onDone}>Cancelar</SecondaryButton>
+      </div>
+    </form>
+  );
+}
+
+function MoveForm({ envelope, action, onDone }: { envelope: Envelope; action: "deposit" | "withdraw"; onDone: () => void }) {
+  const move = useEnvelopeMove();
+  const suggested = action === "deposit" && Number(envelope.missing_this_month) > 0
+    ? formatAmountInput(Number(envelope.missing_this_month)) : "";
+  const [amount, setAmount] = useState(suggested);
+  const [error, setError] = useState<string | null>(null);
+
+  async function submit(e: FormEvent) {
+    e.preventDefault();
+    const value = parseAmount(amount);
+    if (!value || value <= 0) return setError("Informe um valor.");
+    try {
+      await move.mutateAsync({ id: envelope.id, action, amount: value.toFixed(2) });
+      onDone();
+    } catch (err) {
+      setError(errorText(err, "Não foi possível registrar."));
+    }
+  }
+
+  return (
+    <form onSubmit={submit} className="mt-3 space-y-2 rounded-xl bg-zinc-50 p-3">
+      {error && <Alert>{error}</Alert>}
+      <Field id={`env-move-${envelope.id}`} label={action === "deposit" ? "Quanto guardou (R$)" : "Quanto tirar (R$)"}
+        inputMode="decimal" autoFocus value={amount} onChange={(e) => setAmount(e.target.value)}
+        hint={action === "deposit"
+          ? "Conta como despesa deste mês (categoria Caixinhas)."
+          : "Volta para o mês, como um estorno na categoria Caixinhas."} />
+      <div className="flex gap-2">
+        <Button type="submit" loading={move.isPending}>{action === "deposit" ? "Guardar" : "Retirar"}</Button>
+        <SecondaryButton type="button" onClick={onDone}>Cancelar</SecondaryButton>
+      </div>
+    </form>
+  );
+}
+
+function EnvelopeCard({ envelope, taken }: { envelope: Envelope; taken: Set<string> }) {
+  const archive = useArchiveEnvelope();
+  const [mode, setMode] = useState<"idle" | "deposit" | "withdraw" | "edit" | "close">("idle");
+  const balance = Number(envelope.balance);
+  const pct = envelope.progress !== null ? Math.max(0, Math.min(100, Math.round(Number(envelope.progress) * 100))) : null;
+
+  if (mode === "edit") {
+    return <Card><EnvelopeForm envelope={envelope} taken={taken} onDone={() => setMode("idle")} /></Card>;
+  }
+
+  return (
+    <Card>
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <h3 className="truncate text-base font-semibold">{envelope.icon ? `${envelope.icon} ` : ""}{envelope.name}</h3>
+          <p className="text-xs text-zinc-500">
+            {envelope.categories.length
+              ? `Paga: ${envelope.categories.map((c) => c.name).join(", ")}`
+              : "Sem categorias: escolha no Extrato quais gastos saem dela"}
+          </p>
+        </div>
+        <button type="button" onClick={() => setMode("edit")} className="shrink-0 text-xs font-medium text-brand-600">Editar</button>
+      </div>
+
+      <p className={`mt-3 text-2xl font-semibold tabular-nums ${balance < 0 ? "text-rose-600" : "text-zinc-900"}`}>
+        {formatBRL(envelope.balance)}
+      </p>
+      {envelope.target_amount && (
+        <>
+          <div className="mt-2 h-2 overflow-hidden rounded-full bg-zinc-100" role="img"
+            aria-label={`${pct}% do alvo de ${formatBRL(envelope.target_amount)}`}>
+            <div className="h-full rounded-full bg-brand-500" style={{ width: `${pct}%` }} />
+          </div>
+          <p className="mt-1 text-xs text-zinc-500">{pct}% do alvo de {formatBRL(envelope.target_amount)}</p>
+        </>
+      )}
+      {balance < 0 && (
+        <p className="mt-1 text-xs text-rose-700">Gastou {formatBRL(Math.abs(balance))} a mais do que tinha guardado.</p>
+      )}
+
+      <dl className="mt-3 grid grid-cols-2 gap-2 text-xs">
+        <div>
+          <dt className="text-zinc-500">Guardado este mês</dt>
+          <dd className="font-semibold tabular-nums">{formatBRL(envelope.deposited_this_month)}
+            {envelope.monthly_amount && <span className="font-normal text-zinc-500"> de {formatBRL(envelope.monthly_amount)}</span>}
+          </dd>
+        </div>
+        <div>
+          <dt className="text-zinc-500">Pago por ela este mês</dt>
+          <dd className="font-semibold tabular-nums">{formatBRL(envelope.spent_this_month)}</dd>
+        </div>
+      </dl>
+
+      {mode === "deposit" || mode === "withdraw" ? (
+        <MoveForm envelope={envelope} action={mode} onDone={() => setMode("idle")} />
+      ) : mode === "close" ? (
+        <div className="mt-3 space-y-2 rounded-xl bg-rose-50 p-3 text-sm text-rose-900">
+          <p>
+            Encerrar a caixinha?{" "}
+            {balance > 0 ? `Os ${formatBRL(balance)} guardados voltam para o mês.` : ""} Os gastos que ela já pagou
+            continuam fora dos meses deles.
+          </p>
+          <div className="flex gap-2">
+            <Button type="button" loading={archive.isPending} onClick={() => archive.mutate(envelope.id)}>Encerrar</Button>
+            <SecondaryButton type="button" onClick={() => setMode("idle")}>Cancelar</SecondaryButton>
+          </div>
+        </div>
+      ) : (
+        <div className="mt-3 flex flex-wrap gap-2">
+          <Button type="button" onClick={() => setMode("deposit")}>Guardar</Button>
+          <SecondaryButton type="button" onClick={() => setMode("withdraw")}>Retirar</SecondaryButton>
+          <button type="button" onClick={() => setMode("close")} className="ml-auto text-xs text-zinc-500 hover:text-rose-700">
+            Encerrar
+          </button>
+        </div>
+      )}
+
+      {envelope.recent.length > 0 && (
+        <ul className="mt-4 divide-y divide-zinc-100 border-t border-zinc-100 text-xs">
+          {envelope.recent.map((m) => (
+            <li key={m.id} className="flex items-baseline justify-between gap-2 py-1.5">
+              <span className="min-w-0 truncate text-zinc-600">
+                {formatShortDate(m.date)} · {m.kind === "deposit" ? "Guardou" : m.kind === "withdraw" ? "Retirou" : m.description}
+              </span>
+              <span className={`shrink-0 tabular-nums ${Number(m.amount) < 0 ? "text-rose-700" : "text-emerald-700"}`}>
+                {Number(m.amount) > 0 ? "+" : "−"}{formatBRL(Math.abs(Number(m.amount)))}
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </Card>
+  );
+}
+
+/** Caixinhas: dinheiro separado aos poucos para gastos que vão acontecer (casa, carro, presentes…). */
+export function EnvelopesPanel() {
+  const { data, isLoading } = useEnvelopes();
+  const [creating, setCreating] = useState(false);
+  if (isLoading || !data) return <div className="h-40 animate-pulse rounded-2xl bg-zinc-100" />;
+
+  const takenBy = (except?: string) =>
+    new Set(data.envelopes.filter((e) => e.id !== except).flatMap((e) => e.categories.map((c) => c.id)));
+
+  return (
+    <div className="space-y-4">
+      <Card>
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <h2 className="text-base font-semibold">Caixinhas</h2>
+            <p className="mt-0.5 max-w-xl text-sm text-zinc-500">
+              Separe aos poucos o dinheiro de gastos que vão acontecer. Guardar conta como despesa do mês; quando o
+              gasto chega, ele sai da caixinha e não bagunça o mês. O dinheiro continua nas suas contas.
+            </p>
+          </div>
+          {!creating && <Button type="button" onClick={() => setCreating(true)}>Nova caixinha</Button>}
+        </div>
+        {data.envelopes.length > 0 && (
+          <p className="mt-3 text-sm text-zinc-700">
+            Total nas caixinhas: <strong className="tabular-nums">{formatBRL(data.total_balance)}</strong>
+            {Number(data.missing_this_month) > 0 && (
+              <> · falta guardar <strong className="tabular-nums">{formatBRL(data.missing_this_month)}</strong> este mês</>
+            )}
+          </p>
+        )}
+        {creating && (
+          <div className="mt-4 border-t border-zinc-100 pt-4">
+            <EnvelopeForm taken={takenBy()} onDone={() => setCreating(false)} />
+          </div>
+        )}
+      </Card>
+
+      {data.envelopes.length === 0 && !creating ? (
+        <Card>
+          <p className="text-sm text-zinc-600">
+            Exemplo: &quot;Manutenção da casa&quot;, guardando R$ 200 por mês até R$ 3.000. Quando aparecer um conserto,
+            ele sai da caixinha — se passar do que tinha guardado, ela fica negativa e os próximos meses cobrem.
+          </p>
+        </Card>
+      ) : (
+        <div className="grid gap-4 md:grid-cols-2">
+          {data.envelopes.map((e) => <EnvelopeCard key={e.id} envelope={e} taken={takenBy(e.id)} />)}
+        </div>
+      )}
+    </div>
+  );
+}

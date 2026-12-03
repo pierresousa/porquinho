@@ -9,6 +9,7 @@ import { formatAmountInput, formatBRL, formatCompactBRL, formatMonthShort, forma
 import { useFinancings, useGoodsAction, useWealth } from "@/lib/queries";
 import type { WealthGood } from "@/lib/types";
 
+const ENVELOPES_KEY = "porquinho:wealth:envelopes";
 const DEBTS_KEY = "porquinho:wealth-debts";
 const KINDS: { value: WealthGood["kind"]; label: string; icon: string }[] = [
   { value: "apartamento", label: "Apartamento", icon: "🏢" },
@@ -143,6 +144,22 @@ function GoodsCard({ goods }: { goods: WealthGood[] }) {
 export function WealthPanel() {
   const { data, isLoading } = useWealth();
   const [withDebts, setWithDebts] = useState(true);
+  const [withEnvelopes, setWithEnvelopes] = useState(true);
+  useEffect(() => {
+    try {
+      if (localStorage.getItem(ENVELOPES_KEY) === "no") setWithEnvelopes(false);
+    } catch {
+      /* armazenamento indisponível: fica o padrão */
+    }
+  }, []);
+  function toggleEnvelopes(next: boolean) {
+    setWithEnvelopes(next);
+    try {
+      localStorage.setItem(ENVELOPES_KEY, next ? "yes" : "no");
+    } catch {
+      /* ignora */
+    }
+  }
   useEffect(() => {
     try {
       if (localStorage.getItem(DEBTS_KEY) === "no") setWithDebts(false);
@@ -166,6 +183,9 @@ export function WealthPanel() {
     total: withDebts ? Number(h.total) : Number(h.assets),
   }));
   const hasLinked = data.goods.some((g) => g.financing_id);
+  const envelopes = Number(data.envelopes ?? 0);
+  // O dinheiro das caixinhas já está nas contas; tirar do total mostra só o que está livre.
+  const envelopesOut = !withEnvelopes && envelopes > 0 ? envelopes : 0;
   const parts = data.parts.filter((p) => (p.key !== "debts" || (withDebts && hasLinked)) && ((p.key !== "paid" && p.key !== "cash") || Number(p.value) > 0));
 
   return (
@@ -180,7 +200,7 @@ export function WealthPanel() {
           )}
         </p>
         <p className="mt-1 text-4xl font-semibold tracking-tight tabular-nums text-zinc-900">
-          {formatBRL(withDebts && hasLinked ? data.total : data.total_without_debts)}
+          {formatBRL((withDebts && hasLinked ? Number(data.total) : Number(data.total_without_debts)) - envelopesOut)}
         </p>
         <p className="mt-1 text-sm text-zinc-600">
           {withDebts && hasLinked
@@ -198,6 +218,19 @@ export function WealthPanel() {
               onChange={(e) => toggleDebts(e.target.checked)} />
             Descontar o saldo devedor dos bens financiados
           </label>
+        )}
+        {envelopes !== 0 && (
+          <div className="mt-3 text-sm text-zinc-700">
+            <p>
+              Caixinhas: <strong className="tabular-nums">{formatBRL(envelopes)}</strong>{" "}
+              <span className="text-zinc-500">(já dentro do dinheiro das contas, com destino certo)</span>
+            </p>
+            <label className="mt-1 flex w-fit items-center gap-2">
+              <input type="checkbox" className="h-4 w-4 accent-brand-600" checked={withEnvelopes}
+                onChange={(e) => toggleEnvelopes(e.target.checked)} />
+              Incluir as caixinhas no total
+            </label>
+          </div>
         )}
       </Card>
 

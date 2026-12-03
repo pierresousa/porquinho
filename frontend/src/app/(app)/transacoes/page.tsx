@@ -6,6 +6,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { MonthPicker } from "@/components/month-picker";
 import { Sheet } from "@/components/sheet";
 import { SplitThisTransaction } from "@/components/splits/split-transaction";
+import { EnvelopeChooser } from "@/components/transactions/envelope-chooser";
 import { SplitEditor } from "@/components/transactions/split-editor";
 import { TransactionForm } from "@/components/transactions/transaction-form";
 import { TransactionList } from "@/components/transactions/transaction-list";
@@ -230,6 +231,7 @@ export default function TransactionsPage() {
         {editing && ["expense", "income", "refund"].includes(editing.kind) && (
           <SplitEditor key={`cat-split-${editing.id}`} transaction={editing} onDone={closeSheet} />
         )}
+        {editing && <EnvelopeChooser key={`env-${editing.id}`} transaction={editing} />}
         {editing && <SplitThisTransaction key={`split-${editing.id}`} transaction={editing} />}
       </Sheet>
     </>

@@ -113,6 +113,12 @@ class ReviewStatement(BaseModel):
     text: str
 
 
+class ReviewEnvelope(BaseModel):
+    id: uuid.UUID
+    name: str
+    missing: Decimal
+
+
 class ReviewOut(BaseModel):
     month: str
     uncategorized_count: int
@@ -123,7 +129,8 @@ class ReviewOut(BaseModel):
     statements: list[ReviewStatement]
     previous_month: str
     previous_headline: str | None
-    open_items: int  # quantos dos quatro blocos ainda têm pendência
+    open_items: int  # quantos dos blocos ainda têm pendência
+    envelopes: list[ReviewEnvelope] = []  # caixinhas com valor sugerido ainda não guardado no mês
 
 
 class DismissDuplicateIn(BaseModel):

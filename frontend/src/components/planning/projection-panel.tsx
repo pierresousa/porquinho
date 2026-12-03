@@ -13,9 +13,10 @@ const PARTS = [
   { key: "installments", name: "Parcelas", color: "var(--chart-series-2)" },
   { key: "financing", name: "Financiamentos", color: "var(--chart-series-3)" },
   { key: "variable", name: "Dia a dia", color: "var(--chart-series-4)" },
+  { key: "envelopes", name: "Caixinhas", color: "var(--chart-series-5)" },
 ] as const;
 
-type Row = { label: string; income: number; bills: number; installments: number; financing: number; variable: number; net: number; m: ProjectionMonth };
+type Row = { label: string; income: number; bills: number; installments: number; financing: number; variable: number; envelopes: number; net: number; m: ProjectionMonth };
 
 function ProjectionTooltip({ active, payload }: { active?: boolean; payload?: { payload: Row }[] }) {
   if (!active || !payload?.length) return null;
@@ -39,7 +40,7 @@ function ProjectionTooltip({ active, payload }: { active?: boolean; payload?: { 
   );
 }
 
-export function ProjectionPanel({ onGoTo }: { onGoTo: (tab: "contas" | "financiamentos") => void }) {
+export function ProjectionPanel({ onGoTo }: { onGoTo: (tab: "contas" | "financiamentos" | "caixinhas") => void }) {
   const [months, setMonths] = useState<"6" | "12" | "24">("12");
   const [variableText, setVariableText] = useState("");
   const variable = variableText.trim() ? parseAmount(variableText) : null;
@@ -53,6 +54,7 @@ export function ProjectionPanel({ onGoTo }: { onGoTo: (tab: "contas" | "financia
     installments: Number(m.installments),
     financing: Number(m.financing),
     variable: Number(m.variable),
+    envelopes: Number(m.envelopes ?? 0),
     net: Number(m.net),
     m,
   }));
@@ -215,6 +217,12 @@ export function ProjectionPanel({ onGoTo }: { onGoTo: (tab: "contas" | "financia
               <strong className="text-zinc-800">Financiamentos</strong>: {formatBRL(data.baseline.financing_monthly)} no próximo mês —{" "}
               <button type="button" className="font-medium text-brand-600" onClick={() => onGoTo("financiamentos")}>ver</button>
             </li>
+            {Number(data.baseline.envelopes_monthly ?? 0) > 0 && (
+              <li>
+                <strong className="text-zinc-800">Caixinhas</strong>: {formatBRL(data.baseline.envelopes_monthly ?? 0)}/mês para guardar —{" "}
+                <button type="button" className="font-medium text-brand-600" onClick={() => onGoTo("caixinhas")}>ver</button>
+              </li>
+            )}
             <li>
               <strong className="text-zinc-800">Parcelas</strong>: compras parceladas que aparecem nos seus extratos (ex.: 3/10 → mais 7 meses).
             </li>

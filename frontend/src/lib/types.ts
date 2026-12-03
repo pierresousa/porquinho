@@ -34,7 +34,7 @@ export interface Me {
   workspaces: Workspace[];
 }
 
-export type AccountType = "checking" | "credit_card" | "cash";
+export type AccountType = "checking" | "credit_card" | "cash" | "envelope";
 export type Institution =
   | "nubank" | "itau" | "inter" | "bradesco" | "bb" | "santander" | "c6" | "sicoob" | "caixa" | "other";
 
@@ -60,7 +60,7 @@ export interface Category {
   is_system: boolean;
 }
 
-export type TransactionKind = "income" | "expense" | "refund" | "transfer" | "card_payment";
+export type TransactionKind = "income" | "expense" | "refund" | "transfer" | "card_payment" | "fund";
 
 export interface Ref {
   id: string;
@@ -83,6 +83,9 @@ export interface Transaction {
   created_at: string;
   tags?: string[];
   split_parent_id?: string | null;
+  envelope?: Ref | null;
+  envelope_locked?: boolean;
+  envelope_move?: boolean;
 }
 
 export interface Totals {
@@ -614,6 +617,7 @@ export interface ProjectionMonth {
   installments: string;
   financing: string;
   variable: string;
+  envelopes?: string;
   expense: string;
   net: string;
   cumulative: string;
@@ -628,6 +632,7 @@ export interface Projection {
     months_used: number;
     bills_monthly: string;
     financing_monthly: string;
+    envelopes_monthly?: string;
     variable_estimate: string;
     variable_source: "auto" | "manual";
     goal_pct: string | null;
@@ -1060,6 +1065,7 @@ export interface CryptoEntry {
 
 export interface WealthData {
   cached_at?: string | null;
+  envelopes?: string;
   parts: { key: "goods" | "paid" | "cash" | "reserve" | "stocks" | "crypto" | "debts"; label: string; value: string; detail: string | null }[];
   assets: string;
   debts: string;
@@ -1231,6 +1237,7 @@ export interface MonthReview {
   previous_month: string;
   previous_headline: string | null;
   open_items: number;
+  envelopes?: { id: string; name: string; missing: string }[];
 }
 
 export interface B3Import {
@@ -1258,4 +1265,35 @@ export interface AskAnswer {
   interpretation: string[];
   details: { label: string; value: string; hint: string | null }[];
   suggestions: string[];
+}
+
+export interface Envelope {
+  id: string;
+  name: string;
+  icon: string | null;
+  target_amount: string | null;
+  monthly_amount: string | null;
+  start_date: string;
+  categories: { id: string; name: string; icon: string | null }[];
+  balance: string;
+  progress: string | null;
+  deposited_this_month: string;
+  spent_this_month: string;
+  missing_this_month: string;
+  recent: { id: string; date: string; kind: "deposit" | "withdraw" | "spend"; description: string; amount: string }[];
+}
+
+export interface EnvelopesData {
+  envelopes: Envelope[];
+  total_balance: string;
+  missing_this_month: string;
+}
+
+export interface EnvelopeInput {
+  name: string;
+  icon: string | null;
+  target_amount: string | null;
+  monthly_amount: string | null;
+  category_ids: string[];
+  start_date?: string | null;
 }

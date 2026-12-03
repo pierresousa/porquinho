@@ -11,6 +11,8 @@ import {
 import { api, toQuery } from "./api";
 import { useAuth } from "./auth-context";
 import type {
+  EnvelopeInput,
+  EnvelopesData,
   AskAnswer,
   SplitParts,
   TagSummary,
@@ -1195,4 +1197,46 @@ export function useAsk(question: string | null) {
     queryFn: () => api<AskAnswer>(`/ask${toQuery({ q: question ?? "" })}`),
     enabled: !!question,
   });
+}
+
+export function useEnvelopes() {
+  const ws = useWorkspaceKey();
+  return useQuery({ queryKey: ["envelopes", ws], queryFn: () => api<EnvelopesData>("/envelopes") });
+}
+
+function useEnvelopeMutation<TInput>(fn: (input: TInput) => Promise<EnvelopesData | void>) {
+  const ws = useWorkspaceKey();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: fn,
+    onSuccess: (data) => {
+      if (data) qc.setQueryData(["envelopes", ws], data);
+      // Guardar/retirar mexe no mês; regras por categoria mexem nos lançamentos.
+      for (const key of ["envelopes", "transactions", "dashboard", "reports", "review", "wealth", "projection", "budgets"]) {
+        qc.invalidateQueries({ queryKey: [key, ws] });
+      }
+    },
+  });
+}
+
+export function useSaveEnvelope() {
+  return useEnvelopeMutation(({ id, ...json }: EnvelopeInput & { id?: string }) =>
+    api<EnvelopesData>(id ? `/envelopes/${id}` : "/envelopes", { method: id ? "PATCH" : "POST", json }),
+  );
+}
+
+export function useEnvelopeMove() {
+  return useEnvelopeMutation(({ id, action, amount, note }: { id: string; action: "deposit" | "withdraw"; amount: string; note?: string }) =>
+    api<EnvelopesData>(`/envelopes/${id}/${action}`, { method: "POST", json: { amount, note: note || null } }),
+  );
+}
+
+export function useArchiveEnvelope() {
+  return useEnvelopeMutation((id: string) => api<void>(`/envelopes/${id}`, { method: "DELETE" }));
+}
+
+export function useSetTransactionEnvelope() {
+  return useEnvelopeMutation(({ id, envelope_id, auto }: { id: string; envelope_id: string | null; auto?: boolean }) =>
+    api<void>(`/transactions/${id}/envelope`, { method: "PUT", json: { envelope_id, auto: !!auto } }).then(() => undefined),
+  );
 }
