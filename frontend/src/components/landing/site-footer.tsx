@@ -11,6 +11,7 @@ export function SiteFooter() {
           <span className="font-display font-bold text-plum">Porquinho Finance</span>
         </div>
         <nav className="flex flex-wrap gap-x-6 gap-y-2 sm:ml-auto" aria-label="Rodapé">
+          <Link href="/ajuda" className="hover:text-plum">Ajuda</Link>
           <Link href="/termos" className="hover:text-plum">Termos de uso</Link>
           <Link href="/privacidade" className="hover:text-plum">Privacidade</Link>
           <Link href="/login" className="hover:text-plum">Entrar</Link>

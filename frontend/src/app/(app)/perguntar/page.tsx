@@ -5,6 +5,7 @@ import { useState, type FormEvent } from "react";
 import { Button, Card, PageHeader } from "@/components/ui";
 import { formatBRL } from "@/lib/format";
 import { useAsk, useAskExamples } from "@/lib/queries";
+import { HelpLink } from "@/components/help/help-link";
 
 export default function AskPage() {
   const examples = useAskExamples();
@@ -25,6 +26,7 @@ export default function AskPage() {
         title="Perguntar"
         subtitle="Pergunte sobre seus gastos e ganhos em português. A resposta é calculada aqui mesmo, com os seus lançamentos: nada é enviado para fora."
       />
+      <div className="-mt-2 mb-4"><HelpLink topic="perguntar" /></div>
       <Card>
         <form
           className="flex flex-col gap-2 sm:flex-row"

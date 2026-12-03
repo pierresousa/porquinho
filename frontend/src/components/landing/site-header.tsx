@@ -16,9 +16,10 @@ export function SiteHeader() {
         </span>
       </Link>
       <nav className="ml-auto hidden items-center gap-6 text-sm text-plum/75 md:flex" aria-label="Seções">
-        <a href="#como-funciona" className="hover:text-plum">Como funciona</a>
-        <a href="#recursos" className="hover:text-plum">Recursos</a>
-        <a href="#privacidade" className="hover:text-plum">Privacidade</a>
+        <a href="/#como-funciona" className="hover:text-plum">Como funciona</a>
+        <a href="/#recursos" className="hover:text-plum">Recursos</a>
+        <a href="/#privacidade" className="hover:text-plum">Privacidade</a>
+        <Link href="/ajuda" className="hover:text-plum">Ajuda</Link>
       </nav>
       <div className="ml-auto flex items-center gap-2 md:ml-6">
         {status === "authenticated" ? (

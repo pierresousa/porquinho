@@ -7,6 +7,7 @@ import { Card, Field } from "@/components/ui";
 import { formatAmountInput, formatBRL, formatCompactBRL, parseAmount } from "@/lib/format";
 import { simulate } from "@/lib/independence";
 import { useReserve, useWealth } from "@/lib/queries";
+import { HelpLink } from "@/components/help/help-link";
 
 function pct(text: string): number {
   const v = parseAmount(text);
@@ -66,6 +67,7 @@ export function IndependencePanel() {
         <p className="mt-0.5 text-sm text-zinc-500">
           Tudo em valores de hoje: os juros são os reais, já descontada a inflação.
         </p>
+        <div className="mt-1"><HelpLink topic="independencia" label="Juros reais e retirada" /></div>
         <div className="mt-4 space-y-3">
           <Field id="fi-cost" label="Custo de vida por mês (R$)" inputMode="decimal" value={cost}
             hint={reserve.data && Number(reserve.data.monthly_expense) > 0 ? "Sugerido: sua média de gastos dos últimos meses." : undefined}
