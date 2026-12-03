@@ -14,6 +14,7 @@ import {
   useSaveEnvelope,
 } from "@/lib/queries";
 import type { Envelope, EnvelopeMove } from "@/lib/types";
+import { HelpLink } from "@/components/help/help-link";
 
 function errorText(err: unknown, fallback: string) {
   return err instanceof ApiError ? err.message : fallback;
@@ -302,6 +303,7 @@ export function EnvelopesPanel() {
               Separe aos poucos o dinheiro de gastos que vão acontecer. Guardar conta como despesa do mês; quando o
               gasto chega, ele sai da caixinha e não bagunça o mês. O dinheiro continua nas suas contas.
             </p>
+            <div className="mt-1"><HelpLink topic="caixinhas" /></div>
           </div>
           {!creating && <Button type="button" onClick={() => setCreating(true)}>Nova caixinha</Button>}
         </div>

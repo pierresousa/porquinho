@@ -15,6 +15,7 @@ import {
   useReviewDeleteTx,
 } from "@/lib/queries";
 import type { ReviewTx } from "@/lib/types";
+import { HelpLink } from "@/components/help/help-link";
 
 function Step({ done, title, children }: { done: boolean; title: string; children: ReactNode }) {
   return (
@@ -59,7 +60,10 @@ export default function ReviewPage() {
   return (
     <>
       <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-        <PageHeader title="Revisão do mês" subtitle="O que falta para as contas ficarem em dia." />
+        <div>
+          <PageHeader title="Revisão do mês" subtitle="O que falta para as contas ficarem em dia." />
+          <div className="-mt-2"><HelpLink topic="revisao" /></div>
+        </div>
         <MonthPicker month={month} onChange={setMonth} />
       </div>
 

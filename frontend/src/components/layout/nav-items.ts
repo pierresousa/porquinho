@@ -5,6 +5,7 @@ import {
   CardIcon,
   ChartBarIcon,
   ChatIcon,
+  HelpIcon,
   CheckListIcon,
   HomeIcon,
   ListIcon,
@@ -61,6 +62,10 @@ export const NAV_ITEMS: NavItem[] = [
   {
     href: "/configuracoes", label: "Configurações", shortLabel: "Ajustes", icon: SlidersIcon, mobile: false,
     hint: "Contas, categorias, grupos e privacidade",
+  },
+  {
+    href: "/ajuda", label: "Ajuda", shortLabel: "Ajuda", icon: HelpIcon, mobile: false,
+    hint: "Como usar cada parte do Porquinho",
   },
 ];
 

@@ -8,6 +8,7 @@ import { formatBRL, formatMonthShort, formatPercent, formatShortDate } from "@/l
 import { INSTITUTION_LABEL } from "@/lib/labels";
 import { useCards, useUpdateCardSettings } from "@/lib/queries";
 import type { CardInvoice, CardOverview } from "@/lib/types";
+import { HelpLink } from "@/components/help/help-link";
 
 const STATUS: Record<CardInvoice["status"], { label: string; className: string }> = {
   paid: { label: "Paga", className: "bg-emerald-50 text-emerald-700" },
@@ -160,6 +161,7 @@ export default function CardsPage() {
   return (
     <>
       <PageHeader title="Cartões" subtitle="Cada fatura com valor, vencimento e pagamento, e quanto do limite já está comprometido." />
+      <div className="-mt-2 mb-4"><HelpLink topic="cartoes" /></div>
       {isLoading || !data ? (
         <div className="h-40 animate-pulse rounded-2xl bg-zinc-100" />
       ) : data.length === 0 ? (
