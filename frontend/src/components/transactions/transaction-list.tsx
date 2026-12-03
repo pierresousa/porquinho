@@ -5,7 +5,7 @@ import { KIND_LABEL } from "@/lib/labels";
 import type { Transaction } from "@/lib/types";
 
 function amountClass(t: Transaction) {
-  if (t.kind === "transfer" || t.kind === "card_payment") return "text-zinc-500";
+  if (t.kind === "transfer" || t.kind === "card_payment" || t.kind === "fund") return "text-zinc-500";
   return Number(t.amount) < 0 ? "text-zinc-900" : "text-emerald-600";
 }
 
@@ -30,6 +30,7 @@ function Subtitle({ t, showAuthor }: { t: Transaction; showAuthor: boolean }) {
   if (t.installment_no && t.installment_total) parts.push(`${t.installment_no}/${t.installment_total}`);
   if (showAuthor && t.created_by) parts.push(`por ${t.created_by.name.split(" ")[0]}`);
   if (t.split_parent_id) parts.push("parte de divisão");
+  if (t.kind === "fund" && t.envelope) parts.push(`pago pela caixinha ${t.envelope.name}`);
   for (const tag of t.tags ?? []) parts.push(`#${tag}`);
   return <span className="block truncate text-xs text-zinc-500">{parts.join(" · ")}</span>;
 }
@@ -115,7 +116,7 @@ export function TransactionList({
                   >
                     {t.description}
                   </button>
-                  {(showAuthor || (t.installment_no && t.installment_total) || t.split_parent_id || (t.tags ?? []).length > 0) && (
+                  {(showAuthor || (t.installment_no && t.installment_total) || t.split_parent_id || t.kind === "fund" || (t.tags ?? []).length > 0) && (
                     <span className="block text-xs text-zinc-500">
                       {[
                         t.installment_no && t.installment_total
@@ -123,6 +124,7 @@ export function TransactionList({
                           : null,
                         showAuthor && t.created_by ? `por ${t.created_by.name}` : null,
                         t.split_parent_id ? "parte de divisão" : null,
+                        t.kind === "fund" && t.envelope ? `pago pela caixinha ${t.envelope.name}` : null,
                         ...(t.tags ?? []).map((tag) => `#${tag}`),
                       ]
                         .filter(Boolean)

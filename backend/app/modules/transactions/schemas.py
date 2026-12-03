@@ -5,7 +5,8 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, Field, StringConstraints, model_validator
 
-TransactionKind = Literal["income", "expense", "refund", "transfer", "card_payment"]
+# fund = gasto pago por uma caixinha: sai dela, não entra nos totais do mês.
+TransactionKind = Literal["income", "expense", "refund", "transfer", "card_payment", "fund"]
 Description = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=500)]
 Notes = Annotated[str, StringConstraints(strip_whitespace=True, max_length=2000)]
 Money = Annotated[Decimal, Field(max_digits=14, decimal_places=2)]
@@ -38,7 +39,7 @@ def check_consistency(
     """Regras de coerência de um lançamento. Lança ``ValueError`` com mensagem amigável."""
     if amount == 0:
         raise ValueError("O valor não pode ser zero.")
-    if kind == "expense" and amount > 0:
+    if kind in {"expense", "fund"} and amount > 0:
         raise ValueError("Despesas devem ter valor negativo.")
     if kind in {"income", "refund"} and amount < 0:
         raise ValueError("Ganhos e estornos devem ter valor positivo.")
@@ -122,6 +123,9 @@ class TransactionOut(BaseModel):
     created_at: dt.datetime
     tags: list[str] = []
     split_parent_id: uuid.UUID | None = None
+    envelope: Ref | None = None  # caixinha (depósito, retirada ou gasto pago por ela)
+    envelope_locked: bool = False
+    envelope_move: bool = False  # depósito/retirada da caixinha (conta virtual), não um gasto
 
 
 class Totals(BaseModel):

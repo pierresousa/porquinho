@@ -17,7 +17,7 @@ const PAGES: { path: string; tabs?: string[] }[] = [
   { path: "/relatorios" },
   {
     path: "/planejamento",
-    tabs: ["Projeção", "Objetivos", "Orçamentos", "Contas fixas e renda", "Financiamentos", "Simular compra", "Independência"],
+    tabs: ["Projeção", "Objetivos", "Caixinhas", "Orçamentos", "Contas fixas e renda", "Financiamentos", "Simular compra", "Independência"],
   },
   { path: "/investimentos", tabs: ["Patrimônio", "Reserva", "Ações", "Cripto", "Imposto de Renda"] },
   { path: "/importar" },

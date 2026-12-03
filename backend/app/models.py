@@ -23,9 +23,12 @@ from app.modules.stocks.models import StockIncome, StockQuote, StockTrade
 from app.modules.transactions.models import Transaction
 from app.modules.wealth.models import NetWorthSnapshot, WealthAsset
 from app.modules.workspaces.models import Workspace, WorkspaceInvite, WorkspaceMember
+from app.modules.envelopes.models import Envelope, EnvelopeCategory
 from app.modules.viewcache.models import CachedView
 
 __all__ = [
+    "Envelope",
+    "EnvelopeCategory",
     "CachedView",
     "AccountBalance",
     "AppSecret",

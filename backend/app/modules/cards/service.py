@@ -112,7 +112,7 @@ async def overview(session: AsyncSession, workspace_id: uuid.UUID, today: dt.dat
         invoices: list[InvoiceOut] = []
         unpaid_closed = ZERO
         for b in batches:
-            items = [t for t in by_batch.get(b.id, []) if t.kind in ("expense", "refund")]
+            items = [t for t in by_batch.get(b.id, []) if t.kind in ("expense", "refund", "fund")]
             if not items:
                 continue
             total = q(-sum((t.amount for t in items), ZERO))
@@ -142,7 +142,7 @@ async def overview(session: AsyncSession, workspace_id: uuid.UUID, today: dt.dat
             ))
 
         last_closing = batches[-1].period_end if batches else None
-        open_items = [t for t in txs if t.kind in ("expense", "refund") and not t.import_batch_id
+        open_items = [t for t in txs if t.kind in ("expense", "refund", "fund") and not t.import_batch_id
                       and (last_closing is None or t.date > last_closing)]
         current = q(-sum((t.amount for t in open_items), ZERO))
         future = _future(txs, last_closing or today)

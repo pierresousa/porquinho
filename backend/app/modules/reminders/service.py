@@ -170,6 +170,16 @@ async def push_daily(session: AsyncSession, today: dt.date | None = None) -> int
             amount = f"{e.amount:,.2f}".replace(",", "X").replace(".", ",").replace("X", ".")
             items.append((f"push:due:{e.key}", "Vence amanhã", f"{e.title}: R$ {amount}"
                           + (" (estimado)" if e.estimated else "") + ".", e.url))
+        # Caixinhas: a partir do dia 5, lembra o que ainda falta guardar no mês (uma vez por mês).
+        if today.day >= 5:
+            from app.modules.envelopes import service as envelopes
+
+            for env in (await envelopes.overview(session, workspace.id, today)).envelopes:
+                if env.missing_this_month > 0:
+                    value = f"{env.missing_this_month:,.2f}".replace(",", "X").replace(".", ",").replace("X", ".")
+                    items.append((f"push:envelope:{env.id}:{today:%Y-%m}", "Caixinhas",
+                                  f"Falta guardar R$ {value} na caixinha {env.name} este mês.",
+                                  "/planejamento?aba=caixinhas"))
         month = today.replace(day=1)
         for b in (await insights.budgets(session, workspace.id, month, today)).budgets:
             if b.status == "ok":

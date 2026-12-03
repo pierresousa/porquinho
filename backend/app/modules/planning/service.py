@@ -166,6 +166,10 @@ async def projection(
     avg_expense, months_used = await average_expense(session, workspace_id, today)
     avg_income = await average_income(session, workspace_id, today)
     goal = ctx.workspace.savings_goal_pct
+    from app.modules.envelopes.models import Envelope
+
+    envelopes_monthly = q(sum((e.monthly_amount or ZERO for e in await session.scalars(
+        select(Envelope).where(Envelope.workspace_id == workspace_id, Envelope.archived_at.is_(None)))), ZERO))
 
     bills_first = q(sum((b.amount for b in bills if b.applies_to(start)), ZERO))
     financing_first = q(financing.get(month_key(start), ZERO))
@@ -191,7 +195,7 @@ async def projection(
         bill_total = q(sum((b.amount for b in bills if b.applies_to(month)), ZERO))
         inst = q(committed.get(key, ZERO))
         fin = q(financing.get(key, ZERO))
-        expense = q(bill_total + inst + fin + variable)
+        expense = q(bill_total + inst + fin + variable + envelopes_monthly)
         net = q(income - expense)
         cumulative = q(cumulative + net)
         rate = (net / income).quantize(RATE) if income > 0 else None
@@ -204,6 +208,7 @@ async def projection(
                 installments=inst,
                 financing=fin,
                 variable=variable,
+                envelopes=envelopes_monthly,
                 expense=expense,
                 net=net,
                 cumulative=cumulative,
@@ -220,6 +225,7 @@ async def projection(
             months_used=months_used,
             bills_monthly=bills_first,
             financing_monthly=financing_first,
+            envelopes_monthly=envelopes_monthly,
             variable_estimate=variable,
             variable_source=source,
             goal_pct=goal,

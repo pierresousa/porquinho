@@ -6,21 +6,23 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
-AccountType = Literal["checking", "credit_card", "cash"]
+# envelope = conta virtual "Caixinhas" (criada pelo sistema, não aparece na lista de contas).
+AccountType = Literal["checking", "credit_card", "cash", "envelope"]
+UserAccountType = Literal["checking", "credit_card", "cash"]  # o que a pessoa pode criar
 Institution = Literal["nubank", "itau", "inter", "bradesco", "bb", "santander", "c6", "sicoob", "caixa", "other"]
 AccountName = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=80)]
 
 
 class AccountIn(BaseModel):
     name: AccountName
-    type: AccountType
+    type: UserAccountType
     institution: Institution = "other"
     owner_id: uuid.UUID | None = None  # titular; padrão: quem cadastra
 
 
 class AccountUpdate(BaseModel):
     name: AccountName | None = None
-    type: AccountType | None = None
+    type: UserAccountType | None = None
     institution: Institution | None = None
     owner_id: uuid.UUID | None = None
     card_limit: Annotated[Decimal, Field(ge=0, max_digits=14, decimal_places=2)] | None = None

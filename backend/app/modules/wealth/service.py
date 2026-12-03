@@ -148,8 +148,11 @@ async def overview(session: AsyncSession, ctx: WorkspaceContext, today: dt.date 
     if unlinked:
         notes.append("Financiamento sem bem cadastrado entra pelo que já foi pago (entrada + amortizado). "
                      "Cadastre o bem e ligue ao financiamento para usar o valor de mercado.")
+    from app.modules.envelopes import service as envelopes
+
     return WealthOut(parts=parts, assets=q(assets), debts=debts, total=total, total_without_debts=q(assets),
-                     change=change, history=points, goods=goods, notes=notes)
+                     change=change, history=points, goods=goods, notes=notes,
+                     envelopes=await envelopes.total_balance(session, ws))
 
 
 async def list_goods(session: AsyncSession, ws, fins=None, balances=None) -> list[WealthAssetOut]:

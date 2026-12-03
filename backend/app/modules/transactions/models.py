@@ -10,6 +10,7 @@ from app.core.db import Base
 from app.modules.accounts.models import FinancialAccount
 from app.modules.auth.models import User
 from app.modules.categories.models import Category
+from app.modules.envelopes.models import Envelope  # noqa: F401 (relationship)
 from app.modules.imports.models import ImportBatch  # noqa: F401 (FK import_batches)
 from app.shared.models import TimestampMixin, UUIDPkMixin
 
@@ -76,9 +77,14 @@ class Transaction(UUIDPkMixin, TimestampMixin, Base):
     split_parent_id: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("transactions.id", ondelete="CASCADE"), index=True
     )
+    # Caixinha: no depósito/retirada (conta virtual "Caixinhas") e no gasto pago por ela (kind "fund").
+    envelope_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("envelopes.id", ondelete="SET NULL"), index=True)
+    # A pessoa escolheu à mão se o gasto sai (ou não) de uma caixinha: a regra por categoria não mexe mais.
+    envelope_locked: Mapped[bool] = mapped_column(default=False, server_default=text("false"))
     # Etiquetas livres ("Viagem Praia"), para somar o custo de um evento.
     tags: Mapped[list[str]] = mapped_column(ARRAY(String(40)), default=list, server_default=text("'{}'"))
 
     account: Mapped[FinancialAccount] = relationship(lazy="raise")
     category: Mapped[Category | None] = relationship(lazy="raise")
     creator: Mapped[User | None] = relationship(lazy="raise")
+    envelope: Mapped["Envelope | None"] = relationship(lazy="raise")

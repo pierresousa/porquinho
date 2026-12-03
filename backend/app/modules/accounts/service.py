@@ -34,7 +34,9 @@ async def to_out(session: AsyncSession, accounts: list[FinancialAccount]) -> lis
 async def list_accounts(
     session: AsyncSession, workspace_id: uuid.UUID, include_archived: bool = False
 ) -> list[FinancialAccount]:
-    stmt = select(FinancialAccount).where(FinancialAccount.workspace_id == workspace_id)
+    # A conta virtual "Caixinhas" é do sistema: não aparece na lista de contas.
+    stmt = select(FinancialAccount).where(FinancialAccount.workspace_id == workspace_id,
+                                          FinancialAccount.type != "envelope")
     if not include_archived:
         stmt = stmt.where(FinancialAccount.archived_at.is_(None))
     result = await session.scalars(stmt.order_by(FinancialAccount.created_at))

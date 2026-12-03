@@ -10,6 +10,7 @@ from sqlalchemy.orm import selectinload
 from app.modules.accounts.service import get_account
 from app.modules.categorization import service as categorization
 from app.modules.categories.service import get_visible_category
+from app.modules.envelopes import service as envelopes
 from app.modules.transactions.models import Transaction
 from app.modules.transactions.schemas import (
     CategoryRef,
@@ -61,6 +62,9 @@ def to_out(t: Transaction) -> TransactionOut:
         installment_total=t.installment_total,
         tags=list(t.tags or []),
         split_parent_id=t.split_parent_id,
+        envelope=Ref(id=t.envelope.id, name=t.envelope.name) if t.envelope_id and t.envelope else None,
+        envelope_locked=t.envelope_locked,
+        envelope_move=t.account.type == "envelope",
         categorization_source=t.categorization_source,
         created_by=Ref(id=t.creator.id, name=t.creator.name) if t.creator else None,
         created_at=t.created_at,
@@ -98,6 +102,7 @@ def _with_relations(stmt):
         selectinload(Transaction.account),
         selectinload(Transaction.category),
         selectinload(Transaction.creator),
+        selectinload(Transaction.envelope),
     )
 
 
@@ -209,6 +214,7 @@ async def create_transaction(
             transaction_id=transaction.id,
         )
     await session.flush()
+    await envelopes.apply(session, workspace_id, [transaction])
     return await get_transaction(session, workspace_id, transaction.id)
 
 
@@ -222,6 +228,9 @@ async def update_transaction(
     changes = data.model_dump(exclude_unset=True)
     if changes.get("tags", []) is None:
         changes.pop("tags")
+    # O formulário trata "pago pela caixinha" como despesa: editar não tira o gasto da caixinha.
+    if transaction.kind == "fund" and changes.get("kind") == "expense":
+        changes["kind"] = "fund"
     previous_category = transaction.category_id
     # Campos obrigatórios não podem ser "limpos".
     for required in ("account_id", "date", "description", "amount", "kind"):
@@ -285,6 +294,7 @@ async def update_transaction(
             )
 
     await session.flush()
+    await envelopes.apply(session, workspace_id, [transaction])
     return await get_transaction(session, workspace_id, transaction.id)
 
 

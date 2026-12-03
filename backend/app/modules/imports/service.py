@@ -349,6 +349,11 @@ async def commit(
         await session.rollback()
         raise Conflict("Estes lançamentos acabaram de ser importados. Atualize a página.") from None
 
+    # Gastos de categorias de caixinhas saem delas (e não do mês).
+    from app.modules.envelopes import service as envelopes
+
+    await envelopes.apply(session, workspace_id, [t for t, _ in created])
+
     # Retroalimentação: cada categoria confirmada ou corrigida na revisão ensina as regras.
     for transaction, item in created:
         if item.category_id is not None:

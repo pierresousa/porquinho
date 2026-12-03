@@ -52,6 +52,7 @@ class WealthOut(BaseModel):
     history: list[WealthPoint]
     goods: list[WealthAssetOut]
     notes: list[str]
+    envelopes: Decimal = Decimal("0")  # reservado em caixinhas (já está dentro do dinheiro das contas)
 
 
 class TaxAsset(BaseModel):

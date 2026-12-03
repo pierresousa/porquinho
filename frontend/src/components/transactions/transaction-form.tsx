@@ -23,7 +23,8 @@ type OtherKind = Extract<TransactionKind, "refund" | "transfer" | "card_payment"
 type Direction = "out" | "in";
 
 function initialMode(kind: TransactionKind | undefined): Mode {
-  if (!kind || kind === "expense") return "expense";
+  // "Pago pela caixinha" é uma despesa no formulário (o servidor mantém a caixinha).
+  if (!kind || kind === "expense" || kind === "fund") return "expense";
   if (kind === "income") return "income";
   return "other";
 }

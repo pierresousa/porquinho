@@ -130,7 +130,7 @@ async def ask(session: AsyncSession, ws: uuid.UUID, question: str, today: dt.dat
         select(Transaction).where(
             Transaction.workspace_id == ws, Transaction.deleted_at.is_(None),
             Transaction.date >= p.start, Transaction.date <= p.end,
-            Transaction.kind.in_(("expense", "refund", "income")),
+            Transaction.kind.in_(("expense", "refund", "income", "fund")),
         )
     ))
 
@@ -144,7 +144,8 @@ async def ask(session: AsyncSession, ws: uuid.UUID, question: str, today: dt.dat
         return not (text_filter and not text_matches(text_filter, t.description))
 
     rows = [t for t in rows if keep(t)]
-    spend = [t for t in rows if t.kind in ("expense", "refund")]
+    # Guardar na caixinha não é gasto; o que ela pagou é.
+    spend = [t for t in rows if t.kind == "fund" or (t.kind in ("expense", "refund") and not t.envelope_id)]
     income = [t for t in rows if t.kind == "income"]
     chosen = income if q.direction == "income" else spend
 
