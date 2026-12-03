@@ -282,8 +282,12 @@ async def overview(session: AsyncSession, ws: uuid.UUID, today: dt.date | None =
                 else:
                     spent -= effect
             if len(recent) < 8:
+                note = None
+                if kind != "spend":
+                    extra = [p for p in t.description.split(" · ")[1:] if p != "retirada"]
+                    note = " · ".join(extra) or None
                 recent.append(EnvelopeMoveOut(id=t.id, date=t.date, kind=kind, description=t.description,
-                                              amount=q(effect)))
+                                              amount=q(effect), note=note))
         missing = max(ZERO, (e.monthly_amount or ZERO) - deposited) if e.monthly_amount else ZERO
         out.append(EnvelopeOut(
             id=e.id, name=e.name, icon=e.icon, target_amount=e.target_amount, monthly_amount=e.monthly_amount,
@@ -296,3 +300,35 @@ async def overview(session: AsyncSession, ws: uuid.UUID, today: dt.date | None =
         ))
     return EnvelopesOut(envelopes=out, total_balance=q(sum((e.balance for e in out), ZERO)),
                         missing_this_month=q(sum((e.missing_this_month for e in out), ZERO)))
+
+
+async def _own_move(session: AsyncSession, ws: uuid.UUID, envelope_id: uuid.UUID, tx_id: uuid.UUID) -> Transaction:
+    acc = await envelope_account(session, ws, create=False)
+    tx = await session.get(Transaction, tx_id)
+    if (tx is None or acc is None or tx.workspace_id != ws or tx.account_id != acc.id
+            or tx.envelope_id != envelope_id or tx.deleted_at is not None):
+        raise NotFound("Movimentação não encontrada.")
+    return tx
+
+
+async def update_move(session: AsyncSession, ctx: WorkspaceContext, envelope_id: uuid.UUID, tx_id: uuid.UUID,
+                      data: MoveIn) -> None:
+    """Corrigir valor, data ou observação de um "guardei"/"retirei"."""
+    ws = ctx.workspace.id
+    env = await _get(session, ws, envelope_id)
+    tx = await _own_move(session, ws, envelope_id, tx_id)
+    withdraw = tx.amount > 0
+    tx.amount = data.amount if withdraw else -data.amount
+    if data.date:
+        tx.date = data.date
+    label = f"Caixinha {env.name}" + (" · retirada" if withdraw else "")
+    if data.note:
+        label += f" · {data.note}"
+    tx.description = label[:200]
+    await session.flush()
+
+
+async def delete_move(session: AsyncSession, ctx: WorkspaceContext, envelope_id: uuid.UUID, tx_id: uuid.UUID) -> None:
+    tx = await _own_move(session, ctx.workspace.id, envelope_id, tx_id)
+    tx.deleted_at = dt.datetime.now(dt.UTC)
+    await session.flush()

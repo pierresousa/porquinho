@@ -1226,8 +1226,19 @@ export function useSaveEnvelope() {
 }
 
 export function useEnvelopeMove() {
-  return useEnvelopeMutation(({ id, action, amount, note }: { id: string; action: "deposit" | "withdraw"; amount: string; note?: string }) =>
-    api<EnvelopesData>(`/envelopes/${id}/${action}`, { method: "POST", json: { amount, note: note || null } }),
+  return useEnvelopeMutation(
+    ({ id, action, moveId, amount, date, note }: {
+      id: string; action: "deposit" | "withdraw"; moveId?: string; amount: string; date: string; note?: string;
+    }) =>
+      moveId
+        ? api<EnvelopesData>(`/envelopes/${id}/moves/${moveId}`, { method: "PATCH", json: { amount, date, note: note || null } })
+        : api<EnvelopesData>(`/envelopes/${id}/${action}`, { method: "POST", json: { amount, date, note: note || null } }),
+  );
+}
+
+export function useDeleteEnvelopeMove() {
+  return useEnvelopeMutation(({ id, moveId }: { id: string; moveId: string }) =>
+    api<EnvelopesData>(`/envelopes/${id}/moves/${moveId}`, { method: "DELETE" }),
   );
 }
 

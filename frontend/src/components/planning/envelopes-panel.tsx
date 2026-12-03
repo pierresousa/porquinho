@@ -5,8 +5,15 @@ import { useState, type FormEvent } from "react";
 import { Alert, Button, Card, Field, SecondaryButton } from "@/components/ui";
 import { ApiError } from "@/lib/api";
 import { formatAmountInput, formatBRL, formatShortDate, parseAmount } from "@/lib/format";
-import { useArchiveEnvelope, useCategories, useEnvelopeMove, useEnvelopes, useSaveEnvelope } from "@/lib/queries";
-import type { Envelope } from "@/lib/types";
+import {
+  useArchiveEnvelope,
+  useCategories,
+  useDeleteEnvelopeMove,
+  useEnvelopeMove,
+  useEnvelopes,
+  useSaveEnvelope,
+} from "@/lib/queries";
+import type { Envelope, EnvelopeMove } from "@/lib/types";
 
 function errorText(err: unknown, fallback: string) {
   return err instanceof ApiError ? err.message : fallback;
@@ -88,36 +95,72 @@ function EnvelopeForm({ envelope, taken, onDone }: { envelope?: Envelope; taken:
   );
 }
 
-function MoveForm({ envelope, action, onDone }: { envelope: Envelope; action: "deposit" | "withdraw"; onDone: () => void }) {
+function todayISO() {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
+
+/** Guardar/retirar (novo) ou corrigir um já feito: valor, dia (padrão: hoje) e observação. */
+function MoveForm({ envelope, action, move: existing, onDone }: {
+  envelope: Envelope;
+  action: "deposit" | "withdraw";
+  move?: EnvelopeMove;
+  onDone: () => void;
+}) {
   const move = useEnvelopeMove();
-  const suggested = action === "deposit" && Number(envelope.missing_this_month) > 0
-    ? formatAmountInput(Number(envelope.missing_this_month)) : "";
+  const remove = useDeleteEnvelopeMove();
+  const suggested = existing
+    ? formatAmountInput(Math.abs(Number(existing.amount)))
+    : action === "deposit" && Number(envelope.missing_this_month) > 0
+      ? formatAmountInput(Number(envelope.missing_this_month)) : "";
   const [amount, setAmount] = useState(suggested);
+  const [date, setDate] = useState(existing?.date ?? todayISO());
+  const [note, setNote] = useState(existing?.note ?? "");
   const [error, setError] = useState<string | null>(null);
+  const key = existing?.id ?? `${envelope.id}-${action}`;
 
   async function submit(e: FormEvent) {
     e.preventDefault();
     const value = parseAmount(amount);
     if (!value || value <= 0) return setError("Informe um valor.");
+    if (!date) return setError("Informe o dia.");
     try {
-      await move.mutateAsync({ id: envelope.id, action, amount: value.toFixed(2) });
+      await move.mutateAsync({ id: envelope.id, action, moveId: existing?.id, amount: value.toFixed(2), date, note: note.trim() });
       onDone();
     } catch (err) {
-      setError(errorText(err, "Não foi possível registrar."));
+      setError(errorText(err, "Não foi possível salvar."));
     }
   }
 
   return (
     <form onSubmit={submit} className="mt-3 space-y-2 rounded-xl bg-zinc-50 p-3">
+      {existing && (
+        <p className="text-sm font-medium">{action === "deposit" ? "Corrigir o que guardou" : "Corrigir a retirada"}</p>
+      )}
       {error && <Alert>{error}</Alert>}
-      <Field id={`env-move-${envelope.id}`} label={action === "deposit" ? "Quanto guardou (R$)" : "Quanto tirar (R$)"}
-        inputMode="decimal" autoFocus value={amount} onChange={(e) => setAmount(e.target.value)}
+      <div className="grid grid-cols-2 gap-2">
+        <Field id={`env-amount-${key}`} label={action === "deposit" ? "Quanto guardou (R$)" : "Quanto tirou (R$)"}
+          inputMode="decimal" autoFocus value={amount} onChange={(e) => setAmount(e.target.value)} />
+        <Field id={`env-date-${key}`} label="Dia" type="date" required value={date} max={todayISO()}
+          onChange={(e) => setDate(e.target.value)} />
+      </div>
+      <Field id={`env-note-${key}`} label="Observação (opcional)" maxLength={120} value={note}
+        onChange={(e) => setNote(e.target.value)}
         hint={action === "deposit"
-          ? "Conta como despesa deste mês (categoria Caixinhas)."
-          : "Volta para o mês, como um estorno na categoria Caixinhas."} />
-      <div className="flex gap-2">
-        <Button type="submit" loading={move.isPending}>{action === "deposit" ? "Guardar" : "Retirar"}</Button>
+          ? "Conta como despesa do mês desse dia (categoria Caixinhas)."
+          : "Volta para o mês desse dia, como um estorno na categoria Caixinhas."} />
+      <div className="flex flex-wrap gap-2">
+        <Button type="submit" loading={move.isPending}>
+          {existing ? "Salvar" : action === "deposit" ? "Guardar" : "Retirar"}
+        </Button>
         <SecondaryButton type="button" onClick={onDone}>Cancelar</SecondaryButton>
+        {existing && (
+          <button type="button" disabled={remove.isPending}
+            onClick={async () => { await remove.mutateAsync({ id: envelope.id, moveId: existing.id }); onDone(); }}
+            className="ml-auto text-sm font-medium text-rose-700">
+            Apagar
+          </button>
+        )}
       </div>
     </form>
   );
@@ -126,6 +169,7 @@ function MoveForm({ envelope, action, onDone }: { envelope: Envelope; action: "d
 function EnvelopeCard({ envelope, taken }: { envelope: Envelope; taken: Set<string> }) {
   const archive = useArchiveEnvelope();
   const [mode, setMode] = useState<"idle" | "deposit" | "withdraw" | "edit" | "close">("idle");
+  const [editing, setEditing] = useState<EnvelopeMove | null>(null);
   const balance = Number(envelope.balance);
   const pct = envelope.progress !== null ? Math.max(0, Math.min(100, Math.round(Number(envelope.progress) * 100))) : null;
 
@@ -176,7 +220,10 @@ function EnvelopeCard({ envelope, taken }: { envelope: Envelope; taken: Set<stri
         </div>
       </dl>
 
-      {mode === "deposit" || mode === "withdraw" ? (
+      {editing ? (
+        <MoveForm key={editing.id} envelope={envelope} action={editing.kind === "withdraw" ? "withdraw" : "deposit"}
+          move={editing} onDone={() => setEditing(null)} />
+      ) : mode === "deposit" || mode === "withdraw" ? (
         <MoveForm envelope={envelope} action={mode} onDone={() => setMode("idle")} />
       ) : mode === "close" ? (
         <div className="mt-3 space-y-2 rounded-xl bg-rose-50 p-3 text-sm text-rose-900">
@@ -202,16 +249,34 @@ function EnvelopeCard({ envelope, taken }: { envelope: Envelope; taken: Set<stri
 
       {envelope.recent.length > 0 && (
         <ul className="mt-4 divide-y divide-zinc-100 border-t border-zinc-100 text-xs">
-          {envelope.recent.map((m) => (
-            <li key={m.id} className="flex items-baseline justify-between gap-2 py-1.5">
-              <span className="min-w-0 truncate text-zinc-600">
-                {formatShortDate(m.date)} · {m.kind === "deposit" ? "Guardou" : m.kind === "withdraw" ? "Retirou" : m.description}
-              </span>
+          {envelope.recent.map((m) => {
+            const label = m.kind === "deposit" ? "Guardou" : m.kind === "withdraw" ? "Retirou" : m.description;
+            const value = (
               <span className={`shrink-0 tabular-nums ${Number(m.amount) < 0 ? "text-rose-700" : "text-emerald-700"}`}>
                 {Number(m.amount) > 0 ? "+" : "−"}{formatBRL(Math.abs(Number(m.amount)))}
               </span>
-            </li>
-          ))}
+            );
+            return (
+              <li key={m.id}>
+                {m.kind === "spend" ? (
+                  <div className="flex items-baseline justify-between gap-2 py-1.5">
+                    <span className="min-w-0 truncate text-zinc-600">{formatShortDate(m.date)} · {label}</span>
+                    {value}
+                  </div>
+                ) : (
+                  <button type="button" onClick={() => { setMode("idle"); setEditing(m); }}
+                    aria-label={`Corrigir: ${label} em ${formatShortDate(m.date)}`}
+                    className="flex w-full items-baseline justify-between gap-2 py-1.5 text-left hover:bg-zinc-50">
+                    <span className="min-w-0 truncate text-zinc-600">
+                      {formatShortDate(m.date)} · {label}{m.note ? ` · ${m.note}` : ""}
+                      <span className="ml-1 text-brand-600">editar</span>
+                    </span>
+                    {value}
+                  </button>
+                )}
+              </li>
+            );
+          })}
         </ul>
       )}
     </Card>

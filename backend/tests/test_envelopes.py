@@ -78,3 +78,33 @@ async def test_review_lists_envelopes_to_fill(client, auth):
     await client.post(f"{API}/envelopes", json={"name": "Presentes", "monthly_amount": "100.00"}, headers=auth)
     review = (await client.get(f"{API}/insights/review", headers=auth)).json()
     assert [(e["name"], e["missing"]) for e in review["envelopes"]] == [("Presentes", "100.00")]
+
+
+async def test_edit_and_delete_moves_with_date(client, auth):
+    data = (await client.post(f"{API}/envelopes", json={"name": "Carro", "monthly_amount": "1000.00"},
+                              headers=auth)).json()
+    eid = data["envelopes"][0]["id"]
+    last_month = (dt.date.today().replace(day=1) - dt.timedelta(days=1)).replace(day=10)
+    data = (await client.post(f"{API}/envelopes/{eid}/deposit",
+                              json={"amount": "6000.00", "date": last_month.isoformat()}, headers=auth)).json()
+    env = data["envelopes"][0]
+    # Guardado no mês passado: não conta como "guardado este mês".
+    assert (env["balance"], env["deposited_this_month"]) == ("6000.00", "0.00")
+    move = env["recent"][0]
+    assert (move["date"], move["kind"]) == (last_month.isoformat(), "deposit")
+
+    data = (await client.patch(f"{API}/envelopes/{eid}/moves/{move['id']}",
+                               json={"amount": "5000.00", "date": dt.date.today().isoformat()}, headers=auth)).json()
+    env = data["envelopes"][0]
+    assert (env["balance"], env["deposited_this_month"], env["missing_this_month"]) == ("5000.00", "5000.00", "0.00")
+
+    data = (await client.post(f"{API}/envelopes/{eid}/withdraw", json={"amount": "500.00"}, headers=auth)).json()
+    withdraw = next(m for m in data["envelopes"][0]["recent"] if m["kind"] == "withdraw")
+    data = (await client.patch(f"{API}/envelopes/{eid}/moves/{withdraw['id']}", json={"amount": "300.00"},
+                               headers=auth)).json()
+    assert data["envelopes"][0]["balance"] == "4700.00"
+
+    data = (await client.delete(f"{API}/envelopes/{eid}/moves/{move['id']}", headers=auth)).json()
+    assert data["envelopes"][0]["balance"] == "-300.00"
+    # Gasto pago pela caixinha não é editável por aqui.
+    assert (await client.delete(f"{API}/envelopes/{eid}/moves/{eid}", headers=auth)).status_code == 404
