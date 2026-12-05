@@ -462,6 +462,11 @@ export interface CryptoPeriodAsset {
   difference_brl?: string | null;
   difference_usd?: string | null;
   difference_pct?: string | null;
+  /** Quanto o que saiu tinha custado (preço médio × quantidade) e o lucro (valor vendido − custo). */
+  sold_cost_brl?: string | null;
+  sold_cost_usd?: string | null;
+  profit_brl?: string | null;
+  profit_usd?: string | null;
 }
 
 export interface CryptoWarning {

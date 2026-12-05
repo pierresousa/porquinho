@@ -387,10 +387,18 @@ function PeriodCard() {
       )}
       <p className="mt-2 text-xs text-zinc-500">
         Conta como compra toda entrada na carteira (inclusive saques de corretora), pela cotação do dia. Transferências
-        entre suas carteiras e movimentos suspeitos ficam de fora.
+        entre suas carteiras e movimentos suspeitos ficam de fora. Lucro = valor vendido/enviado − quanto aquela
+        quantidade custou ao preço médio de compra do período.
       </p>
     </Card>
   );
+}
+
+/** Lucro sobre o custo do que saiu, na moeda escolhida. */
+function profitPct(a: CryptoPeriodAsset, currency: Currency): string | null {
+  const profit = Number(currency === "usd" ? a.profit_usd : a.profit_brl);
+  const cost = Number(currency === "usd" ? a.sold_cost_usd : a.sold_cost_brl);
+  return cost > 0 && Number.isFinite(profit) ? String(profit / cost) : null;
 }
 
 function PeriodTable({ assets }: { assets: CryptoPeriodAsset[] }) {
@@ -406,8 +414,8 @@ function PeriodTable({ assets }: { assets: CryptoPeriodAsset[] }) {
             <th className="py-2 pr-3 text-right font-medium">Investido</th>
             <th className="py-2 pr-3 text-right font-medium">Preço médio</th>
             <th className="py-2 pr-3 text-right font-medium">Vendido/enviado</th>
-            <th className="py-2 pr-3 text-right font-medium">Preço venda/enviado</th>
-            <th className="py-2 text-right font-medium">Diferença</th>
+            <th className="py-2 pr-3 text-right font-medium">Valor vendido/enviado</th>
+            <th className="py-2 text-right font-medium">Lucro</th>
           </tr>
         </thead>
         <tbody className="divide-y divide-zinc-100">
@@ -432,14 +440,27 @@ function PeriodTable({ assets }: { assets: CryptoPeriodAsset[] }) {
               </td>
               <td className="py-2 pr-3 text-right">{Number(a.sold_quantity) > 0 ? formatQty(a.sold_quantity) : "—"}</td>
               <td className="py-2 pr-3 text-right">
-                {pick(a.sold_average_brl ?? null, a.sold_average_usd ?? null)
-                  ? fmt(pick(a.sold_average_brl ?? null, a.sold_average_usd ?? null)!)
-                  : "—"}
+                {Number(a.sold_quantity) > 0 && pick(a.sold_brl, a.sold_usd ?? null) ? (
+                  <>
+                    <span className="font-medium">{fmt(pick(a.sold_brl, a.sold_usd ?? null)!)}</span>
+                    {pick(a.sold_average_brl ?? null, a.sold_average_usd ?? null) && (
+                      <span className="block text-xs text-zinc-500">
+                        a {fmt(pick(a.sold_average_brl ?? null, a.sold_average_usd ?? null)!)} cada
+                      </span>
+                    )}
+                  </>
+                ) : (
+                  "—"
+                )}
               </td>
               <td className="py-2 text-right">
-                {pick(a.difference_brl ?? null, a.difference_usd ?? null) ? (
-                  <Pnl value={pick(a.difference_brl ?? null, a.difference_usd ?? null)}
-                    pct={currency === "brl" ? a.difference_pct ?? null : null} />
+                {pick(a.profit_brl ?? null, a.profit_usd ?? null) ? (
+                  <>
+                    <Pnl value={pick(a.profit_brl ?? null, a.profit_usd ?? null)} pct={profitPct(a, currency)} />
+                    <span className="block text-xs text-zinc-500">
+                      custou {fmt(pick(a.sold_cost_brl ?? null, a.sold_cost_usd ?? null)!)}
+                    </span>
+                  </>
                 ) : (
                   "—"
                 )}
