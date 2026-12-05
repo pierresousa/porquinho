@@ -12,6 +12,7 @@ from app.modules.accounts.models import FinancialAccount
 from app.modules.accounts.visibility import account_filter, in_scope
 from app.modules.ask.parser import MONTH_LABEL, SYNONYMS, normalize, parse
 from app.modules.ask.brands import find_brand
+from app.modules.ask.topics import find_topic
 from app.modules.ask.fuzzy import close_brand, raw_norm, similar, text_matches
 from app.modules.ask.schemas import AskOut, AskRow
 from app.modules.categories.models import Category
@@ -97,6 +98,7 @@ async def ask(session: AsyncSession, ws: uuid.UUID, question: str, today: dt.dat
     category_ids: set[uuid.UUID] | None = None
     text_filter: str | None = None
     brand_filter = None
+    topic = None
     subject_label = None
 
     tag = None
@@ -111,6 +113,10 @@ async def ask(session: AsyncSession, ws: uuid.UUID, question: str, today: dt.dat
                           interpretation=[f"Etiqueta #{q.tag}"], suggestions=[f"#{t}" for t in sorted(known)][:8])
         subject_label = f"#{tag}"
         chips.append(f"Etiqueta {subject_label}")
+    elif q.subject and find_topic(q.subject) and not find_brand(q.subject):
+        topic = find_topic(q.subject)
+        subject_label = topic.name
+        chips.append(f"{topic.name}: {topic.includes}")
     elif q.subject:
         exact_brand = find_brand(q.subject)
         found = [] if exact_brand else match_categories(q.subject, categories, q.direction)
@@ -146,6 +152,8 @@ async def ask(session: AsyncSession, ws: uuid.UUID, question: str, today: dt.dat
         if category_ids is not None and t.category_id not in category_ids:
             return False
         if brand_filter is not None and not brand_filter.matches(raw_norm(t.description)):
+            return False
+        if topic is not None and (t.kind == "income" or not topic.matches(raw_norm(t.description))):
             return False
         return not (text_filter and not text_matches(text_filter, t.description))
 

@@ -44,24 +44,30 @@ async def test_answers_with_workspace_data(client, auth):
     await _tx(client, auth, acc, feb, "-70.00", "expense", "iFood *Pizzaria", category_id=cats["Restaurantes e delivery"])
     await _tx(client, auth, acc, feb, "-200.00", "expense", "Posto Shell", category_id=cats["Transporte"])
     await _tx(client, auth, acc, jan, "-90.00", "expense", "Auto Peças", category_id=cats["Transporte"])
+    await _tx(client, auth, acc, jan, "-300.00", "expense", "UBER *TRIP", category_id=cats["Transporte"])
     await _tx(client, auth, acc, jan, "5000.00", "income", "Salário", category_id=cats["Salário"])
 
     data = await _ask(client, auth, f"Quanto gastei com iFood em {year}?")
     assert "R$ 120,00" in data["answer"] and "2 lançamentos" in data["answer"]
     assert "Empresa iFood" in data["interpretation"]
 
+    # Carro não é o mesmo que Transporte: o Uber (R$ 300 em janeiro) não entra.
     data = await _ask(client, auth, f"Qual mês mais gastei com carro em {year}?")
-    assert "Transporte" in data["interpretation"][1]
+    assert data["interpretation"][1].startswith("Carro")
     assert f"fevereiro de {year}" in data["answer"] and "R$ 200,00" in data["answer"]
+    data = await _ask(client, auth, f"quanto gastei com gasolina em {year}")
+    assert "R$ 200,00" in data["answer"]
+    data = await _ask(client, auth, f"quanto gastei com transporte em {year}")
+    assert "R$ 590,00" in data["answer"]
 
     data = await _ask(client, auth, f"onde mais gastei em {year}")
-    assert data["details"][0]["label"] == "Transporte" and data["details"][0]["value"] == "290.00"
+    assert data["details"][0]["label"] == "Transporte" and data["details"][0]["value"] == "590.00"
 
     data = await _ask(client, auth, f"quanto sobrou em janeiro de {year}")
-    assert "R$ 4.860,00" in data["answer"]
+    assert "R$ 4.560,00" in data["answer"]
 
     data = await _ask(client, auth, f"qual foi minha maior compra em {year}")
-    assert "Posto Shell" in data["answer"]
+    assert "UBER *TRIP" in data["answer"]
 
     data = await _ask(client, auth, f"quanto ganhei de salário em {year}")
     assert "R$ 5.000,00" in data["answer"]
