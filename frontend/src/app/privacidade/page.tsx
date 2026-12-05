@@ -304,6 +304,12 @@ export default function PrivacyPage() {
           grupo. Os dados do seu espaço pessoal continuam só seus.
         </li>
         <li>
+          <strong>Contas que você compartilha:</strong> se você escolher mostrar uma conta pessoal num grupo, os membros
+          daquele grupo passam a ver e poder editar os lançamentos, o saldo e os dados dessa conta. Você pode parar de
+          compartilhar quando quiser. As contas de um grupo em que você é o titular aparecem também no seu Pessoal,
+          visível só para você.
+        </li>
+        <li>
           Numa <strong>divisão de despesas</strong>, os participantes veem só aquela divisão: nomes, despesas e
           pagamentos. Nunca seus extratos ou outros dados.
         </li>

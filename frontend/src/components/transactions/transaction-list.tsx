@@ -2,7 +2,18 @@
 
 import { formatBRL, formatDayHeader, formatShortDate } from "@/lib/format";
 import { KIND_LABEL } from "@/lib/labels";
+import { useAccounts } from "@/lib/queries";
 import type { Transaction } from "@/lib/types";
+
+/** Nome da conta + de onde ela vem, quando mora em outro espaço (ex.: "Nubank · Família"). */
+function useAccountLabel() {
+  const { data: accounts = [] } = useAccounts();
+  const origin = new Map(accounts.filter((a) => a.home).map((a) => [a.id, a.home!.name]));
+  return (t: Transaction) => {
+    const home = origin.get(t.account.id);
+    return home ? `${t.account.name} (${home})` : t.account.name;
+  };
+}
 
 function amountClass(t: Transaction) {
   if (t.kind === "transfer" || t.kind === "card_payment" || t.kind === "fund") return "text-zinc-500";
@@ -22,10 +33,10 @@ function Bubble({ t }: { t: Transaction }) {
   );
 }
 
-function Subtitle({ t, showAuthor }: { t: Transaction; showAuthor: boolean }) {
+function Subtitle({ t, showAuthor, account }: { t: Transaction; showAuthor: boolean; account: string }) {
   const parts = [
     t.category?.name ?? (t.kind === "income" || t.kind === "expense" ? "Sem categoria" : KIND_LABEL[t.kind]),
-    t.account.name,
+    account,
   ];
   if (t.installment_no && t.installment_total) parts.push(`${t.installment_no}/${t.installment_total}`);
   if (showAuthor && t.created_by) parts.push(`por ${t.created_by.name.split(" ")[0]}`);
@@ -45,6 +56,7 @@ export function TransactionList({
   showAuthor: boolean;
   onSelect: (t: Transaction) => void;
 }) {
+  const accountLabel = useAccountLabel();
   const byDay = new Map<string, Transaction[]>();
   for (const t of items) {
     const list = byDay.get(t.date) ?? [];
@@ -72,7 +84,7 @@ export function TransactionList({
                     <Bubble t={t} />
                     <span className="min-w-0 flex-1">
                       <span className="block truncate text-sm font-medium">{t.description}</span>
-                      <Subtitle t={t} showAuthor={showAuthor} />
+                      <Subtitle t={t} showAuthor={showAuthor} account={accountLabel(t)} />
                     </span>
                     <span className={`shrink-0 text-sm font-semibold ${amountClass(t)}`}>
                       {formatBRL(t.amount)}
@@ -144,7 +156,7 @@ export function TransactionList({
                     </span>
                   )}
                 </td>
-                <td className="px-4 py-3 text-zinc-600">{t.account.name}</td>
+                <td className="px-4 py-3 text-zinc-600">{accountLabel(t)}</td>
                 <td className={`px-4 py-3 text-right font-semibold ${amountClass(t)}`}>
                   {formatBRL(t.amount)}
                 </td>

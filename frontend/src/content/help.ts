@@ -419,9 +419,19 @@ export const HELP: HelpGroup[] = [
         quick: [
           "Crie um espaço (ex.: Letícia & Pierre) e convide quem divide as contas.",
           "Cada pessoa vê o espaço inteiro; seu espaço pessoal continua só seu.",
+          "As contas do grupo em que você é o titular aparecem também no seu Pessoal, com os ganhos e gastos.",
+          "Quer que uma conta pessoal apareça no grupo? Em Configurações → Contas, use \"Mostrar também em um grupo\".",
         ],
         details: [
-          { p: "Contas, lançamentos, metas e planejamento ficam no espaço onde foram criados. Indique o titular de cada conta para o painel mostrar quem ganhou e quem gastou." },
+          { p: "Contas, metas e planejamento ficam no espaço onde foram criados. Indique o titular de cada conta para o painel mostrar quem ganhou e quem gastou." },
+          { list: [
+            "Uma conta é uma só, mesmo aparecendo em vários lugares: os mesmos lançamentos e o mesmo saldo. Nada é copiado, então nada duplica.",
+            "Conta do grupo com você de titular: aparece no seu Pessoal e entra no seu painel, orçamentos, metas e Economia. Conta conjunta aparece só no Pessoal do titular, para não contar duas vezes.",
+            "Conta pessoal compartilhada: aparece nos grupos que você escolher (pode ser mais de um). Quem está no grupo vê tudo dela e pode categorizar, corrigir e apagar lançamentos; a mudança vale nos dois lugares.",
+            "Só o titular escolhe onde a conta aparece. Nome, tipo e titular só mudam no espaço onde a conta foi criada.",
+            "Saiu do grupo? As suas contas pessoais deixam de aparecer lá, e as contas que moram no grupo saem do seu Pessoal.",
+            "Caixinhas valem só para as contas do próprio espaço.",
+          ] },
         ],
       },
       {
