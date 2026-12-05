@@ -74,7 +74,7 @@ async def get_workspace_context(
         # Alterou algo no espaço: os cálculos guardados (patrimônio, ações, cripto) ficam velhos.
         from app.modules.viewcache import service as viewcache
 
-        await viewcache.invalidate(workspace.id)
+        await viewcache.invalidate(workspace.id, session)
     return WorkspaceContext(user=user, workspace=workspace, role=role)
 
 

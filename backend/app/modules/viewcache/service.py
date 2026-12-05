@@ -37,18 +37,27 @@ def _now() -> dt.datetime:
     return dt.datetime.now(dt.UTC)
 
 
-async def invalidate(workspace_id: uuid.UUID) -> None:
-    """Limpa os cálculos guardados do espaço e dos espaços ligados a ele por contas em comum."""
-    _invalidated[workspace_id] = _now()
-    try:
-        async with SessionLocal() as session:
-            from app.modules.accounts.visibility import linked_workspaces
+async def invalidate(workspace_id: uuid.UUID, session: AsyncSession | None = None) -> None:
+    """Limpa os cálculos guardados do espaço e dos espaços ligados a ele por contas em comum.
 
-            ids = {workspace_id} | await linked_workspaces(session, workspace_id)
-            for ws in ids:
-                _invalidated[ws] = _invalidated[workspace_id]
-            await session.execute(delete(CachedView).where(CachedView.workspace_id.in_(ids)))
-            await session.commit()
+    Com ``session`` (a da própria requisição), usa a mesma conexão: abrir uma segunda conexão
+    por requisição esgotava o pool quando chegavam vários lançamentos ao mesmo tempo.
+    """
+    _invalidated[workspace_id] = _now()
+    from app.modules.accounts.visibility import linked_workspaces
+
+    try:
+        if session is not None:
+            async with session.begin_nested():  # se falhar, não estraga a transação da requisição
+                ids = {workspace_id} | await linked_workspaces(session, workspace_id)
+                await session.execute(delete(CachedView).where(CachedView.workspace_id.in_(ids)))
+        else:
+            async with SessionLocal() as own:
+                ids = {workspace_id} | await linked_workspaces(own, workspace_id)
+                await own.execute(delete(CachedView).where(CachedView.workspace_id.in_(ids)))
+                await own.commit()
+        for ws in ids:
+            _invalidated[ws] = _invalidated[workspace_id]
     except Exception:  # pragma: no cover — cache nunca derruba a requisição
         logger.exception("Falha ao limpar cache de telas")
 
