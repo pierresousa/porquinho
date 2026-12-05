@@ -8,7 +8,8 @@ from decimal import Decimal
 from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.modules.accounts.visibility import in_scope
+from app.modules.accounts.models import FinancialAccount
+from app.modules.accounts.visibility import account_filter, in_scope
 from app.modules.ask.parser import MONTH_LABEL, SYNONYMS, normalize, parse
 from app.modules.ask.brands import find_brand
 from app.modules.ask.fuzzy import close_brand, raw_norm, similar, text_matches
@@ -56,7 +57,11 @@ def _months_in(start: dt.date, end: dt.date) -> int:
 
 async def _categories(session: AsyncSession, ws: uuid.UUID) -> list[Category]:
     return list(await session.scalars(
-        select(Category).where(or_(Category.workspace_id == ws, Category.workspace_id.is_(None)))
+        # Inclui categorias criadas no espaço de contas que aparecem aqui (ex.: conta do grupo no Pessoal).
+        select(Category).where(or_(
+            Category.workspace_id == ws, Category.workspace_id.is_(None),
+            Category.workspace_id.in_(select(FinancialAccount.workspace_id).where(account_filter(ws))),
+        ))
     ))
 
 

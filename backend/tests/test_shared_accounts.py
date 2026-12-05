@@ -113,3 +113,17 @@ async def test_leaving_group_hides_its_accounts_and_shares(client, auth):
     # A conta do grupo fica com o grupo; a pessoal some de lá.
     assert (await _txs(client, bia))["total"] == 1
     assert (await _txs(client, _in(auth, ws)))["total"] == 1
+
+
+async def test_group_category_works_from_owners_personal(client, auth):
+    """Categoria criada no grupo: dá para usar e perguntar pelo Pessoal, nas contas do grupo."""
+    ws = await _group(client, auth)
+    acc = await _account(client, _in(auth, ws), "Conta da casa da Ana")
+    cat = await client.post(f"{API}/categories", json={"name": "Pet da casa", "kind": "expense"},
+                            headers=_in(auth, ws))
+    assert cat.status_code == 201, cat.text
+    tx = await _expense(client, auth, acc, "-90.00", "Ração", "2026-11-12")
+    changed = await client.patch(f"{API}/transactions/{tx['id']}", json={"category_id": cat.json()["id"]},
+                                 headers=auth)
+    assert changed.status_code == 200, changed.text
+    assert changed.json()["category"]["name"] == "Pet da casa"

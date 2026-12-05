@@ -438,8 +438,14 @@ async def _linked_transaction(session: AsyncSession, user: User, loaded: Loaded,
         return None
     from app.modules.transactions.models import Transaction
 
+    from app.modules.accounts.visibility import is_visible
+
     t = await session.get(Transaction, transaction_id)
-    if t is None or t.deleted_at is not None or t.workspace_id not in loaded.my_workspaces:
+    if t is None or t.deleted_at is not None:
+        raise NotFound("Lançamento não encontrado.")
+    # Vale lançamento de qualquer conta que a pessoa enxerga (inclui contas compartilhadas com um grupo dela).
+    if t.workspace_id not in loaded.my_workspaces and not any(
+            [await is_visible(session, ws, t.account_id) for ws in loaded.my_workspaces]):
         raise NotFound("Lançamento não encontrado.")
     if any(e.transaction_id == transaction_id for e in loaded.expenses):
         raise Conflict("Esse lançamento já está nesta divisão.")
