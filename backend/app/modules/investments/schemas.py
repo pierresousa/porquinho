@@ -5,6 +5,8 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, Field, StringConstraints
 
+from app.modules.transactions.schemas import Ref
+
 
 class ReserveSettingsIn(BaseModel):
     target_months: Annotated[int, Field(ge=1, le=36)] = 6
@@ -113,3 +115,41 @@ class ReserveOut(BaseModel):
     goals: list[ReserveGoalOut] = []
 
 
+
+
+# ------------------------------------------------------------------ aplicações e resgates
+
+
+class FlowMonth(BaseModel):
+    month: str  # aaaa-mm
+    applied: Decimal  # aplicações (saiu da conta para investir)
+    redeemed: Decimal  # resgates (voltou para a conta)
+    rebalanced_out: Decimal
+    rebalanced_in: Decimal
+    net: Decimal  # aplicado − resgatado (+ rebalanceamento líquido)
+
+
+class FlowsOut(BaseModel):
+    months: list[FlowMonth]
+    applied: Decimal
+    redeemed: Decimal
+    net: Decimal
+    candidates: int  # lançamentos antigos que parecem aplicação/resgate
+
+
+class FlowCandidate(BaseModel):
+    id: uuid.UUID
+    date: dt.date
+    description: str
+    amount: Decimal
+    kind: str  # como está hoje: transfer | expense | income
+    account: Ref
+    action: str  # como vai ficar: application | redemption
+
+
+class ConvertIn(BaseModel):
+    ids: list[uuid.UUID] = Field(min_length=1, max_length=500)
+
+
+class ConvertOut(BaseModel):
+    converted: int

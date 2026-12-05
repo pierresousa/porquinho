@@ -3,6 +3,7 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 
+import { InvestmentFlowsCard } from "@/components/investments/flows-card";
 import { Alert, Button, Card, Field, SecondaryButton, SelectField } from "@/components/ui";
 import { ApiError, api } from "@/lib/api";
 import { formatAmountInput, formatBRL, formatCompactBRL, formatMonthShort, formatShortDate, parseAmount } from "@/lib/format";
@@ -326,6 +327,7 @@ export function WealthPanel() {
           </div>
         )}
       </Card>
+      <InvestmentFlowsCard />
       <GoodsCard goods={data.goods} />
     </div>
   );

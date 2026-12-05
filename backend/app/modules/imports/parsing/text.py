@@ -94,6 +94,16 @@ def add_months(day: dt.date, months: int) -> dt.date:
     raise ValueError("data inválida")
 
 
+INVESTMENT_RE = re.compile(
+    r"\b(aplicacao|aplicacoes|aplic aut|aplic|resgate|resgates|resgatad[oa]|guardad[oa]|guardou|rdb|cdb|"
+    r"lci|lca|tesouro|poupanca|caixinha|investimento|investimentos)\b")
+
+
+def looks_like_investment(text: str) -> bool:
+    """Descrição de aplicação ou resgate (CDB, RDB, Tesouro, "dinheiro guardado"…)."""
+    return bool(INVESTMENT_RE.search(normalize(text)))
+
+
 def checking_kind(description: str, amount: Decimal) -> str:
     """Tipo de um lançamento de conta corrente a partir da descrição e do sinal."""
     n = normalize(description)
@@ -101,8 +111,7 @@ def checking_kind(description: str, amount: Decimal) -> str:
             or re.search(r"\b(pagto|pgto|pag|pagamento) (de )?(cartao|fat)\b", n)):
         return "card_payment"
     # Aplicação, resgate, "dinheiro guardado/resgatado": investimento (fora dos totais do mês).
-    if re.search(r"\b(aplicacao|aplicacoes|aplic aut|aplic|resgate|resgates|resgatad[oa]|guardad[oa]|guardou|rdb|cdb|"
-                 r"lci|lca|tesouro|poupanca|caixinha|investimento|investimentos)\b", n):
+    if INVESTMENT_RE.search(n):
         return "investment"
     if amount > 0 and re.search(r"\b(estorno|devolucao|reembolso)\b", n):
         return "refund"
