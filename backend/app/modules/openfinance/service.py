@@ -14,7 +14,7 @@ import hashlib
 import uuid
 from decimal import Decimal, InvalidOperation
 
-from sqlalchemy import delete, select
+from sqlalchemy import delete, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.deps import WorkspaceContext
@@ -27,6 +27,7 @@ from app.modules.categorization.engine import RuleBook
 from app.modules.imports import service as imports
 from app.modules.imports.parsing.enrich import enrich
 from app.modules.imports.parsing.types import ParsedStatement
+from app.modules.imports.models import ImportBatch
 from app.modules.imports.schemas import ImportCommitIn, ImportItem
 from app.modules.openfinance import convert, vault
 from app.modules.openfinance.client import Pluggy, PluggyError
@@ -44,6 +45,8 @@ from app.modules.transactions.models import Transaction
 from app.modules.transactions.schemas import Ref
 from app.shared.errors import Conflict, InvalidInput, NotFound, TooManyRequests
 
+MATCH_DAYS = 3  # o mesmo lançamento pode vir com data de compra (extrato) ou de lançamento (Open Finance)
+INSTALLMENT_MATCH_DAYS = 45  # parcela: o extrato pode trazer a data da compra original
 FIRST_SYNC_DAYS = 90  # primeira vez: os últimos 3 meses
 OVERLAP_DAYS = 10  # depois: volta alguns dias, porque o banco às vezes lança com atraso
 MANUAL_COOLDOWN = dt.timedelta(minutes=2)
@@ -281,6 +284,84 @@ def _decimal(value: object) -> Decimal | None:
         return None
 
 
+def _same(a_amount: Decimal, a_date: dt.date, a_no: int | None, a_total: int | None, b: Transaction) -> int | None:
+    """Distância em dias se ``b`` parece o mesmo lançamento; None se não parece."""
+    if b.amount != a_amount:
+        return None
+    gap = abs((b.date - a_date).days)
+    if a_total and b.installment_total:
+        if (a_no, a_total) != (b.installment_no, b.installment_total):
+            return None
+        return gap if gap <= INSTALLMENT_MATCH_DAYS else None
+    return gap if gap <= MATCH_DAYS else None
+
+
+def _take(pool: list[Transaction], amount: Decimal, day: dt.date, no: int | None,
+          total: int | None) -> Transaction | None:
+    """Tira do ``pool`` o lançamento mais próximo que pareça o mesmo (casamento um a um)."""
+    best: tuple[int, Transaction] | None = None
+    for t in pool:
+        gap = _same(amount, day, no, total, t)
+        if gap is not None and (best is None or gap < best[0]):
+            best = (gap, t)
+    if best is None:
+        return None
+    pool.remove(best[1])
+    return best[1]
+
+
+def _not_pluggy():
+    """Lançamentos que não vieram do Open Finance (extratos importados ou lançados à mão)."""
+    pluggy_batches = select(ImportBatch.id).where(ImportBatch.file_format == "pluggy")
+    return or_(Transaction.import_batch_id.is_(None), Transaction.import_batch_id.not_in(pluggy_batches))
+
+
+async def _others(session: AsyncSession, account_id: uuid.UUID, start: dt.date, end: dt.date) -> list[Transaction]:
+    return list(await session.scalars(
+        select(Transaction).where(
+            Transaction.account_id == account_id, Transaction.deleted_at.is_(None),
+            Transaction.split_parent_id.is_(None), _not_pluggy(),
+            Transaction.date >= start - dt.timedelta(days=INSTALLMENT_MATCH_DAYS),
+            Transaction.date <= end + dt.timedelta(days=INSTALLMENT_MATCH_DAYS),
+        ).order_by(Transaction.date)
+    ))
+
+
+async def reconcile(session: AsyncSession, account_id: uuid.UUID) -> int:
+    """Apaga (soft delete) lançamentos do Open Finance que repetem um do extrato ou lançado à mão.
+
+    Fica o do extrato: costuma ter a data da compra e as categorias que a pessoa já revisou.
+    O apagado guarda o id do Pluggy, então não volta nas próximas sincronizações.
+    """
+    pluggy_batches = select(ImportBatch.id).where(ImportBatch.file_format == "pluggy")
+    mine = list(await session.scalars(
+        select(Transaction).where(
+            Transaction.account_id == account_id, Transaction.deleted_at.is_(None),
+            Transaction.split_parent_id.is_(None), Transaction.import_batch_id.in_(pluggy_batches),
+        ).order_by(Transaction.date)
+    ))
+    if not mine:
+        return 0
+    has_parts = set(await session.scalars(
+        select(Transaction.split_parent_id).where(Transaction.split_parent_id.in_([t.id for t in mine]),
+                                                  Transaction.deleted_at.is_(None))))
+    pool = await _others(session, account_id, min(t.date for t in mine), max(t.date for t in mine))
+    now = dt.datetime.now(dt.UTC)
+    removed = 0
+    for t in mine:
+        if t.id in has_parts:
+            continue
+        twin = _take(pool, t.amount, t.date, t.installment_no, t.installment_total)
+        if twin is not None:
+            if twin.category_id is None and t.category_id is not None and twin.kind == t.kind:
+                twin.category_id = t.category_id  # não perde a categoria escolhida
+            t.deleted_at = now
+            removed += 1
+    if removed:
+        await session.flush()
+    return removed
+
+
 async def _sync_account(session: AsyncSession, ctx: WorkspaceContext, pluggy: Pluggy, link: PluggyAccount,
                         account: FinancialAccount, raw_account: dict | None, holder: str | None,
                         book: RuleBook) -> int:
@@ -301,10 +382,22 @@ async def _sync_account(session: AsyncSession, ctx: WorkspaceContext, pluggy: Pl
             Transaction.workspace_id == ctx.workspace.id, Transaction.account_id == account.id,
             Transaction.external_id.in_(ids))) if e}
     active = await imports._active_hashes(session, ctx.workspace.id, hashes)
+    # O mesmo lançamento já pode existir vindo do extrato (ou lançado à mão) com 1–3 dias de
+    # diferença: o extrato usa a data da compra; o Open Finance, às vezes, a do lançamento.
+    pool = await _others(session, account.id, start, today) if txs else []
+    by_hash = {t.dedup_hash: t for t in pool if t.dedup_hash}
+    for h in active:
+        if h in by_hash:
+            pool.remove(by_hash[h])
 
     items: list[ImportItem] = []
     for tx, h in zip(txs, hashes, strict=True):
         if h in active or (tx.external_id and tx.external_id in seen):
+            continue
+        twin = _take(pool, tx.amount, tx.date, tx.installment_no, tx.installment_total)
+        if twin is not None:
+            if twin.external_id is None and tx.external_id:
+                twin.external_id = tx.external_id  # da próxima vez, reconhece pelo id
             continue
         suggestion = categorization.suggest(book, tx.description, tx.kind, tx.category_hint) \
             if tx.kind in CATEGORIZED else None
@@ -338,6 +431,7 @@ async def _sync_account(session: AsyncSession, ctx: WorkspaceContext, pluggy: Pl
             limit = _decimal((raw_account.get("creditData") or {}).get("creditLimit"))
             if limit is not None and limit > 0:
                 account.card_limit = limit
+    await reconcile(session, account.id)
     link.synced_until = today
     link.last_imported = len(items)
     await session.flush()

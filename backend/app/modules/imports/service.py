@@ -370,6 +370,12 @@ async def commit(
             )
     await session.flush()
 
+    if payload.file_format != "pluggy":
+        # Extrato importado depois do Open Finance: o do extrato fica, o repetido do Open Finance sai.
+        from app.modules.openfinance.service import reconcile
+
+        await reconcile(session, account.id)
+
     return ImportCommitOut(batch_id=batch.id, imported=len(to_insert), skipped=batch.rows_skipped)
 
 
