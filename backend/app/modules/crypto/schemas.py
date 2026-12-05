@@ -133,10 +133,33 @@ class CryptoSaleOut(BaseModel):
     date: dt.datetime
     asset: str
     quantity: Decimal
-    proceeds: Decimal | None
+    proceeds: Decimal | None  # recebido (informado) ou valor de mercado do dia
     cost: Decimal | None
     gain: Decimal | None
     counterparty: str | None
+    informed: bool = False
+    sale_price_brl: Decimal | None = None  # preço de venda por unidade
+    cost_price_brl: Decimal | None = None  # custo médio por unidade da parte vendida
+
+
+class RealizedAsset(BaseModel):
+    """Vendas de um ativo: preço médio de venda, custo médio e lucro realizado."""
+
+    asset: str
+    sales: int
+    quantity: Decimal
+    average_sale_brl: Decimal | None
+    average_cost_brl: Decimal | None
+    proceeds_brl: Decimal | None
+    cost_brl: Decimal | None
+    gain_brl: Decimal | None
+    gain_pct: Decimal | None
+    complete: bool  # todas as vendas têm valor e custo
+    last_sale: dt.date
+
+
+class ProceedsIn(BaseModel):
+    proceeds_brl: Decimal | None = Field(default=None, gt=0, max_digits=16, decimal_places=2)
 
 
 class NotSaleIn(BaseModel):
@@ -160,6 +183,7 @@ class PortfolioOut(BaseModel):
     warnings: list[CryptoWarning] = []
     tax_months: list[CryptoTaxMonth] = []
     sales: list[CryptoSaleOut] = Field(default_factory=list, exclude=True)  # para /crypto/sales
+    realized: list[RealizedAsset] = []  # lucro realizado por ativo (vendas)
 
 
 class AddressIn(BaseModel):
@@ -245,6 +269,8 @@ class BtcAnalysisOut(BaseModel):
     markers: list[ChartMarker]
     disclaimer: str
     source: str
+    live: bool = False  # o último ponto é a cotação de agora (não o fechamento)
+    updated_at: dt.datetime | None = None
 
 
 class EntryOut(BaseModel):

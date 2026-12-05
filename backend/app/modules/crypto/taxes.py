@@ -38,9 +38,10 @@ class Sale:
     when: dt.datetime
     asset: str
     quantity: Decimal
-    proceeds: Decimal | None  # valor de mercado em R$ no dia
+    proceeds: Decimal | None  # valor recebido em R$ (informado) ou o valor de mercado do dia
     cost: Decimal | None  # custo médio da parte vendida
     counterparty: str | None
+    informed: bool = False  # a pessoa informou quanto recebeu
 
     @property
     def gain(self) -> Decimal | None:

@@ -45,6 +45,7 @@ from app.modules.crypto.schemas import (
     SavedPeriodIn,
     SavedPeriodOut,
     PortfolioOut,
+    RealizedAsset,
     SyncOut,
     WalletBalance,
     WalletIn,
@@ -459,10 +460,11 @@ async def portfolio(
                 s["usd"] -= s["usd"] * ratio
                 s["brl"] -= s["brl"] * ratio
             if m.direction == "out" and not m.not_sale:
+                market = m.quantity * m.price_brl if m.price_brl is not None else None
                 sales.append(taxes.Sale(
                     movement_id=m.id, when=m.occurred_at, asset=m.asset, quantity=m.quantity,
-                    proceeds=m.quantity * m.price_brl if m.price_brl is not None else None, cost=cost_out,
-                    counterparty=m.counterparty,
+                    proceeds=m.proceeds_brl if m.proceeds_brl is not None else market, cost=cost_out,
+                    counterparty=m.counterparty, informed=m.proceeds_brl is not None,
                 ))
             s["qty"] -= m.quantity
             if s["qty"] < 0:  # histórico incompleto
@@ -586,9 +588,8 @@ async def portfolio(
         saved_periods=saved_periods,
         warnings=sorted(warnings, key=lambda w: w.date, reverse=True)[:50],
         tax_months=[CryptoTaxMonth(**vars(t)) for t in taxes.months(sales)],
-        sales=[CryptoSaleOut(movement_id=x.movement_id, date=x.when, asset=x.asset, quantity=x.quantity,
-                             proceeds=_round(x.proceeds), cost=_round(x.cost), gain=_round(x.gain),
-                             counterparty=x.counterparty) for x in sales],
+        sales=[_sale_out(x) for x in sales],
+        realized=_realized(sales),
     )
 
 
@@ -671,6 +672,56 @@ async def add_address(session: AsyncSession, workspace_id: uuid.UUID, user_id: u
     await session.flush()
     out = AddressOut(address=address, checks=checks, added=[w.chain for w in created], sync_errors={}, new_movements=0)
     return out, created
+
+
+def _unit(total: Decimal | None, qty: Decimal) -> Decimal | None:
+    return _round(total / qty) if total is not None and qty > 0 else None
+
+
+def _sale_out(x: taxes.Sale) -> CryptoSaleOut:
+    return CryptoSaleOut(
+        movement_id=x.movement_id, date=x.when, asset=x.asset, quantity=x.quantity,
+        proceeds=_round(x.proceeds), cost=_round(x.cost), gain=_round(x.gain), counterparty=x.counterparty,
+        informed=x.informed, sale_price_brl=_unit(x.proceeds, x.quantity), cost_price_brl=_unit(x.cost, x.quantity),
+    )
+
+
+def _realized(sales: list[taxes.Sale]) -> list[RealizedAsset]:
+    """Lucro realizado por ativo: preço médio de venda × custo médio da parte vendida."""
+    by_asset: dict[str, list[taxes.Sale]] = defaultdict(list)
+    for x in sales:
+        by_asset[x.asset].append(x)
+    out = []
+    for asset, items in by_asset.items():
+        qty = sum((x.quantity for x in items), ZERO)
+        known = [x for x in items if x.proceeds is not None and x.cost is not None]
+        k_qty = sum((x.quantity for x in known), ZERO)
+        proceeds = sum((x.proceeds for x in known), ZERO)  # type: ignore[misc]
+        cost = sum((x.cost for x in known), ZERO)  # type: ignore[misc]
+        out.append(RealizedAsset(
+            asset=asset, sales=len(items), quantity=_clean(qty),
+            average_sale_brl=_unit(proceeds, k_qty) if known else None,
+            average_cost_brl=_unit(cost, k_qty) if known else None,
+            proceeds_brl=_round(proceeds) if known else None, cost_brl=_round(cost) if known else None,
+            gain_brl=_round(proceeds - cost) if known else None,
+            gain_pct=((proceeds - cost) / cost).quantize(Decimal("0.0001")) if known and cost else None,
+            complete=len(known) == len(items), last_sale=max(x.when for x in items).date(),
+        ))
+    out.sort(key=lambda r: r.last_sale, reverse=True)
+    return out
+
+
+async def set_proceeds(session: AsyncSession, workspace_id: uuid.UUID, movement_id: uuid.UUID,
+                       value: Decimal | None) -> None:
+    """Quanto a pessoa recebeu na venda (R$). ``None`` volta para o valor de mercado do dia."""
+    m = await session.scalar(
+        select(CryptoMovement).join(CryptoWallet, CryptoWallet.id == CryptoMovement.wallet_id)
+        .where(CryptoMovement.id == movement_id, CryptoWallet.workspace_id == workspace_id)
+    )
+    if m is None or m.direction != "out":
+        raise NotFound("Saída não encontrada.")
+    m.proceeds_brl = value
+    await session.flush()
 
 
 async def set_not_sale(session: AsyncSession, workspace_id: uuid.UUID, movement_id: uuid.UUID, value: bool) -> None:

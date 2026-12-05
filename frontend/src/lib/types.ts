@@ -471,6 +471,7 @@ export interface CryptoWarning {
 
 export interface CryptoPortfolio {
   cached_at?: string | null;
+  realized?: CryptoRealized[];
   assets: CryptoAsset[];
   other_tokens: number;
   wallets: CryptoWallet[];
@@ -508,6 +509,24 @@ export interface CryptoSale {
   cost: string | null;
   gain: string | null;
   counterparty: string | null;
+  informed?: boolean;
+  sale_price_brl?: string | null;
+  cost_price_brl?: string | null;
+}
+
+/** Vendas de um ativo: preço médio de venda × custo médio, e o lucro realizado. */
+export interface CryptoRealized {
+  asset: string;
+  sales: number;
+  quantity: string;
+  average_sale_brl: string | null;
+  average_cost_brl: string | null;
+  proceeds_brl: string | null;
+  cost_brl: string | null;
+  gain_brl: string | null;
+  gain_pct: string | null;
+  complete: boolean;
+  last_sale: string;
 }
 
 export interface AddressResult {
@@ -525,6 +544,8 @@ export interface SyncResult {
 }
 
 export interface BtcAnalysis {
+  live?: boolean;
+  updated_at?: string | null;
   currency: "USD" | "BRL";
   range: string;
   as_of: string;

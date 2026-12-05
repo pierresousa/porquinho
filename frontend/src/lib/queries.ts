@@ -127,12 +127,12 @@ export function useUpdateCardSettings() {
   });
 }
 
-export function useCryptoSales(month: string | null) {
+export function useCryptoSales(month: string | null, asset: string | null = null) {
   const ws = useWorkspaceKey();
   return useQuery({
-    queryKey: ["crypto", ws, "portfolio", "sales", month],
-    queryFn: () => api<CryptoSale[]>(`/crypto/sales${toQuery({ month: month ?? "" })}`),
-    enabled: !!month,
+    queryKey: ["crypto", ws, "portfolio", "sales", month, asset],
+    queryFn: () => api<CryptoSale[]>(`/crypto/sales${toQuery({ month: month ?? undefined, asset: asset ?? undefined })}`),
+    enabled: !!month || !!asset,
   });
 }
 
@@ -142,6 +142,19 @@ export function useSetNotSale() {
   return useMutation({
     mutationFn: ({ id, not_sale }: { id: string; not_sale: boolean }) =>
       api<void>(`/crypto/movements/${id}/not-sale`, { method: "PUT", json: { not_sale } }),
+    onSuccess: () => {
+      for (const key of ["crypto", "tax-report"]) qc.invalidateQueries({ queryKey: [key, ws] });
+    },
+  });
+}
+
+/** Quanto recebeu de verdade numa venda de cripto (null = valor de mercado do dia). */
+export function useSetSaleProceeds() {
+  const ws = useWorkspaceKey();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, proceeds_brl }: { id: string; proceeds_brl: string | null }) =>
+      api<void>(`/crypto/sales/${id}/proceeds`, { method: "PUT", json: { proceeds_brl } }),
     onSuccess: () => {
       for (const key of ["crypto", "tax-report"]) qc.invalidateQueries({ queryKey: [key, ws] });
     },

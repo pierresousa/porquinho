@@ -45,6 +45,11 @@ def fake_internet(monkeypatch):
     monkeypatch.setattr(crypto_http, "client_factory", lambda: httpx.AsyncClient(transport=httpx.MockTransport(handler)))
     monkeypatch.setattr(pricing, "THROTTLE_SECONDS", 0)
 
+    async def no_live(session, currency):
+        return None
+
+    monkeypatch.setattr(analysis, "live_price", no_live)  # cotação de agora: testada à parte
+
 
 # ------------------------------------------------------------------ unidade
 
@@ -103,6 +108,19 @@ async def test_btc_analysis_endpoint(client, auth):
                             headers=auth)).json()
     assert brl["currency"] == "BRL"
     assert brl["price"] == pytest.approx(data["price"] * 5, rel=1e-3)
+
+
+async def test_btc_analysis_uses_price_of_now(client, auth, monkeypatch):
+    async def live(session, currency):
+        return 123456.0 if currency == "usd" else 600000.0
+
+    monkeypatch.setattr(analysis, "live_price", live)
+    data = (await client.get(f"{API}/crypto/analysis/btc", params={"range": "1y"}, headers=auth)).json()
+    assert data["live"] is True and data["price"] == 123456.0
+    assert data["as_of"] == dt.date.today().isoformat() and data["updated_at"]
+    brl = (await client.get(f"{API}/crypto/analysis/btc", params={"range": "1y", "currency": "brl"},
+                            headers=auth)).json()
+    assert brl["price"] == 600000.0
 
 
 async def test_btc_analysis_requires_login(client):

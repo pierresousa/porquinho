@@ -68,6 +68,8 @@ class CryptoMovement(UUIDPkMixin, Base):
     cost_usd: Mapped[Decimal | None] = mapped_column(Numeric(18, 2))
     # Saída que não foi venda (ex.: envio para a própria conta na corretora): fica fora do IR.
     not_sale: Mapped[bool] = mapped_column(Boolean, default=False, server_default=text("false"))
+    # Venda: quanto a pessoa recebeu de verdade (R$), no lugar do valor de mercado do dia.
+    proceeds_brl: Mapped[Decimal | None] = mapped_column(Numeric(18, 2))
 
 
 class MarketPrice(Base):
