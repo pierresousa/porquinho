@@ -162,6 +162,19 @@ export default function ReviewPage() {
             )}
           </Step>
 
+          {(data.open_finance ?? []).length > 0 && (
+            <Step done={false} title="Open Finance">
+              <ul className="space-y-2 text-sm">
+                {(data.open_finance ?? []).map((text) => (
+                  <li key={text} className="flex items-baseline justify-between gap-3">
+                    <span>{text}</span>
+                    <Link href="/importar/open-finance" className="shrink-0 font-medium text-brand-600">Resolver</Link>
+                  </li>
+                ))}
+              </ul>
+            </Step>
+          )}
+
           {(data.envelopes ?? []).length > 0 && (
             <Step done={false} title="Caixinhas para guardar">
               <ul className="space-y-2 text-sm">

@@ -10,6 +10,7 @@ from app.modules.openfinance.schemas import (
     CredentialsIn,
     ItemIn,
     OpenFinanceOut,
+    SecretExpiryIn,
     SyncOut,
 )
 
@@ -24,7 +25,15 @@ async def overview(ctx: CurrentWorkspace, session: DbSession) -> OpenFinanceOut:
 @router.put("/credentials", response_model=OpenFinanceOut,
             summary="Salvar Client ID e Secret (validados no Pluggy e guardados cifrados)")
 async def save_credentials(payload: CredentialsIn, ctx: CurrentWorkspace, session: DbSession) -> OpenFinanceOut:
-    await service.save_credentials(session, ctx, payload.client_id, payload.client_secret)
+    await service.save_credentials(session, ctx, payload.client_id, payload.client_secret, payload.secret_expires_on)
+    await session.commit()
+    return await service.overview(session, ctx)
+
+
+@router.put("/secret-expiry", response_model=OpenFinanceOut,
+            summary="Informar até quando o Client Secret vale (como aparece no painel do Pluggy)")
+async def secret_expiry(payload: SecretExpiryIn, ctx: CurrentWorkspace, session: DbSession) -> OpenFinanceOut:
+    await service.set_secret_expiry(session, ctx, payload.secret_expires_on)
     await session.commit()
     return await service.overview(session, ctx)
 

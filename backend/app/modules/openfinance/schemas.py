@@ -17,6 +17,20 @@ ItemId = Annotated[str, StringConstraints(strip_whitespace=True, min_length=8, m
 class CredentialsIn(BaseModel):
     client_id: ClientId
     client_secret: ClientSecret
+    secret_expires_on: dt.date | None = None  # "Válido até" do painel do Pluggy
+
+
+class SecretExpiryIn(BaseModel):
+    secret_expires_on: dt.date
+
+
+class OpenFinanceNotice(BaseModel):
+    """Aviso de algo que vai parar (ou parou) de funcionar."""
+
+    key: str  # estável, para não repetir notificação
+    level: str  # soon | expired
+    text: str
+    due: dt.date | None
 
 
 class ItemIn(BaseModel):
@@ -57,12 +71,15 @@ class PluggyAccountOut(BaseModel):
 
 class ConnectionOut(BaseModel):
     client_id_hint: str
+    secret_expires_on: dt.date | None = None
+    secret_expiry_estimated: bool = True
     status: str
     last_error: str | None
     last_sync_at: dt.datetime | None
     synced_today: bool
     items: list[ItemOut]
     accounts: list[PluggyAccountOut]
+    notices: list[OpenFinanceNotice] = []
 
 
 class OpenFinanceOut(BaseModel):

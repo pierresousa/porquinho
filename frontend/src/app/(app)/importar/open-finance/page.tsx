@@ -16,6 +16,7 @@ import {
   useOpenFinance,
   useRemoveOpenFinanceItem,
   useSaveOpenFinanceCredentials,
+  useSetSecretExpiry,
   useSyncOpenFinance,
 } from "@/lib/queries";
 import type { OpenFinance, OpenFinanceAccount } from "@/lib/types";
@@ -40,10 +41,11 @@ function CredentialsForm({ onDone }: { onDone?: () => void }) {
   const save = useSaveOpenFinanceCredentials();
   const [clientId, setClientId] = useState("");
   const [secret, setSecret] = useState("");
+  const [expires, setExpires] = useState("");
 
   function submit(e: FormEvent) {
     e.preventDefault();
-    save.mutate({ client_id: clientId.trim(), client_secret: secret.trim() }, {
+    save.mutate({ client_id: clientId.trim(), client_secret: secret.trim(), secret_expires_on: expires || null }, {
       onSuccess: () => {
         setSecret("");
         setClientId("");
@@ -59,6 +61,9 @@ function CredentialsForm({ onDone }: { onDone?: () => void }) {
       <Field id="of-secret" label="Client Secret" type="password" value={secret}
              onChange={(e) => setSecret(e.target.value)} required spellCheck={false} autoComplete="new-password"
              hint="Conferimos no Pluggy antes de guardar. Depois de salvo, ele não aparece mais em lugar nenhum." />
+      <Field id="of-expires" label="Secret válido até (opcional)" type="date" value={expires}
+             onChange={(e) => setExpires(e.target.value)}
+             hint="Aparece embaixo do Client Secret no painel do Pluggy. Com ela, avisamos 15 dias antes de vencer." />
       {save.isError && <Alert>{message(save.error, "Não foi possível salvar.")}</Alert>}
       <Button type="submit" loading={save.isPending}>Salvar credencial</Button>
     </form>
@@ -137,6 +142,36 @@ function AccountRow({ link }: { link: OpenFinanceAccount }) {
   );
 }
 
+/** Até quando o Client Secret vale; dá para corrigir com a data do painel do Pluggy. */
+function SecretExpiry({ data }: { data: NonNullable<OpenFinance["connection"]> }) {
+  const setExpiry = useSetSecretExpiry();
+  const [editing, setEditing] = useState(false);
+  const [value, setValue] = useState(data.secret_expires_on ?? "");
+  if (!data.secret_expires_on && !editing) return null;
+  return editing ? (
+    <form
+      className="mt-2 flex flex-wrap items-end gap-2"
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (value) setExpiry.mutate(value, { onSuccess: () => setEditing(false) });
+      }}
+    >
+      <Field id="of-expiry-edit" label="Secret válido até (painel do Pluggy)" type="date" value={value}
+             onChange={(e) => setValue(e.target.value)} required />
+      <Button type="submit" loading={setExpiry.isPending}>Salvar</Button>
+      <SecondaryButton type="button" onClick={() => setEditing(false)}>Cancelar</SecondaryButton>
+    </form>
+  ) : (
+    <p className="mt-1 text-sm text-zinc-600">
+      Secret válido até <strong>{formatShortDate(data.secret_expires_on!)}</strong>
+      {data.secret_expiry_estimated ? " (estimado)" : ""}.{" "}
+      <button type="button" className="font-medium text-brand-600" onClick={() => setEditing(true)}>
+        {data.secret_expiry_estimated ? "Informar a data do painel" : "Corrigir"}
+      </button>
+    </p>
+  );
+}
+
 function Connected({ data }: { data: NonNullable<OpenFinance["connection"]> }) {
   const [changing, setChanging] = useState(false);
   const [confirming, setConfirming] = useState(false);
@@ -188,11 +223,18 @@ function Connected({ data }: { data: NonNullable<OpenFinance["connection"]> }) {
 
   return (
     <div className="grid gap-4">
+      {(data.notices ?? []).map((n) => (
+        <div key={n.key} role="alert"
+          className={`rounded-2xl px-4 py-3 text-sm ${n.level === "expired" ? "bg-rose-50 text-rose-800" : "bg-amber-50 text-amber-900"}`}>
+          {n.text}
+        </div>
+      ))}
       <Card>
         <h2 className="font-semibold text-zinc-900">1. Sua credencial do Pluggy</h2>
         <p className="mt-1 text-sm text-zinc-600">
           Client ID terminado em <strong className="font-mono">{data.client_id_hint}</strong>, guardado cifrado.
         </p>
+        <SecretExpiry data={data} />
         {broken && <div className="mt-3"><Alert>{data.last_error}</Alert></div>}
         <div className="mt-3 flex flex-wrap gap-2">
           <SecondaryButton onClick={() => setChanging((v) => !v)}>{changing ? "Cancelar" : "Trocar credencial"}</SecondaryButton>

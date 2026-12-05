@@ -103,7 +103,7 @@ export const HELP: HelpGroup[] = [
             "Cada sincronização aparece em Importações recentes e pode ser desfeita. Um lançamento que você apagar não volta nas próximas sincronizações.",
             "Na primeira vez, vêm os últimos 3 meses. Depois, só o que é novo.",
             "Contas correntes guardam o saldo informado pelo banco; cartões atualizam o limite.",
-            "O Client Secret do Pluggy vence em 180 dias. Quando vencer, o Porquinho avisa: gere outro no painel e salve aqui.",
+            "O Client Secret do Pluggy vence em 180 dias e a autorização do banco, em 1 ano. O Porquinho avisa 15 e 3 dias antes (notificação, Revisão do mês e na tela do Open Finance). Informe a data “válido até” do painel do Pluggy para o aviso ser exato; sem ela, contamos 180 dias a partir de quando você salvou.",
           ] },
           { tip: "Crie uma aplicação no Pluggy só para o Porquinho. Se um dia quiser cortar o acesso por lá, basta gerar um Secret novo." },
         ],

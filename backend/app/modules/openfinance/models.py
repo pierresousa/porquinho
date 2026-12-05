@@ -1,7 +1,7 @@
 import datetime as dt
 import uuid
 
-from sqlalchemy import Date, DateTime, ForeignKey, String, Text, UniqueConstraint, false, func
+from sqlalchemy import Date, DateTime, ForeignKey, String, Text, UniqueConstraint, false, func, true
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.core.db import Base
@@ -22,6 +22,9 @@ class PluggyConnection(UUIDPkMixin, Base):
     user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
     credentials: Mapped[str] = mapped_column(Text)
     client_id_hint: Mapped[str] = mapped_column(String(8))
+    # Validade do Client Secret (o painel do Pluggy mostra). Sem a informação, estimamos 180 dias.
+    secret_expires_on: Mapped[dt.date | None] = mapped_column(Date)
+    secret_expiry_estimated: Mapped[bool] = mapped_column(default=True, server_default=true())
     status: Mapped[str] = mapped_column(String(20), default="ok", server_default="ok")  # ok | expired | invalid | error
     last_error: Mapped[str | None] = mapped_column(String(300))
     last_sync_at: Mapped[dt.datetime | None] = mapped_column(DateTime(timezone=True))
