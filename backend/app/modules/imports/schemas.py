@@ -16,7 +16,7 @@ from app.modules.transactions.schemas import (
 
 Sha256 = Annotated[str, StringConstraints(pattern=r"^[0-9a-f]{64}$")]
 StatementKind = Literal["checking", "credit_card"]
-FileFormat = Literal["csv", "ofx", "pdf"]
+FileFormat = Literal["csv", "ofx", "pdf", "pluggy"]  # pluggy = sincronização do Open Finance
 ItemStatus = Literal["new", "duplicate", "possible_duplicate"]
 
 

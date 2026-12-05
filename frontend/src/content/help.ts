@@ -69,7 +69,7 @@ export const HELP: HelpGroup[] = [
         quick: [
           "Escolha a conta, envie o arquivo do banco e revise a lista antes de confirmar.",
           "Aceita Nubank, Itaú e Inter (PDF/CSV), fatura do C6 (CSV) e OFX de qualquer banco.",
-          "O arquivo não é guardado: só os lançamentos.",
+          "O arquivo não é guardado: só os lançamentos. Prefere automático? Veja Open Finance.",
         ],
         details: [
           { p: "Na revisão, cada lançamento aparece com a categoria sugerida. Você pode trocar a categoria, ignorar uma linha ou confirmar tudo. O que você corrige ensina o Porquinho para as próximas importações." },
@@ -80,6 +80,32 @@ export const HELP: HelpGroup[] = [
             "Uma importação errada pode ser desfeita em Importações recentes: todos os lançamentos dela saem juntos.",
           ] },
           { tip: "No internet banking, procure “exportar extrato” ou “Money/OFX”. O OFX costuma ser o formato mais completo." },
+        ],
+      },
+      {
+        id: "open-finance",
+        title: "Open Finance (Meu Pluggy)",
+        where: "Mais → Importar → Open Finance",
+        quick: [
+          "Conecte seus bancos no Meu Pluggy (grátis para uso pessoal) e os lançamentos entram sozinhos.",
+          "Você cola o Client ID e o Secret da sua aplicação no Pluggy, conecta e escolhe em qual conta do Porquinho entra cada conta do banco.",
+          "Sincroniza sozinho uma vez por dia, quando você abre o app, ou no botão Sincronizar agora.",
+        ],
+        details: [
+          { list: [
+            "Passo a passo: crie a conta em meu.pluggy.ai e autorize seus bancos (a autorização vale 1 ano); no painel do Pluggy (dashboard.pluggy.ai), crie uma aplicação só para o Porquinho e copie o Client ID e o Client Secret.",
+            "No Porquinho, salve a credencial: ela é conferida no Pluggy antes de ser guardada. Depois, toque em Conectar o Meu Pluggy e escolha MeuPluggy na janela que abrir.",
+            "Para cada conta do banco, escolha a conta do Porquinho que recebe os lançamentos (ou crie uma nova). Se você já importava extratos dela, escolha a mesma: o que já existe não é duplicado.",
+          ] },
+          { p: "Segurança: a credencial é guardada criptografada (AES-256) com uma chave que fica só no servidor, fora do banco de dados e dos backups. Ela nunca aparece de novo na tela nem nos registros. O acesso é só de leitura: o Open Finance do Meu Pluggy compartilha dados, não faz pagamentos. Ao desconectar, a credencial é apagada na hora." },
+          { list: [
+            "Entram só lançamentos já efetivados. Compras pendentes aparecem quando o banco confirma.",
+            "Cada sincronização aparece em Importações recentes e pode ser desfeita. Um lançamento que você apagar não volta nas próximas sincronizações.",
+            "Na primeira vez, vêm os últimos 3 meses. Depois, só o que é novo.",
+            "Contas correntes guardam o saldo informado pelo banco; cartões atualizam o limite.",
+            "O Client Secret do Pluggy vence em 180 dias. Quando vencer, o Porquinho avisa: gere outro no painel e salve aqui.",
+          ] },
+          { tip: "Crie uma aplicação no Pluggy só para o Porquinho. Se um dia quiser cortar o acesso por lá, basta gerar um Secret novo." },
         ],
       },
       {

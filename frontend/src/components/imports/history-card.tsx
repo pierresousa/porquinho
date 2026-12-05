@@ -36,7 +36,7 @@ export function HistoryCard() {
             <span className="min-w-0 flex-1">
               <span className="block truncate text-sm font-medium">
                 {b.account.name} · {INSTITUTION_LABEL[b.institution as Institution] ?? b.institution}{" "}
-                <span className="uppercase text-zinc-400">{b.file_format}</span>
+                <span className="text-zinc-400">{b.file_format === "pluggy" ? "Open Finance" : b.file_format.toUpperCase()}</span>
               </span>
               <span className="block text-xs text-zinc-500">
                 {new Date(b.created_at).toLocaleDateString("pt-BR")}

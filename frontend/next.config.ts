@@ -9,11 +9,13 @@ const isProd = process.env.NODE_ENV === "production";
 // Tudo é servido do próprio domínio (a API passa pelo rewrite abaixo).
 const csp = [
   "default-src 'self'",
-  `script-src 'self' 'unsafe-inline'${isProd ? "" : " 'unsafe-eval'"}`,
+  // Pluggy: widget oficial do Open Finance (script do CDN deles + janela própria).
+  `script-src 'self' 'unsafe-inline' https://cdn.pluggy.ai${isProd ? "" : " 'unsafe-eval'"}`,
   "style-src 'self' 'unsafe-inline'",
-  "img-src 'self' data: blob:",
+  "img-src 'self' data: blob: https://*.pluggy.ai",
   "font-src 'self' data:",
-  "connect-src 'self'",
+  "connect-src 'self' https://*.pluggy.ai",
+  "frame-src https://*.pluggy.ai",
   "frame-ancestors 'none'",
   "base-uri 'self'",
   "form-action 'self'",

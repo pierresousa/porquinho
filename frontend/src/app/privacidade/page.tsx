@@ -12,7 +12,7 @@ export default function PrivacyPage() {
   return (
     <LegalPage
       title="Política de privacidade"
-      updatedAt="2 de dezembro de 2026"
+      updatedAt="4 de dezembro de 2026"
       intro={
         <>
           <p>
@@ -121,6 +121,14 @@ export default function PrivacyPage() {
           contrato que aparecem no PDF <strong>não</strong> são guardados.
         </li>
         <li>Divisões de despesas: nomes dos participantes e acompanhantes, despesas e pagamentos entre vocês.</li>
+        <li>
+          <strong>Open Finance (opcional).</strong> Se você conectar o Meu Pluggy, guardamos o Client ID e o Client
+          Secret da <em>sua</em> aplicação no Pluggy <strong>criptografados</strong> (AES-256, com uma chave que fica só
+          no servidor, fora do banco de dados e dos backups), o identificador da conexão, o nome e os 4 últimos dígitos
+          de cada conta. A credencial nunca é mostrada de volta nem registrada em logs, só serve para ler os seus
+          dados (o Open Finance do Meu Pluggy não faz pagamentos) e é apagada na hora em que você desconecta ou exclui
+          a conta. Dos lançamentos, guardamos o mesmo que numa importação de extrato.
+        </li>
       </ul>
 
       <h3>Técnicos</h3>
@@ -209,6 +217,10 @@ export default function PrivacyPage() {
         </li>
         <li>
           <strong>Backblaze</strong>: guarda a cópia de segurança semanal, já criptografada (Estados Unidos).
+        </li>
+        <li>
+          <strong>Pluggy</strong>: só se você conectar o Open Finance. O Porquinho usa a credencial que você cadastrou
+          para buscar, na sua conta do Meu Pluggy, contas, saldos e lançamentos (Brasil).
         </li>
         <li>
           <strong>Brevo</strong>: envia os e-mails de recuperação de senha e de lembretes (recebe seu nome e e-mail).

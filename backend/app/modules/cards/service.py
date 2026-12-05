@@ -53,6 +53,23 @@ def due_for(closing: dt.date, due_day: int | None) -> tuple[dt.date, bool]:
     return closing + dt.timedelta(days=DEFAULT_DUE_DAYS), True
 
 
+def _estimated_closing(due_day: int | None, payments: list[Transaction], today: dt.date) -> dt.date:
+    """Fechamento mais recente quando não há fatura importada (só Open Finance).
+
+    Com dia de vencimento: fecha ~7 dias antes. Sem ele: o último pagamento lançado no cartão
+    (ou 30 dias atrás), para a "fatura aberta" não acumular compras de meses passados.
+    """
+    if due_day:
+        for k in (0, -1, -2):
+            month = _add_months(today.replace(day=1), k)
+            due = month.replace(day=min(due_day, calendar.monthrange(month.year, month.month)[1]))
+            closing = due - dt.timedelta(days=7)
+            if closing < today:
+                return closing
+    recent = [p.date for p in payments if p.date <= today]
+    return max(recent) if recent else today - dt.timedelta(days=30)
+
+
 def _close(a: Decimal, b: Decimal) -> bool:
     return abs(a - b) <= max(Decimal("1"), b * Decimal("0.02"))
 
@@ -96,8 +113,9 @@ async def overview(session: AsyncSession, workspace_id: uuid.UUID, today: dt.dat
     out = []
     for card in cards:
         batches = [b for b in await session.scalars(
+            # Sincronizações do Open Finance não são faturas: os lançamentos delas entram como fatura aberta.
             select(ImportBatch).where(ImportBatch.account_id == card.id, ImportBatch.reverted_at.is_(None),
-                                      ImportBatch.period_end.is_not(None))
+                                      ImportBatch.period_end.is_not(None), ImportBatch.file_format != "pluggy")
             .order_by(ImportBatch.period_end)
         )]
         txs = list(await session.scalars(
@@ -142,7 +160,11 @@ async def overview(session: AsyncSession, workspace_id: uuid.UUID, today: dt.dat
             ))
 
         last_closing = batches[-1].period_end if batches else None
-        open_items = [t for t in txs if t.kind in ("expense", "refund", "fund") and not t.import_batch_id
+        if last_closing is None and any(t.import_batch_id for t in txs):
+            last_closing = _estimated_closing(card.card_due_day, in_card_payments, today)
+        invoice_batches = {b.id for b in batches}
+        open_items = [t for t in txs if t.kind in ("expense", "refund", "fund")
+                      and t.import_batch_id not in invoice_batches
                       and (last_closing is None or t.date > last_closing)]
         current = q(-sum((t.amount for t in open_items), ZERO))
         future = _future(txs, last_closing or today)

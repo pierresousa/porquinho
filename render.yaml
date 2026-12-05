@@ -37,3 +37,5 @@ services:
         sync: false # opcional: monitoramento de erros
       - key: BRAPI_TOKEN
         sync: false # opcional: cotação reserva da B3
+      - key: OPENFINANCE_KEY
+        sync: false # opcional: liga o Open Finance (Meu Pluggy); ver docs/open-finance.md

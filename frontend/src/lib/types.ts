@@ -1150,7 +1150,7 @@ export interface AccountBalanceView {
   account_name: string;
   estimate: string | null;
   as_of: string | null;
-  snapshots: { id: string; date: string; amount: string; source: "manual" | "statement" }[];
+  snapshots: { id: string; date: string; amount: string; source: "manual" | "statement" | "pluggy" }[];
   gaps: { date_from: string; date_to: string; expected: string; reported: string; diff: string; text: string }[];
 }
 
@@ -1305,4 +1305,40 @@ export interface EnvelopeMove {
   description: string;
   amount: string;
   note: string | null;
+}
+
+// ------------------------------------------------------------- Open Finance (Meu Pluggy)
+
+export interface OpenFinanceAccount {
+  id: string;
+  item_id: string;
+  name: string;
+  type: "checking" | "credit_card";
+  number_hint: string | null;
+  account: Ref | null;
+  ignored: boolean;
+  suggested_account_id: string | null;
+  synced_until: string | null;
+  last_imported: number | null;
+}
+
+export interface OpenFinance {
+  available: boolean;
+  connection: {
+    client_id_hint: string;
+    status: "ok" | "expired" | "invalid" | "error";
+    last_error: string | null;
+    last_sync_at: string | null;
+    synced_today: boolean;
+    items: { item_id: string; connector_name: string | null; status: string | null; consent_expires_at: string | null }[];
+    accounts: OpenFinanceAccount[];
+  } | null;
+}
+
+export interface OpenFinanceSync {
+  ran: boolean;
+  message: string;
+  imported: number;
+  accounts: { name: string; imported: number }[];
+  pending_accounts: number;
 }
