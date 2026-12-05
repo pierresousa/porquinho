@@ -4,4 +4,4 @@ Ao publicar uma mudança relevante nas páginas /termos ou /privacidade, troque 
 quem aceitou a versão anterior vê um aviso no app e confirma a nova.
 """
 
-TERMS_VERSION = "2026-11-28"
+TERMS_VERSION = "2026-12-04"

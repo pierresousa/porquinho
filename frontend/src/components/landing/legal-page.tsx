@@ -6,7 +6,8 @@ import { SiteFooter } from "@/components/landing/site-footer";
 import { SiteHeader } from "@/components/landing/site-header";
 
 export const UPDATED_AT = "28 de novembro de 2026";
-export const CONTROLLER = "Pierre Sousa";
+// Quem hospeda é o responsável pelos dados daquela cópia (ver docs/hospedar-no-computador.md).
+export const CONTROLLER = process.env.NEXT_PUBLIC_CONTROLLER_NAME || "Pierre Sousa";
 export const CONTACT_EMAIL = process.env.NEXT_PUBLIC_CONTACT_EMAIL || null;
 
 export function Contact() {

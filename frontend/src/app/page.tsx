@@ -278,6 +278,20 @@ export default async function LandingPage() {
                 </dd>
               </div>
               <div>
+                <dt className="font-display text-lg font-bold">Grátis e de código aberto</dt>
+                <dd className="mt-1.5 leading-relaxed text-white/70">
+                  Sem fins lucrativos e sem planos pagos. O código está no GitHub e você pode hospedar a sua própria
+                  cópia, na internet ou no seu computador.
+                </dd>
+              </div>
+              <div>
+                <dt className="font-display text-lg font-bold">Open Finance com a sua chave</dt>
+                <dd className="mt-1.5 leading-relaxed text-white/70">
+                  Opcional: conecte o seu Meu Pluggy e os bancos entram sozinhos. Só leitura, com a sua credencial
+                  guardada criptografada.
+                </dd>
+              </div>
+              <div>
                 <dt className="font-display text-lg font-bold">Senha protegida</dt>
                 <dd className="mt-1.5 leading-relaxed text-white/70">
                   Sua senha é guardada com Argon2, um código que não pode ser revertido. Com o Google, nem existe senha
