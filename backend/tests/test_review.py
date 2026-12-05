@@ -26,3 +26,26 @@ async def test_month_review_lists_pending_items(client, auth):
     assert (await client.get(f"{API}/insights/review", headers=auth)).json()["duplicates"] == []
     bad = await client.post(f"{API}/insights/review/not-duplicate", json={"key": "outra"}, headers=auth)
     assert bad.status_code == 422
+
+
+async def test_statement_reminder_only_in_its_month(client, auth, monkeypatch):
+    """O aviso "importe o extrato de novembro" não aparece ao revisar outubro."""
+    import uuid
+
+    from app.modules.insights import review as review_service
+    from app.modules.reminders.service import Reminder
+
+    prev_end = _month(0) - dt.timedelta(days=1)
+    reminder = Reminder(key="checking:x", account_id=uuid.uuid4(), account_name="Conta", kind="checking",
+                        since=prev_end, text="Importe o extrato.")
+
+    async def fake_pending(session, workspace_id, today=None):
+        return [reminder]
+
+    monkeypatch.setattr(review_service.reminders, "pending", fake_pending)
+    current = (await client.get(f"{API}/insights/review", headers=auth)).json()
+    assert len(current["statements"]) == 1
+    last = (await client.get(f"{API}/insights/review?month={_month(-1):%Y-%m}", headers=auth)).json()
+    assert len(last["statements"]) == 1  # o mês do próprio extrato
+    older = (await client.get(f"{API}/insights/review?month={_month(-2):%Y-%m}", headers=auth)).json()
+    assert older["statements"] == []

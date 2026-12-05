@@ -76,7 +76,8 @@ async def review(session: AsyncSession, workspace: Workspace, month: dt.date, to
                                                   BillSuggestionDismissal.key.like("dup:%"))))
     dups = [(a, b) for a, b in find_duplicates(txs, dismissed) if b.date >= start]
     bills = await recurring.suggestions(session, ws, today)
-    statements = await reminders.pending(session, ws, today)
+    # Só o que é daquele mês (ou de antes): ao olhar outubro, o extrato de novembro não aparece.
+    statements = [r for r in await reminders.pending(session, ws, today) if r.since <= end]
     prev = insights.add_months(month, -1)
     close = await insights.month_close(session, workspace, prev)
 
