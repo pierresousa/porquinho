@@ -1,0 +1,55 @@
+# Porquinho no seu computador, como servidor (banco + API + site).
+# Guia completo: docs/hospedar-no-computador.md
+#
+#   cp server.env.example server.env    # preencha
+#   docker compose --env-file server.env -f docker-compose.server.yml up -d --build
+#
+# O site fica em http://127.0.0.1:3000, só no próprio computador. Para acessar de outros
+# aparelhos com HTTPS, use o Tailscale ou o Cloudflare Tunnel (ver o guia). Nenhuma porta
+# é aberta na sua rede.
+services:
+  db:
+    image: postgres:17
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: porquinho
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?defina POSTGRES_PASSWORD no server.env}
+      POSTGRES_DB: porquinho
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U porquinho"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+
+  api:
+    build: ./backend
+    restart: unless-stopped
+    env_file: server.env
+    environment:
+      ENVIRONMENT: production
+      COOKIE_SECURE: "true"
+      DATABASE_URL: postgresql://porquinho:${POSTGRES_PASSWORD}@db:5432/porquinho
+    depends_on:
+      db:
+        condition: service_healthy
+
+  web:
+    build:
+      context: ./frontend
+      args:
+        API_INTERNAL_URL: http://api:8000
+        NEXT_PUBLIC_SITE_URL: ${PUBLIC_APP_URL:?defina PUBLIC_APP_URL no server.env}
+        NEXT_PUBLIC_CONTROLLER_NAME: ${CONTROLLER_NAME:-}
+        NEXT_PUBLIC_CONTACT_EMAIL: ${CONTACT_EMAIL:-}
+    restart: unless-stopped
+    environment:
+      API_INTERNAL_URL: http://api:8000
+    ports:
+      - "127.0.0.1:3000:3000"
+    depends_on:
+      - api
+
+volumes:
+  pgdata:

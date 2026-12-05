@@ -1,16 +1,184 @@
 # 🐷 Porquinho Finance
 
-Gestão financeira pessoal, familiar e de investimentos — web responsiva (desktop e celular).
+Gestão financeira pessoal, familiar e de investimentos. Funciona no navegador, no computador e no
+celular.
 
-**Acesse:** https://porquinho-finance.vercel.app
+**Acesse:** https://porquinho-finance.vercel.app · **Ajuda:** https://porquinho-finance.vercel.app/ajuda
 
-| Camada | Stack | Hospedagem (free) |
+## Sobre o projeto
+
+- **Grátis e sem fins lucrativos.** O Porquinho é um projeto pessoal, feito para amigos e família. Não
+  tem anúncios nem planos pagos, e roda inteiro em planos gratuitos de serviços da internet: Vercel,
+  Render, Neon, GitHub Actions, Backblaze, Brevo e Google.
+- **Feito com IA.** O código foi escrito com a ajuda do [Claude](https://claude.ai), da Anthropic.
+  O app em funcionamento não envia dados para nenhuma IA.
+- **Cada um com a sua chave.** Integrações que dependem de conta pessoal usam a credencial de quem
+  usa, guardada criptografada: é o caso do Open Finance pelo [Meu Pluggy](https://www.pluggy.ai/meu-pluggy).
+  O projeto não revende acesso a nada.
+- **Hospede o seu.** Quer que ninguém além de você tenha acesso técnico aos seus dados? Rode a sua
+  própria cópia, de graça:
+  - [Hospedar na nuvem (grátis)](#hospedar-na-nuvem-grátis): os mesmos serviços da versão oficial,
+    cerca de 30 minutos;
+  - [Hospedar no seu computador](docs/hospedar-no-computador.md): Docker + Tailscale, e os dados não
+    saem da sua casa.
+
+| Camada | Stack | Hospedagem (grátis) |
 |---|---|---|
 | `frontend/` | Next.js 16 (App Router) · React 19 · TypeScript · Tailwind CSS 4 | Vercel |
 | `backend/` | FastAPI · SQLAlchemy 2 (async) · Alembic · Pydantic 2 | Render |
-| Banco | PostgreSQL 17 | Neon (ou Supabase) |
+| Banco | PostgreSQL 17 | Neon |
 
-## Estado atual: Fase 21
+## Hospedar na nuvem (grátis)
+
+Tudo sai do GitHub e usa só planos gratuitos. Você vai precisar de contas (grátis) no
+[GitHub](https://github.com), no [Neon](https://neon.tech), no [Render](https://render.com) e na
+[Vercel](https://vercel.com).
+
+### 0. Copie o repositório
+
+No GitHub, clique em **Fork** neste repositório. Daqui em diante, "seu repositório" é o fork.
+Para receber atualizações depois, use o botão **Sync fork** na página do seu fork.
+
+### 1. Banco de dados: Neon
+
+1. Crie um projeto no [Neon](https://neon.tech) na região **AWS US East (N. Virginia)**.
+2. Copie a *connection string* **direta**, com o host **sem** `-pooler`. Ela tem este formato:
+   `postgresql://usuario:senha@ep-xxx.us-east-1.aws.neon.tech/neondb?sslmode=require`.
+   A API converte para o driver dela e trata o `sslmode` sozinha.
+
+> Por que a conexão direta? O pooler do Neon (PgBouncer em modo transação) não combina com os
+> *prepared statements* do asyncpg. Para um app pessoal, a conexão direta basta.
+
+### 2. API: Render
+
+1. No [Render](https://render.com): **New → Blueprint** e escolha o seu repositório. O Render usa o
+   arquivo `render.yaml`.
+2. Preencha:
+   - `DATABASE_URL`: a string do Neon;
+   - `CORS_ORIGINS`: o endereço da Vercel. Pode ajustar depois do passo 3.
+3. O `JWT_SECRET` é gerado sozinho, e as migrações do banco rodam a cada deploy.
+4. Para testar, abra `https://SEU-SERVICO.onrender.com/api/v1/health`: deve aparecer `{"status":"ok"}`.
+
+### 3. Site: Vercel
+
+1. Na [Vercel](https://vercel.com): **Add New → Project** e importe o seu repositório.
+2. Em **Root Directory**, escolha `frontend`. O Next.js é detectado sozinho.
+3. Crie as variáveis de ambiente:
+   - `API_INTERNAL_URL` = `https://SEU-SERVICO.onrender.com`;
+   - `NEXT_PUBLIC_SITE_URL` = o endereço do site na Vercel;
+   - `NEXT_PUBLIC_CONTROLLER_NAME` = o seu nome. Ele aparece nos termos e na privacidade, porque quem
+     hospeda responde pelos dados;
+   - `NEXT_PUBLIC_CONTACT_EMAIL` (opcional) = um e-mail de contato.
+4. Faça o deploy. Cada push na `main` publica de novo.
+
+### 4. Ligue os dois
+
+No Render, ajuste `CORS_ORIGINS` (e, se quiser, `PUBLIC_APP_URL`) para o endereço final da Vercel.
+Abra o site e crie sua conta. Pronto.
+
+### 5. Opcionais (todos grátis)
+
+| Para quê | Serviço | Como ligar |
+|---|---|---|
+| Entrar com Google | Google Cloud | Veja [Login com Google](#login-com-google) abaixo |
+| E-mail de "esqueci minha senha" e lembretes | [Brevo](https://www.brevo.com) (300 e-mails/dia) | Veja [E-mail](#e-mail-brevo) abaixo |
+| Open Finance (Meu Pluggy) | [Pluggy](https://www.pluggy.ai/meu-pluggy) | `OPENFINANCE_KEY` no Render; cada pessoa usa a própria conta ([docs/open-finance.md](docs/open-finance.md)) |
+| Lembretes e avisos diários | GitHub Actions | `CRON_SECRET` no Render. No GitHub, o segredo `CRON_SECRET` e a variável `REMINDERS_URL` = `https://SEU-SERVICO.onrender.com/api/v1/internal/reminders/run` (ver `.github/workflows/reminders.yml`) |
+| Backup semanal criptografado | [Backblaze B2](https://www.backblaze.com) + GitHub Actions | [docs/backup.md](docs/backup.md) |
+| Cripto em Ethereum, Arbitrum e Polygon | [Etherscan](https://etherscan.io/myapikey) | `ETHERSCAN_API_KEY` no Render |
+| Cotação reserva da B3 | [brapi](https://brapi.dev) | `BRAPI_TOKEN` no Render |
+| Registro de erros | [Sentry](https://sentry.io) | `SENTRY_DSN` no Render |
+| API sem "dormir" de dia | GitHub Actions | Variável `KEEPALIVE_URL` (ver `.github/workflows/keepalive.yml`) |
+| Aparecer no Google | Google Search Console | `NEXT_PUBLIC_GOOGLE_SITE_VERIFICATION` na Vercel e envie `/sitemap.xml` |
+
+#### Login com Google
+
+1. No [console.cloud.google.com](https://console.cloud.google.com), crie um projeto e vá em
+   **APIs e serviços → Tela de consentimento OAuth**:
+   - tipo *Externo*, nome "Porquinho" e o seu e-mail;
+   - escopos padrão (email, profile, openid);
+   - publique o app.
+2. Vá em **Credenciais → Criar credenciais → ID do cliente OAuth → Aplicativo da Web**.
+   Em *URI de redirecionamento autorizado*, use `https://SEU-SITE/api/v1/auth/google/callback`.
+3. No Render, crie `GOOGLE_CLIENT_ID` e `GOOGLE_CLIENT_SECRET`.
+
+#### E-mail (Brevo)
+
+1. No [Brevo](https://www.brevo.com), vá em **Senders**, adicione e confirme o e-mail remetente (pode
+   ser o seu Gmail).
+2. Em **SMTP & API → API Keys**, gere uma chave.
+3. No Render, crie `BREVO_API_KEY` e `EMAIL_FROM` (o remetente confirmado).
+
+Sem isso, a tela "Esqueci minha senha" avisa que o e-mail não está configurado e sugere entrar com
+o Google.
+
+### Variáveis de ambiente
+
+| Onde | Variável | Para quê |
+|---|---|---|
+| Render | `ENVIRONMENT` | `production` (exige `JWT_SECRET` forte e `COOKIE_SECURE=true`) |
+| Render | `DATABASE_URL` | connection string direta do Neon |
+| Render | `JWT_SECRET` | gerado pelo Render (32 caracteres ou mais) |
+| Render | `CORS_ORIGINS` | `https://SEU-SITE.vercel.app` (separe várias por vírgula) |
+| Render | `COOKIE_SECURE` | `true` |
+| Render (opcional) | `PUBLIC_APP_URL` | endereço do site (padrão: a primeira origem de `CORS_ORIGINS`) |
+| Render (opcional) | `OPENFINANCE_KEY` | liga o Open Finance (Meu Pluggy) |
+| Render (opcional) | `CRON_SECRET` | lembretes diários |
+| Render (opcional) | `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` | "Continuar com Google" |
+| Render (opcional) | `BREVO_API_KEY` / `EMAIL_FROM` | e-mails |
+| Render (opcional) | `ETHERSCAN_API_KEY` / `COINGECKO_API_KEY` / `BRAPI_TOKEN` | cripto e cotações |
+| Render (opcional) | `SENTRY_DSN` | registro de erros (sem dados pessoais) |
+| Vercel | `API_INTERNAL_URL` | `https://SEU-SERVICO.onrender.com` |
+| Vercel | `NEXT_PUBLIC_SITE_URL` | endereço público do site |
+| Vercel | `NEXT_PUBLIC_CONTROLLER_NAME` / `NEXT_PUBLIC_CONTACT_EMAIL` | quem responde pelos dados, nos termos e na privacidade |
+
+### Limitações do plano gratuito
+- **Vercel Hobby**: até 100 publicações por dia, contando prévias. Por isso o
+  `frontend/vercel.json` publica **só o `main`**; branches de trabalho não geram prévia
+  (os testes de ponta a ponta rodam no GitHub Actions). Para ver uma prévia de um branch,
+  use *Deployments → Create Deployment* na Vercel e escolha o branch.
+- **Render free** dorme após ~15 min sem uso; o primeiro acesso pode levar até ~1 min
+  (o app mostra "Acordando o servidor…"). O `keepalive.yml` é opcional; leia o
+  comentário dele sobre a cota de minutos do Actions.
+- O Render free não tem disco persistente nem cron. Isso não atrapalha: extratos nunca vão
+  para o disco, e as carteiras cripto são sincronizadas quando você abre a aba Cripto.
+- O limite de tentativas de login fica na memória do servidor: zera quando o Render reinicia.
+
+### Backup e restauração
+
+- **Dentro do app:** em Configurações → *Seus dados* → *Backup completo (JSON)*, para cada
+  contexto (Pessoal e cada grupo). Guarde o arquivo em local seguro e **não** o coloque no GitHub.
+- **Automático:** o backup semanal criptografado no Backblaze está em [docs/backup.md](docs/backup.md).
+- **Neon:** o plano grátis guarda um histórico curto de alterações. Para voltar no tempo, use
+  *Branches → Restore*.
+
+### Antes de abrir para outras pessoas
+
+As páginas `/termos` e `/privacidade` descrevem a versão oficial. Revise o texto para o seu caso:
+quem é o responsável, onde os dados ficam e quais serviços você ligou.
+
+## Hospedar no seu computador
+
+Dá para usar um computador seu como servidor: um notebook antigo, um mini PC ou um Raspberry Pi. Os
+dados não saem da sua casa e ninguém mais tem acesso técnico a eles. Resumo:
+
+```bash
+git clone https://github.com/pierresousa/porquinho.git && cd porquinho
+cp server.env.example server.env        # preencha (senhas, endereço HTTPS, seu nome)
+docker compose --env-file server.env -f docker-compose.server.yml up -d --build
+sudo tailscale serve --bg 3000          # endereço HTTPS para abrir no celular
+```
+
+O guia completo está em **[docs/hospedar-no-computador.md](docs/hospedar-no-computador.md)**. Ele
+explica o HTTPS com Tailscale ou Cloudflare Tunnel, como manter ligado, backup, atualização e
+segurança.
+
+## Histórico de funcionalidades
+
+
+O Porquinho foi construído em fases. A lista abaixo registra o que cada uma trouxe; o app atual
+vai além (veja a [Ajuda](https://porquinho-finance.vercel.app/ajuda)).
+
 
 **Fases 17–21 — planejar, acompanhar e lembrar**
 - **Orçamento por categoria** com aviso a partir de 80%, **fora do padrão** (categoria acima da
@@ -22,10 +190,6 @@ Gestão financeira pessoal, familiar e de investimentos — web responsiva (desk
   **patrimônio total** com histórico e **rascunho do Imposto de Renda**.
 - **Família e celular**: quem gastou no grupo, "Dividir" direto do extrato, botão de
   **lançamento rápido** e **notificações no aparelho** (Web Push, sem configuração).
-
-Agendamento diário (lembretes e avisos de orçamento): defina `CRON_SECRET` no Render e, no
-GitHub, o segredo `CRON_SECRET` e a variável `REMINDERS_URL`
-(`https://SUA-API/api/v1/internal/reminders/run`). Ver `.github/workflows/reminders.yml`.
 
 **Fase 16 — divisão de despesas (estilo Splitwise)**
 - Crie uma **divisão** (viagem, churrasco, república), mande o **link de convite** e cada um
@@ -56,24 +220,6 @@ GitHub, o segredo `CRON_SECRET` e a variável `REMINDERS_URL`
 - **Cripto em R$ ou US$** (a escolha fica salva no aparelho).
 - **Observabilidade**: código de erro em toda resposta, requisições lentas (> 1,5 s) e erros
   500 como aviso no log, erros das telas enviados ao servidor, e Sentry opcional (`SENTRY_DSN`).
-
-### Configurar o login com Google (grátis)
-1. [console.cloud.google.com](https://console.cloud.google.com) → crie um projeto → **APIs e serviços → Tela de consentimento OAuth**:
-   tipo *Externo*, nome “Porquinho”, seu e-mail; escopos padrão (email, profile, openid); publique o app.
-2. **Credenciais → Criar credenciais → ID do cliente OAuth → Aplicativo da Web**.
-   *URI de redirecionamento autorizado*: `https://SEU-APP.vercel.app/api/v1/auth/google/callback`.
-3. No Render (porquinho-api) → Environment: `GOOGLE_CLIENT_ID` e `GOOGLE_CLIENT_SECRET`
-   (o endereço do app vem de `CORS_ORIGINS`; use `PUBLIC_APP_URL` se for outro).
-
-### Configurar o e-mail de recuperação (grátis, 300 e-mails/dia)
-1. Crie uma conta em [brevo.com](https://www.brevo.com) → **Senders** → adicione e confirme o
-   e-mail remetente (pode ser seu Gmail).
-2. **SMTP & API → API Keys** → gere uma chave.
-3. No Render: `BREVO_API_KEY` e `EMAIL_FROM` (o remetente confirmado).
-
-Sem isso, a tela “Esqueci minha senha” avisa que o e-mail não está configurado e sugere
-entrar com o Google.
-
 
 **Fase 13 — investimentos e ajustes**
 - Layout: nenhuma tela fica mais larga que o celular (teste E2E com dados realistas).
@@ -201,7 +347,7 @@ O navegador nunca chama o Render diretamente. Assim o cookie de refresh é *firs
 e funciona no Safari/iOS (que bloqueia cookies de terceiros). Não é preciso configurar
 CORS com credenciais entre domínios diferentes.
 
-## Rodando localmente
+## Desenvolvimento (rodar localmente)
 
 Pré-requisitos: Docker, Node 20.9+ (recomendado 22) e, opcionalmente, Python 3.12.
 
@@ -247,75 +393,6 @@ alembic upgrade head
 
 Ao criar models num módulo novo, importe-os em `backend/app/models.py`.
 
-## Deploy (tudo gratuito, a partir do GitHub)
-
-### 1. Banco — Neon
-1. Crie um projeto em <https://neon.tech> na região **AWS US East (N. Virginia)**.
-2. Copie a *connection string* **direta** (host **sem** `-pooler`). Ela vem como
-   `postgresql://usuario:senha@ep-xxx.us-east-1.aws.neon.tech/neondb?sslmode=require`.
-   A API converte para `asyncpg` e trata o `sslmode` sozinha.
-
-> Por que a direta? O pooler do Neon (PgBouncer em modo transação) não combina com os
-> *prepared statements* do asyncpg. Para o volume de um app pessoal, a conexão direta basta.
-
-### 2. API — Render
-1. Em <https://render.com>: **New → Blueprint** e selecione o repositório (usa `render.yaml`).
-2. Preencha as variáveis pedidas:
-   - `DATABASE_URL` = string do Neon;
-   - `CORS_ORIGINS` = URL da Vercel (pode ajustar depois do passo 3).
-3. `JWT_SECRET` é gerado automaticamente. As migrações rodam a cada deploy.
-4. Teste: `https://<seu-servico>.onrender.com/api/v1/health` → `{"status":"ok"}`.
-
-### 3. Frontend — Vercel
-1. Em <https://vercel.com>: **Add New → Project**, importe o repositório.
-2. **Root Directory**: `frontend` (o framework Next.js é detectado sozinho).
-3. Variável de ambiente: `API_INTERNAL_URL` = `https://<seu-servico>.onrender.com`.
-4. Deploy. Cada push na `main` publica de novo; cada PR ganha uma URL de preview.
-
-### Variáveis de ambiente
-
-| Onde | Variável | Exemplo / descrição |
-|---|---|---|
-| Render | `ENVIRONMENT` | `production` (exige `JWT_SECRET` forte e `COOKIE_SECURE=true`) |
-| Render | `DATABASE_URL` | connection string direta do Neon |
-| Render | `JWT_SECRET` | gerado pelo Render (≥ 32 caracteres) |
-| Render | `CORS_ORIGINS` | `https://SEU-APP.vercel.app` (separe várias por vírgula) |
-| Render | `COOKIE_SECURE` | `true` |
-| Vercel | `API_INTERNAL_URL` | `https://porquinho-api.onrender.com` |
-| GitHub (opcional) | `KEEPALIVE_URL` (variável de repositório) | ativa o ping em `keepalive.yml` |
-| Render (opcional) | `ETHERSCAN_API_KEY` | ativa Ethereum, Arbitrum e Polygon |
-| Render (opcional) | `COINGECKO_API_KEY` | Demo key; melhora o limite da cotação atual |
-| Render (opcional) | `PUBLIC_APP_URL` | endereço do app (padrão: a 1ª origem de `CORS_ORIGINS`) |
-| Render (opcional) | `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` | ativa “Continuar com Google” |
-| Render (opcional) | `BREVO_API_KEY` / `EMAIL_FROM` | ativa o e-mail de “Esqueci minha senha” |
-| Render (opcional) | `SENTRY_DSN` | monitoramento de erros (sem dados pessoais) |
-| Render (opcional) | `BRAPI_TOKEN` | cotação reserva da B3 |
-
-### Limitações do plano gratuito
-- **Vercel Hobby**: até 100 publicações por dia, contando prévias. Por isso o
-  `frontend/vercel.json` publica **só o `main`**; branches de trabalho não geram prévia
-  (os testes de ponta a ponta rodam no GitHub Actions). Para ver uma prévia de um branch,
-  use *Deployments → Create Deployment* na Vercel e escolha o branch.
-- **Render free** dorme após ~15 min sem uso; o primeiro acesso pode levar até ~1 min
-  (o app mostra "Acordando o servidor…"). O `keepalive.yml` é opcional; leia o
-  comentário dele sobre a cota de minutos do Actions.
-- O Render free não tem disco persistente nem cron. Isso não atrapalha: extratos nunca vão
-  para o disco, e as carteiras cripto são sincronizadas quando você abre a aba Cripto.
-- O limite de tentativas de login fica na memória do servidor: zera quando o Render reinicia.
-
-## Backup e restauração
-
-1. **Dentro do app** — Configurações → *Seus dados* → *Backup completo (JSON)*. Faça isso
-   para cada contexto (Pessoal e cada grupo). O arquivo contém suas finanças: guarde-o em
-   local seguro e **não** o coloque no GitHub.
-2. **Neon (restauração do banco inteiro)** — o plano gratuito guarda um histórico curto de
-   alterações (*restore window*). Se algo der errado: Neon → seu projeto → **Branches** →
-   *Restore* (ou crie um branch a partir de um horário anterior), confira os dados e troque a
-   `DATABASE_URL` no Render, se tiver criado um branch novo.
-3. **Cópia manual completa** (opcional, no seu computador):
-   `pg_dump "<connection string do Neon>" -Fc -f porquinho.dump` e, para restaurar,
-   `pg_restore -d "<connection string>" --clean porquinho.dump`.
-
 ## Privacidade
 - Extratos são processados **somente em memória** e descartados após a leitura (Fase 3).
 - `.gitignore` bloqueia `*.ofx` e pastas `extratos/`. **Nunca** faça commit de extratos
@@ -346,11 +423,3 @@ Ao criar models num módulo novo, importe-os em `backend/app/models.py`.
 | ✅ 19 | Objetivos com prazo |
 | ✅ 20 | xpub, custo real cripto, patrimônio total e Imposto de Renda |
 | ✅ 21 | Quem gastou, dividir pelo extrato, lançamento rápido e notificações |
-
-## SEO
-
-- Endereço público em `NEXT_PUBLIC_SITE_URL` (padrão `https://porquinho-finance.vercel.app`): usado em
-  metadados, `sitemap.xml`, `robots.txt` e na imagem de compartilhamento (`/opengraph-image`).
-- Telas com login, convites e redefinição de senha ficam fora dos buscadores (`robots.txt` + `X-Robots-Tag`).
-- Google Search Console: verifique o domínio com a variável `NEXT_PUBLIC_GOOGLE_SITE_VERIFICATION` (o código
-  da meta tag) na Vercel e envie `https://porquinho-finance.vercel.app/sitemap.xml`.

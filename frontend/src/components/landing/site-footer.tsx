@@ -14,9 +14,12 @@ export function SiteFooter() {
           <Link href="/ajuda" className="hover:text-plum">Ajuda</Link>
           <Link href="/termos" className="hover:text-plum">Termos de uso</Link>
           <Link href="/privacidade" className="hover:text-plum">Privacidade</Link>
+          <a href="https://github.com/pierresousa/porquinho" target="_blank" rel="noreferrer" className="hover:text-plum">
+            Código aberto
+          </a>
           <Link href="/login" className="hover:text-plum">Entrar</Link>
         </nav>
-        <p className="text-xs text-plum/55">© 2026 Porquinho Finance. Feito no Brasil.</p>
+        <p className="text-xs text-plum/55">© 2026 Porquinho Finance. Grátis, sem fins lucrativos e feito no Brasil.</p>
       </div>
     </footer>
   );

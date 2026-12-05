@@ -463,6 +463,7 @@ export const HELP: HelpGroup[] = [
           "O responsável se compromete a nunca abrir seus dados financeiros.",
         ],
         details: [
+          { p: "O Porquinho é gratuito, sem fins lucrativos e de código aberto (github.com/pierresousa/porquinho). Se preferir que ninguém além de você tenha acesso técnico aos dados, dá para hospedar a sua própria cópia, em serviços gratuitos na internet ou no seu computador: o passo a passo está no README do repositório." },
           { p: "O Porquinho não pede senha do banco. Cripto usa só endereços públicos. Os dados ficam num banco hospedado no Neon, com cópia de segurança semanal criptografada. Os detalhes estão na Política de privacidade." },
         ],
       },

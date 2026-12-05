@@ -33,3 +33,7 @@ Thumbs.db
 # Playwright
 frontend/playwright-report/
 frontend/test-results/
+
+# Servidor caseiro
+server.env
+backups/

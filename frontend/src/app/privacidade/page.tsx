@@ -242,6 +242,58 @@ export default function PrivacyPage() {
         LGPD), feita com provedores que adotam práticas de segurança reconhecidas no mercado.
       </p>
 
+      <h2 id="open-finance">Open Finance pelo Meu Pluggy</h2>
+      <p>
+        É opcional. Quem não conecta o Meu Pluggy não tem nenhum dado enviado ao Pluggy nem recebido dele.
+      </p>
+      <ul>
+        <li>
+          <strong>Cada pessoa usa a própria conta.</strong> O Porquinho não tem credencial própria no Pluggy. Você cria a
+          sua conta no Meu Pluggy, autoriza seus bancos por lá e cadastra aqui o Client ID e o Client Secret de uma
+          aplicação sua. O Pluggy trata os seus dados bancários segundo a política de privacidade dele, na relação
+          direta entre você e o Pluggy.
+        </li>
+        <li>
+          <strong>O que o Porquinho recebe:</strong> o nome e os 4 últimos dígitos de cada conta, o saldo, o limite do
+          cartão e os lançamentos (data, descrição, valor e parcelas). Os lançamentos ficam guardados como numa
+          importação de extrato. Outros campos que o Pluggy possa enviar, como CPF do titular e dados de quem pagou ou
+          recebeu um Pix, são descartados.
+        </li>
+        <li>
+          <strong>Como a credencial é protegida:</strong> criptografada com AES-256 antes de ir para o banco de dados,
+          com uma chave que fica só no servidor, fora do banco e dos backups. Ela nunca é mostrada de volta, não aparece
+          nos registros e só é usada para buscar os seus dados quando você pede ou quando abre o app (uma vez por dia).
+        </li>
+        <li>
+          <strong>Só leitura:</strong> o Porquinho não faz pagamentos nem movimenta nada nas suas contas.
+        </li>
+        <li>
+          <strong>Para encerrar:</strong> Importar → Open Finance → Desconectar apaga a credencial e os vínculos na hora;
+          os lançamentos já importados continuam até você apagá-los ou excluir a conta. Você também pode revogar o acesso
+          no painel do Pluggy ou no Meu Pluggy.
+        </li>
+      </ul>
+
+      <h2 id="projeto">Projeto gratuito, aberto e que você pode hospedar</h2>
+      <ul>
+        <li>
+          O Porquinho não tem fins lucrativos e roda em planos gratuitos dos serviços listados acima. Não há anúncios,
+          rastreadores de publicidade nem venda de dados.
+        </li>
+        <li>
+          O código é aberto (
+          <a href="https://github.com/pierresousa/porquinho" target="_blank" rel="noreferrer">github.com/pierresousa/porquinho</a>
+          ) e foi escrito com a ajuda do Claude, uma inteligência artificial da Anthropic. O Porquinho em funcionamento
+          não envia seus dados ao Claude nem a nenhuma outra IA.
+        </li>
+        <li>
+          Se preferir que ninguém além de você tenha acesso técnico aos seus dados, você pode hospedar a sua própria
+          cópia (nos mesmos serviços gratuitos ou no seu computador). O guia está no repositório. Nesse caso, quem
+          hospeda é o responsável pelos dados daquela cópia, e esta política vale só para o endereço
+          porquinho-finance.vercel.app.
+        </li>
+      </ul>
+
       <h2 id="compartilhamento">Quem mais vê seus dados dentro do Porquinho</h2>
       <ul>
         <li>
