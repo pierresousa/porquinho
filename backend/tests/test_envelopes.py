@@ -108,3 +108,28 @@ async def test_edit_and_delete_moves_with_date(client, auth):
     assert data["envelopes"][0]["balance"] == "-300.00"
     # Gasto pago pela caixinha não é editável por aqui.
     assert (await client.delete(f"{API}/envelopes/{eid}/moves/{eid}", headers=auth)).status_code == 404
+
+
+async def test_purge_envelope_as_if_never_existed(client, auth):
+    acc = await _account(client, auth)
+    cats = await _cats(client, auth)
+    today = dt.date.today()
+    before = (await _dash(client, auth))["expense"]
+    created = await client.post(f"{API}/envelopes", json={"name": "Por engano", "category_ids": [cats["Moradia"]],
+                                                          "start_date": today.replace(day=1).isoformat()},
+                                headers=auth)
+    eid = created.json()["envelopes"][0]["id"]
+    await client.post(f"{API}/envelopes/{eid}/deposit", json={"amount": "300.00"}, headers=auth)
+    await _tx(client, auth, acc, today, "-120.00", "expense", "Conserto", category_id=cats["Moradia"])
+    assert (await _env(client, auth))["envelopes"][0]["balance"] == "180.00"
+
+    assert (await client.delete(f"{API}/envelopes/{eid}?purge=true", headers=auth)).status_code == 204
+    assert (await _env(client, auth))["envelopes"] == []
+    # O depósito sumiu e o conserto voltou a ser uma despesa comum do mês.
+    expense = (await _dash(client, auth))["expense"]
+    assert float(expense) == float(before) + 120
+    txs = (await client.get(f"{API}/transactions", headers=auth)).json()["items"]
+    conserto = next(t for t in txs if t["description"] == "Conserto")
+    assert conserto["kind"] == "expense" and conserto["envelope"] is None
+    assert not any(t["description"].startswith("Caixinha") for t in txs)
+    assert (await client.delete(f"{API}/envelopes/{eid}?purge=true", headers=auth)).status_code == 404

@@ -1258,6 +1258,11 @@ export function useArchiveEnvelope() {
   return useEnvelopeMutation((id: string) => api<void>(`/envelopes/${id}`, { method: "DELETE" }));
 }
 
+/** Excluir de vez: apaga o que foi guardado/retirado; os gastos que ela pagou voltam ao normal. */
+export function usePurgeEnvelope() {
+  return useEnvelopeMutation((id: string) => api<void>(`/envelopes/${id}?purge=true`, { method: "DELETE" }));
+}
+
 export function useSetTransactionEnvelope() {
   return useEnvelopeMutation(({ id, envelope_id, auto }: { id: string; envelope_id: string | null; auto?: boolean }) =>
     api<void>(`/transactions/${id}/envelope`, { method: "PUT", json: { envelope_id, auto: !!auto } }).then(() => undefined),

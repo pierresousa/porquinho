@@ -203,6 +203,32 @@ async def archive(session: AsyncSession, ctx: WorkspaceContext, envelope_id: uui
     await session.flush()
 
 
+async def purge(session: AsyncSession, ctx: WorkspaceContext, envelope_id: uuid.UUID) -> None:
+    """Excluir de vez (ex.: criada por engano): como se a caixinha nunca tivesse existido.
+
+    O que foi guardado e retirado nela é apagado (some dos meses); os gastos que ela pagou
+    voltam a ser despesas comuns, nos meses deles. Os lançamentos do extrato não são apagados.
+    """
+    ws = ctx.workspace.id
+    env = await session.get(Envelope, envelope_id)
+    if env is None or env.workspace_id != ws:
+        raise NotFound("Caixinha não encontrada.")
+    acc = await envelope_account(session, ws, create=False)
+    now = dt.datetime.now(dt.UTC)
+    for t in await session.scalars(select(Transaction).where(Transaction.envelope_id == env.id)):
+        if acc is not None and t.account_id == acc.id:
+            if t.deleted_at is None:
+                t.deleted_at = now  # guardou / retirou
+        elif t.kind == "fund":
+            t.kind = "expense"
+        t.envelope_id = None
+        t.envelope_locked = False
+    await session.execute(delete(EnvelopeCategory).where(EnvelopeCategory.envelope_id == env.id))
+    await session.flush()
+    await session.delete(env)
+    await session.flush()
+
+
 async def move(session: AsyncSession, ctx: WorkspaceContext, envelope_id: uuid.UUID, data: MoveIn,
                withdraw: bool = False) -> None:
     """Guardar (despesa do mês) ou retirar sem gastar (estorno, volta para o mês)."""

@@ -33,8 +33,13 @@ async def update(envelope_id: uuid.UUID, payload: EnvelopeUpdate, ctx: CurrentWo
 
 @router.delete("/envelopes/{envelope_id}", status_code=status.HTTP_204_NO_CONTENT,
                summary="Encerrar caixinha (saldo positivo volta para o mês)")
-async def archive(envelope_id: uuid.UUID, ctx: CurrentWorkspace, session: DbSession) -> Response:
-    await service.archive(session, ctx, envelope_id)
+async def archive(envelope_id: uuid.UUID, ctx: CurrentWorkspace, session: DbSession,
+                  purge: bool = False) -> Response:
+    """``purge=true``: excluir de vez (apaga o que foi guardado/retirado; gastos voltam ao normal)."""
+    if purge:
+        await service.purge(session, ctx, envelope_id)
+    else:
+        await service.archive(session, ctx, envelope_id)
     await session.commit()
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
