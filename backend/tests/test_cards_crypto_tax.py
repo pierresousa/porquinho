@@ -110,6 +110,21 @@ async def test_portfolio_sales_and_not_sale(client, auth, monkeypatch):
     assert june["due_date"] == "2026-07-31"
     [s] = (await client.get(f"{API}/crypto/sales", params={"month": "2026-06"}, headers=auth)).json()
     assert (s["proceeds"], s["cost"], s["gain"]) == ("80000.00", "60000.00", "20000.00")
+    assert (s["sale_price_brl"], s["cost_price_brl"], s["informed"]) == ("400000.00", "300000.00", False)
+    [btc] = pf["realized"]
+    assert (btc["asset"], btc["quantity"], btc["average_sale_brl"], btc["average_cost_brl"], btc["gain_brl"]) == (
+        "BTC", "0.2", "400000.00", "300000.00", "20000.00")
+
+    # Vendeu de verdade por R$ 90 mil (o mercado do dia dizia R$ 80 mil): vale o informado.
+    resp = await client.put(f"{API}/crypto/sales/{out_id}/proceeds", json={"proceeds_brl": "90000"}, headers=auth)
+    assert resp.status_code == 204, resp.text
+    pf = (await client.get(f"{API}/crypto/portfolio", headers=auth)).json()
+    assert pf["realized"][0]["average_sale_brl"] == "450000.00" and pf["realized"][0]["gain_brl"] == "30000.00"
+    assert pf["tax_months"][0]["gain"] == "30000.00"
+    # Vazio volta para o valor de mercado.
+    await client.put(f"{API}/crypto/sales/{out_id}/proceeds", json={"proceeds_brl": None}, headers=auth)
+    pf = (await client.get(f"{API}/crypto/portfolio", headers=auth)).json()
+    assert pf["realized"][0]["gain_brl"] == "20000.00"
 
     report = (await client.get(f"{API}/tax-report", params={"year": 2026}, headers=auth)).json()
     assert report["crypto_tax_total"] == "3000.00"

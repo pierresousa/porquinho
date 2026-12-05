@@ -275,6 +275,18 @@ async def ensure_history(session: AsyncSession, today: dt.date | None = None) ->
     return Series([d for d, _ in rows], [float(c) for _, c in rows])
 
 
+async def live_price(session: AsyncSession, currency: str) -> float | None:
+    """Cotação de agora do BTC (cache de 60 s, com fontes de reserva). None se nenhuma responder."""
+    try:
+        async with new_client() as client:
+            quotes = await pricing.current_prices(client, {"BTC"}, session)
+    except Exception:  # noqa: BLE001 — a análise funciona sem o preço do dia
+        return None
+    usd, brl = quotes.get("BTC", (None, None))
+    value = brl if currency == "brl" else usd
+    return float(value) if value is not None else None
+
+
 async def to_brl(session: AsyncSession, series: Series) -> Series:
     async with new_client() as client:
         fx = await pricing.usd_brl(session, client, set(series.days))

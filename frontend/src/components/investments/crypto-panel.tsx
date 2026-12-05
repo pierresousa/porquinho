@@ -5,7 +5,7 @@ import { createContext, useContext, useEffect, useRef, useState, type FormEvent 
 import { Sheet } from "@/components/sheet";
 import { Alert, Button, Card, Field, SecondaryButton, Segmented, SelectField } from "@/components/ui";
 import { ApiError } from "@/lib/api";
-import { formatBRL, formatMonthShort, formatMoney, formatPercent, formatShortDate, parseAmount, todayISO, type Currency } from "@/lib/format";
+import { formatAmountInput, formatBRL, formatMonthShort, formatMoney, formatPercent, formatShortDate, parseAmount, todayISO, type Currency } from "@/lib/format";
 import {
   useAddAddress,
   useAddWallet,
@@ -18,10 +18,13 @@ import {
   useSaveCryptoPeriod,
   useSetEntryCost,
   useSetNotSale,
+  useSetSaleProceeds,
   useSyncStale,
   useSyncWallet,
 } from "@/lib/queries";
 import type {
+  CryptoRealized,
+  CryptoSale,
   AddressResult,
   CryptoAsset,
   CryptoPeriodAsset,
@@ -599,40 +602,134 @@ function WarningsCard({ data }: { data: CryptoPortfolio }) {
   );
 }
 
-function SalesSheet({ month, onClose }: { month: string | null; onClose: () => void }) {
-  const sales = useCryptoSales(month);
+/** Uma venda: preço de venda × custo médio, e o valor recebido de verdade (editável). */
+function SaleRow({ s }: { s: CryptoSale }) {
   const setNotSale = useSetNotSale();
+  const setProceeds = useSetSaleProceeds();
+  const [editing, setEditing] = useState(false);
+  const [value, setValue] = useState(s.informed && s.proceeds ? formatAmountInput(Number(s.proceeds)) : "");
+  const gain = s.gain !== null ? Number(s.gain) : null;
+
+  function save(e: FormEvent) {
+    e.preventDefault();
+    const v = value.trim() ? parseAmount(value) : null;
+    if (value.trim() && (v === null || v <= 0)) return;
+    setProceeds.mutate({ id: s.movement_id, proceeds_brl: v === null ? null : v.toFixed(2) },
+      { onSuccess: () => setEditing(false) });
+  }
+
   return (
-    <Sheet open={!!month} onClose={onClose} title={month ? `Vendas de ${formatMonthShort(month)}` : ""}>
+    <li className="py-2.5 text-sm">
+      <div className="flex items-baseline justify-between gap-3">
+        <span>{formatShortDate(s.date.slice(0, 10))} · {formatQty(s.quantity)} {s.asset}</span>
+        <span className="font-semibold tabular-nums">{s.proceeds ? formatBRL(s.proceeds) : "sem cotação"}</span>
+      </div>
+      <p className="text-xs text-zinc-500">
+        {s.sale_price_brl ? `Vendido a ${formatBRL(s.sale_price_brl)}/${s.asset}` : "Preço de venda desconhecido"}
+        {s.informed ? " (informado)" : " (cotação do dia)"}
+        {" · "}custo médio {s.cost_price_brl ? `${formatBRL(s.cost_price_brl)}/${s.asset}` : "desconhecido"}
+      </p>
+      {gain !== null && (
+        <p className="text-xs font-medium" style={{ color: gain >= 0 ? "var(--status-good)" : "var(--status-critical)" }}>
+          {gain >= 0 ? "Lucro" : "Prejuízo"} de {formatBRL(Math.abs(gain))}
+        </p>
+      )}
+      {s.counterparty && <p className="break-all font-mono text-[11px] text-zinc-500">para {s.counterparty}</p>}
+      {editing ? (
+        <form onSubmit={save} className="mt-2 flex items-end gap-2">
+          <div className="flex-1">
+            <Field id={`proceeds-${s.movement_id}`} label="Quanto você recebeu (R$)" inputMode="decimal"
+              value={value} onChange={(e) => setValue(e.target.value)} placeholder="vazio = cotação do dia" />
+          </div>
+          <Button type="submit" loading={setProceeds.isPending}>Salvar</Button>
+          <SecondaryButton type="button" onClick={() => setEditing(false)}>Cancelar</SecondaryButton>
+        </form>
+      ) : (
+        <div className="mt-1 flex gap-4">
+          <button type="button" onClick={() => setEditing(true)} className="text-xs font-medium text-brand-600">
+            Informar quanto recebeu
+          </button>
+          <button type="button" disabled={setNotSale.isPending}
+            onClick={() => setNotSale.mutate({ id: s.movement_id, not_sale: true })}
+            className="text-xs font-medium text-zinc-500">
+            Não foi venda
+          </button>
+        </div>
+      )}
+    </li>
+  );
+}
+
+function SalesSheet({ month, asset, onClose }: { month: string | null; asset?: string | null; onClose: () => void }) {
+  const sales = useCryptoSales(month, asset ?? null);
+  const open = !!month || !!asset;
+  const title = asset ? `Vendas de ${asset}` : month ? `Vendas de ${formatMonthShort(month)}` : "";
+  return (
+    <Sheet open={open} onClose={onClose} title={title}>
       <p className="text-sm text-zinc-600">
-        Cada envio para um endereço que não é seu conta como venda, troca ou pagamento. Se foi só para a sua conta
-        numa corretora, marque como &quot;não foi venda&quot;.
+        Cada envio para um endereço que não é seu conta como venda, troca ou pagamento. O valor da venda é a cotação
+        do dia; se você vendeu por outro valor, informe quanto recebeu. Se foi só para a sua conta numa corretora,
+        marque como &quot;não foi venda&quot;.
       </p>
       {sales.isPending ? (
         <div className="mt-3 h-20 animate-pulse rounded-xl bg-zinc-100" />
       ) : (
         <ul className="mt-3 divide-y divide-zinc-100">
-          {(sales.data ?? []).map((s) => (
-            <li key={s.movement_id} className="py-2.5 text-sm">
-              <div className="flex items-baseline justify-between gap-3">
-                <span>{formatShortDate(s.date.slice(0, 10))} · {formatQty(s.quantity)} {s.asset}</span>
-                <span className="font-semibold tabular-nums">{s.proceeds ? formatBRL(s.proceeds) : "sem cotação"}</span>
-              </div>
-              <p className="text-xs text-zinc-500">
-                Custo médio {s.cost ? formatBRL(s.cost) : "desconhecido"}
-                {s.gain && ` · ${Number(s.gain) >= 0 ? "ganho" : "perda"} de ${formatBRL(Math.abs(Number(s.gain)))}`}
-              </p>
-              {s.counterparty && <p className="break-all font-mono text-[11px] text-zinc-500">para {s.counterparty}</p>}
-              <button type="button" disabled={setNotSale.isPending}
-                onClick={() => setNotSale.mutate({ id: s.movement_id, not_sale: true })}
-                className="mt-1 text-xs font-medium text-brand-600">
-                Não foi venda
-              </button>
-            </li>
-          ))}
+          {(sales.data ?? []).map((s) => <SaleRow key={s.movement_id} s={s} />)}
         </ul>
       )}
     </Sheet>
+  );
+}
+
+/** Lucro realizado: preço médio de venda de cada ativo comparado ao custo médio. */
+function RealizedCard({ realized }: { realized: CryptoRealized[] }) {
+  const [assetOf, setAssetOf] = useState<string | null>(null);
+  if (realized.length === 0) return null;
+  return (
+    <Card className="lg:col-span-2">
+      <h2 className="text-base font-semibold">Vendas e lucro realizado</h2>
+      <p className="mt-0.5 text-sm text-zinc-500">
+        Preço médio pelo qual você vendeu cada ativo, comparado ao custo médio do que saiu.
+      </p>
+      <div className="relative mt-3 overflow-x-auto">
+        <table className="w-full min-w-[560px] text-sm">
+          <thead className="text-left text-xs text-zinc-500">
+            <tr>
+              <th className="py-2 pr-3 font-medium">Ativo</th>
+              <th className="py-2 pr-3 text-right font-medium">Vendido</th>
+              <th className="py-2 pr-3 text-right font-medium">Preço médio de venda</th>
+              <th className="py-2 pr-3 text-right font-medium">Custo médio</th>
+              <th className="py-2 text-right font-medium">Lucro</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-zinc-100">
+            {realized.map((r) => (
+              <tr key={r.asset}>
+                <td className="py-2.5 pr-3 font-semibold">
+                  {r.asset}
+                  <button type="button" onClick={() => setAssetOf(r.asset)} className="block text-xs font-normal text-brand-600">
+                    {r.sales} venda{r.sales === 1 ? "" : "s"}
+                  </button>
+                </td>
+                <td className="py-2.5 pr-3 text-right">{formatQty(r.quantity)}</td>
+                <td className="py-2.5 pr-3 text-right">{r.average_sale_brl ? formatBRL(r.average_sale_brl) : "—"}</td>
+                <td className="py-2.5 pr-3 text-right">{r.average_cost_brl ? formatBRL(r.average_cost_brl) : "—"}</td>
+                <td className="py-2.5 text-right">
+                  {r.gain_brl ? <Pnl value={r.gain_brl} pct={r.gain_pct} /> : <span className="text-xs text-zinc-400">sem custo</span>}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      {realized.some((r) => !r.complete) && (
+        <p className="mt-2 text-xs text-zinc-500">
+          Algumas vendas ficaram de fora do lucro: faltou a cotação do dia ou o custo das entradas.
+        </p>
+      )}
+      <SalesSheet month={null} asset={assetOf} onClose={() => setAssetOf(null)} />
+    </Card>
   );
 }
 
@@ -883,6 +980,7 @@ function CryptoContent({ currency, onCurrency }: { currency: Currency; onCurrenc
 
       {data && data.wallets.length > 0 && <PeriodCard />}
 
+      {data && <RealizedCard realized={data.realized ?? []} />}
       {data && <TaxCard months={data.tax_months ?? []} />}
 
       {data && <WarningsCard data={data} />}

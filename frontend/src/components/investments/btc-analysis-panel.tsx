@@ -3,7 +3,7 @@
 import dynamic from "next/dynamic";
 import { useState } from "react";
 
-import { Card, Segmented } from "@/components/ui";
+import { Card, SecondaryButton, Segmented } from "@/components/ui";
 import { formatPercent } from "@/lib/format";
 import { useBtcAnalysis } from "@/lib/queries";
 import type { BtcAnalysis } from "@/lib/types";
@@ -103,11 +103,23 @@ export function BtcAnalysisPanel() {
           <input type="checkbox" checked={logScale} onChange={(e) => setLogScale(e.target.checked)} className="accent-brand-600" />
           Escala logarítmica
         </label>
+        <div className="flex w-full items-center justify-end gap-2 sm:w-auto">
+          {data.updated_at && (
+            <span className="text-xs text-zinc-500">
+              Atualizado às {new Date(data.updated_at).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}
+            </span>
+          )}
+          <SecondaryButton type="button" onClick={() => query.refetch()} disabled={query.isFetching}>
+            {query.isFetching ? "Atualizando…" : "Atualizar"}
+          </SecondaryButton>
+        </div>
       </div>
 
       <div className="grid gap-4 lg:grid-cols-3">
         <Card>
-          <p className="text-xs font-medium text-zinc-500">Bitcoin · {new Date(`${data.as_of}T12:00:00`).toLocaleDateString("pt-BR")}</p>
+          <p className="text-xs font-medium text-zinc-500">
+            Bitcoin · {data.live ? "agora" : new Date(`${data.as_of}T12:00:00`).toLocaleDateString("pt-BR")}
+          </p>
           <p className="mt-1 text-3xl font-semibold tracking-tight">{money(data.price, cur)}</p>
           {data.change_1d !== null && (
             <p className="mt-1 text-sm text-zinc-600">

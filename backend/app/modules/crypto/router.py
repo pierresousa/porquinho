@@ -19,6 +19,7 @@ from app.modules.crypto.schemas import (
     CryptoSaleOut,
     EntryCostIn,
     NotSaleIn,
+    ProceedsIn,
     EntryOut,
     SavedPeriodIn,
     SyncOut,
@@ -138,10 +139,23 @@ async def set_cost(movement_id: uuid.UUID, payload: EntryCostIn, ctx: CurrentWor
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
-@router.get("/sales", response_model=list[CryptoSaleOut], summary="Saídas tratadas como venda (IR), de um mês")
-async def sales(month: str, ctx: CurrentWorkspace, session: DbSession) -> list[CryptoSaleOut]:
+@router.get("/sales", response_model=list[CryptoSaleOut],
+            summary="Saídas tratadas como venda (IR): de um mês e/ou de um ativo")
+async def sales(ctx: CurrentWorkspace, session: DbSession, month: str | None = None,
+                asset: str | None = None) -> list[CryptoSaleOut]:
     pf = await service.portfolio(session, ctx.workspace.id)
-    return [x for x in pf.sales if x.date.astimezone(dt.UTC).strftime("%Y-%m") == month]
+    out = [x for x in pf.sales
+           if (month is None or x.date.astimezone(dt.UTC).strftime("%Y-%m") == month)
+           and (asset is None or x.asset == asset)]
+    return sorted(out, key=lambda x: x.date, reverse=True)
+
+
+@router.put("/sales/{movement_id}/proceeds", status_code=status.HTTP_204_NO_CONTENT,
+            summary="Informar quanto recebeu numa venda (vazio = valor de mercado do dia)")
+async def proceeds(movement_id: uuid.UUID, payload: ProceedsIn, ctx: CurrentWorkspace, session: DbSession) -> Response:
+    await service.set_proceeds(session, ctx.workspace.id, movement_id, payload.proceeds_brl)
+    await session.commit()
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
 @router.put("/movements/{movement_id}/not-sale", status_code=status.HTTP_204_NO_CONTENT,
@@ -187,6 +201,12 @@ async def btc_analysis(
     series = await analysis.ensure_history(session)
     if currency == "brl":
         series = await analysis.to_brl(session, series)
+    # O histórico vai até ontem (fechamento diário); hoje entra com a cotação de agora.
+    live = await analysis.live_price(session, currency)
+    today = analysis.dt.date.today()
+    if live is not None and series.days and series.days[-1] < today:
+        series.days.append(today)
+        series.closes.append(live)
     if len(series.days) < 400:
         raise AppError("Ainda não há histórico suficiente do Bitcoin. Tente de novo em instantes.")
     result = analysis.trim(analysis.compute(series, analysis.dt.date.today()), range)
@@ -201,5 +221,7 @@ async def btc_analysis(
         currency=currency.upper(),
         range=range,
         disclaimer=analysis.DISCLAIMER,
+        live=live is not None,
+        updated_at=dt.datetime.now(dt.UTC),
         source="Coinbase (BTC-USD, diário)" + (" × PTAX/BCB" if currency == "brl" else ""),
     )
