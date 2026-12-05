@@ -1,7 +1,7 @@
 "use client";
 
 import { formatBRL, formatDayHeader, formatShortDate } from "@/lib/format";
-import { KIND_LABEL } from "@/lib/labels";
+import { KIND_LABEL, kindLabel } from "@/lib/labels";
 import { useAccounts } from "@/lib/queries";
 import type { Transaction } from "@/lib/types";
 
@@ -16,12 +16,14 @@ function useAccountLabel() {
 }
 
 function amountClass(t: Transaction) {
-  if (t.kind === "transfer" || t.kind === "card_payment" || t.kind === "fund") return "text-zinc-500";
+  if (t.kind === "transfer" || t.kind === "card_payment" || t.kind === "fund" || t.kind === "investment") {
+    return "text-zinc-500";
+  }
   return Number(t.amount) < 0 ? "text-zinc-900" : "text-emerald-600";
 }
 
 function Bubble({ t }: { t: Transaction }) {
-  const fallback = t.kind === "transfer" || t.kind === "card_payment" ? "↔" : "·";
+  const fallback = t.kind === "investment" ? "📈" : t.kind === "transfer" || t.kind === "card_payment" ? "↔" : "·";
   return (
     <span
       className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-lg"
@@ -35,7 +37,7 @@ function Bubble({ t }: { t: Transaction }) {
 
 function Subtitle({ t, showAuthor, account }: { t: Transaction; showAuthor: boolean; account: string }) {
   const parts = [
-    t.category?.name ?? (t.kind === "income" || t.kind === "expense" ? "Sem categoria" : KIND_LABEL[t.kind]),
+    t.category?.name ?? (t.kind === "income" || t.kind === "expense" ? "Sem categoria" : kindLabel(t.kind, t.investment_action)),
     account,
   ];
   if (t.installment_no && t.installment_total) parts.push(`${t.installment_no}/${t.installment_total}`);
@@ -152,7 +154,8 @@ export function TransactionList({
                     </span>
                   ) : (
                     <span className="text-xs text-zinc-400">
-                      {t.kind === "transfer" || t.kind === "card_payment" ? KIND_LABEL[t.kind] : "Sem categoria"}
+                      {t.kind === "transfer" || t.kind === "card_payment" || t.kind === "investment"
+                        ? kindLabel(t.kind, t.investment_action) : "Sem categoria"}
                     </span>
                   )}
                 </td>

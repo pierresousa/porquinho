@@ -131,10 +131,10 @@ async def test_link_statement_entries(client, auth):
     move = data["movements"][0]
     assert move["kind"] == "deposit" and move["transaction"]["description"] == "Aplicação RDB"
 
-    # O lançamento deixou de ser despesa (virou transferência) e sumiu dos candidatos.
+    # O lançamento deixou de ser despesa (virou investimento) e sumiu dos candidatos.
     tx_after = (await client.get(f"{API}/transactions", params={"q": "RDB"}, headers=auth)).json()
     kinds = {t["description"]: t["kind"] for t in tx_after["items"]}
-    assert kinds["Aplicação RDB"] == "transfer"
+    assert kinds["Aplicação RDB"] == "investment"
     assert rdb not in {c["id"] for c in (await client.get(f"{API}/investments/reserve/candidates", headers=auth)).json()}
     dup = await client.post(f"{API}/investments/reserve/link", json={"transaction_id": rdb}, headers=auth)
     assert dup.status_code == 422

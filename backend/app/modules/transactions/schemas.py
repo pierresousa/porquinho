@@ -6,13 +6,15 @@ from typing import Annotated, Literal
 from pydantic import BaseModel, Field, StringConstraints, model_validator
 
 # fund = gasto pago por uma caixinha: sai dela, não entra nos totais do mês.
-TransactionKind = Literal["income", "expense", "refund", "transfer", "card_payment", "fund"]
+TransactionKind = Literal["income", "expense", "refund", "transfer", "card_payment", "fund", "investment"]
+# Investimento (fora dos totais, como transferência): aplicação (saída), resgate (entrada) ou rebalanceamento.
+InvestmentAction = Literal["application", "redemption", "rebalance"]
 Description = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=500)]
 Notes = Annotated[str, StringConstraints(strip_whitespace=True, max_length=2000)]
 Money = Annotated[Decimal, Field(max_digits=14, decimal_places=2)]
 Installment = Annotated[int, Field(ge=1, le=360)]
 
-KINDS_WITHOUT_CATEGORY = {"transfer", "card_payment"}
+KINDS_WITHOUT_CATEGORY = {"transfer", "card_payment", "investment"}
 MAX_TAGS = 10
 
 
@@ -44,12 +46,26 @@ def check_consistency(
     if kind in {"income", "refund"} and amount < 0:
         raise ValueError("Ganhos e estornos devem ter valor positivo.")
     if kind in KINDS_WITHOUT_CATEGORY and category_id is not None:
-        raise ValueError("Transferências e pagamentos de fatura não têm categoria.")
+        raise ValueError("Transferências, investimentos e pagamentos de fatura não têm categoria.")
     if (installment_no is None) != (installment_total is None):
         raise ValueError("Informe a parcela atual e o total de parcelas.")
     if installment_no is not None and installment_total is not None:
         if installment_no > installment_total:
             raise ValueError("A parcela atual não pode ser maior que o total.")
+
+
+def investment_action(kind: str, amount: Decimal, action: str | None) -> str | None:
+    """Aplicação é saída e resgate é entrada; rebalanceamento vale nos dois sentidos.
+
+    Sem escolha (ou com uma que não combina com o sinal), deduz pelo sinal do valor.
+    """
+    if kind != "investment":
+        return None
+    if action == "rebalance":
+        return action
+    if action == "application" and amount < 0 or action == "redemption" and amount > 0:
+        return action
+    return "application" if amount < 0 else "redemption"
 
 
 class TransactionIn(BaseModel):
@@ -63,6 +79,7 @@ class TransactionIn(BaseModel):
     installment_no: Installment | None = None
     installment_total: Installment | None = None
     tags: list[str] = []
+    investment_action: InvestmentAction | None = None  # só para kind "investment"; padrão pelo sinal
 
     @model_validator(mode="after")
     def _consistent(self) -> "TransactionIn":
@@ -87,6 +104,7 @@ class TransactionUpdate(BaseModel):
     installment_no: Installment | None = None
     installment_total: Installment | None = None
     tags: list[str] | None = None
+    investment_action: InvestmentAction | None = None
 
     @model_validator(mode="after")
     def _tags(self) -> "TransactionUpdate":
@@ -113,6 +131,7 @@ class TransactionOut(BaseModel):
     description: str
     amount: Decimal
     kind: TransactionKind
+    investment_action: InvestmentAction | None = None
     account: Ref
     category: CategoryRef | None
     notes: str | None

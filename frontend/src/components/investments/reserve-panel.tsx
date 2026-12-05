@@ -282,7 +282,7 @@ function LinkCard() {
           <label className="flex items-start gap-2 text-sm text-zinc-700">
             <input type="checkbox" checked={asTransfer} onChange={(e) => setAsTransfer(e.target.checked)} className="mt-0.5 h-4 w-4 accent-brand-600" />
             <span>
-              Tirar o lançamento das despesas e ganhos (vira transferência). Recomendado: guardar dinheiro não é gasto.
+              Tirar o lançamento das despesas e ganhos (vira investimento: aplicação ou resgate). Recomendado: guardar dinheiro não é gasto.
             </span>
           </label>
           {error && <Alert>{error}</Alert>}

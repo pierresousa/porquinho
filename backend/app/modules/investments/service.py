@@ -336,8 +336,9 @@ async def delete_movement(session: AsyncSession, ctx: WorkspaceContext, movement
         raise InvalidInput("Excluir este aporte deixaria a reserva negativa. Exclua antes os resgates posteriores.")
     if movement.transaction_id and movement.transaction_original_kind:
         tx = await session.get(Transaction, movement.transaction_id)
-        if tx is not None and tx.kind == "transfer":
+        if tx is not None and tx.kind in ("transfer", "investment"):
             tx.kind = movement.transaction_original_kind  # desfaz a troca feita ao vincular
+            tx.investment_action = None
     await session.delete(movement)
     await session.flush()
 
@@ -394,7 +395,7 @@ async def candidates(session: AsyncSession, workspace_id: uuid.UUID, today: dt.d
             in_scope(workspace_id),
             Transaction.deleted_at.is_(None),
             Transaction.date >= today - dt.timedelta(days=CANDIDATE_DAYS),
-            Transaction.kind.in_(["expense", "transfer", "income", "refund"]),
+            Transaction.kind.in_(["expense", "transfer", "investment", "income", "refund"]),
             Transaction.amount != 0,
             Transaction.id.not_in(linked),
         )
@@ -437,7 +438,9 @@ async def link_transaction(session: AsyncSession, ctx: WorkspaceContext, data: L
     original = None
     if data.as_transfer and tx.kind in ("expense", "income", "refund"):
         original = tx.kind
-        tx.kind = "transfer"
+        # Guardar ou resgatar da reserva é investimento: sai das despesas e dos ganhos.
+        tx.kind = "investment"
+        tx.investment_action = "application" if tx.amount < 0 else "redemption"
     movement = ReserveMovement(
         workspace_id=ctx.workspace.id,
         date=tx.date,

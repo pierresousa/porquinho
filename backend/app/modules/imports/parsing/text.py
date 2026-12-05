@@ -100,8 +100,10 @@ def checking_kind(description: str, amount: Decimal) -> str:
     if ("pagamento de fatura" in n or "fatura paga" in n or "pagto fatura" in n
             or re.search(r"\b(pagto|pgto|pag|pagamento) (de )?(cartao|fat)\b", n)):
         return "card_payment"
-    if re.search(r"\b(aplicacao|resgate|aplic aut|rdb|cdb|poupanca|caixinha)\b", n):
-        return "transfer"
+    # Aplicação, resgate, "dinheiro guardado/resgatado": investimento (fora dos totais do mês).
+    if re.search(r"\b(aplicacao|aplicacoes|aplic aut|aplic|resgate|resgates|resgatad[oa]|guardad[oa]|guardou|rdb|cdb|"
+                 r"lci|lca|tesouro|poupanca|caixinha|investimento|investimentos)\b", n):
+        return "investment"
     if amount > 0 and re.search(r"\b(estorno|devolucao|reembolso)\b", n):
         return "refund"
     return "income" if amount > 0 else "expense"

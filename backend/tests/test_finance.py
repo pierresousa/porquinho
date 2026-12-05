@@ -209,3 +209,35 @@ async def test_workspace_isolation(client, auth):
     stolen = await _tx(client, bia, account_id=acc["id"], date="2026-11-01", description="X",
                        amount="-1.00", kind="expense")
     assert stolen.status_code == 404
+
+
+async def test_investment_kind_stays_out_of_month_totals(client, auth):
+    acc = (await client.post(f"{API}/accounts", json={"name": "Conta", "type": "checking"}, headers=auth)).json()["id"]
+
+    async def add(amount, kind, description, **extra):
+        resp = await client.post(f"{API}/transactions", headers=auth, json={
+            "account_id": acc, "date": "2026-11-10", "description": description, "amount": amount, "kind": kind,
+            **extra})
+        assert resp.status_code == 201, resp.text
+        return resp.json()
+
+    await add("5000.00", "income", "Salário")
+    app = await add("-2000.00", "investment", "Aplicação CDB")
+    red = await add("500.00", "investment", "Resgate CDB")
+    reb = await add("-800.00", "investment", "Troca de fundo", investment_action="rebalance")
+    assert (app["investment_action"], red["investment_action"], reb["investment_action"]) == (
+        "application", "redemption", "rebalance")
+    # "Aplicação" com valor de entrada não combina: vale o sinal.
+    odd = await add("100.00", "investment", "Ajuste", investment_action="application")
+    assert odd["investment_action"] == "redemption"
+
+    dash = (await client.get(f"{API}/dashboard?date_from=2026-11-01&date_to=2026-11-30", headers=auth)).json()
+    assert dash["income"] == "5000.00" and dash["expense"] == "0.00"
+
+    # Investimento não tem categoria; virar despesa tira a ação.
+    with_cat = await client.post(f"{API}/transactions", headers=auth, json={
+        "account_id": acc, "date": "2026-11-10", "description": "x", "amount": "-1.00", "kind": "investment",
+        "category_id": (await client.get(f"{API}/categories?kind=expense", headers=auth)).json()[0]["id"]})
+    assert with_cat.status_code == 422
+    changed = await client.patch(f"{API}/transactions/{app['id']}", json={"kind": "expense"}, headers=auth)
+    assert changed.json()["investment_action"] is None

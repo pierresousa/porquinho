@@ -120,7 +120,8 @@ export const HELP: HelpGroup[] = [
         details: [
           { p: "A categorização automática olha a descrição (por exemplo, “IFD*” é iFood) e o histórico do seu espaço. Quando você corrige, a regra é atualizada; com o tempo, quase tudo chega categorizado." },
           { list: [
-            "Tipos de lançamento: despesa, ganho, estorno, transferência entre contas e pagamento de fatura. Transferências e pagamentos de fatura não contam como gasto, para nada ser contado duas vezes.",
+            "Tipos de lançamento: despesa, ganho, estorno, transferência entre contas, investimento e pagamento de fatura. Transferências, investimentos e pagamentos de fatura não contam como gasto nem como ganho, para nada ser contado duas vezes.",
+            "Investimento (Outro → Investimento): Aplicação (o dinheiro saiu para um investimento), Resgate (voltou) ou Rebalanceamento (trocou de um investimento para outro). Fica fora do mês: o dinheiro continua seu, só mudou de lugar. Na importação, descrições como Aplicação, Resgate, Dinheiro guardado, CDB, RDB e Tesouro já vêm marcadas.",
             "Compras parceladas aparecem com “Parcela 3/10” e entram na projeção dos próximos meses.",
             "Filtros por mês, conta, categoria, tipo e busca por texto.",
           ] },
