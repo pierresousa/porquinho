@@ -1150,7 +1150,7 @@ export interface AccountBalanceView {
   account_name: string;
   estimate: string | null;
   as_of: string | null;
-  snapshots: { id: string; date: string; amount: string; source: "manual" | "statement" }[];
+  snapshots: { id: string; date: string; amount: string; source: "manual" | "statement" | "pluggy" }[];
   gaps: { date_from: string; date_to: string; expected: string; reported: string; diff: string; text: string }[];
 }
 

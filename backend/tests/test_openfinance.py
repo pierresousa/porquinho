@@ -73,7 +73,8 @@ class FakePluggy:
 
 @pytest.fixture
 def fake(monkeypatch):
-    monkeypatch.setenv("OPENFINANCE_KEY", base64.urlsafe_b64encode(os.urandom(32)).decode())
+    key = os.urandom(32)
+    monkeypatch.setattr(vault, "_key", lambda: key)
     fake = FakePluggy()
     monkeypatch.setattr(pluggy_client, "client_factory",
                         lambda: httpx.AsyncClient(base_url="https://api.pluggy.ai",
@@ -90,8 +91,23 @@ async def _setup(client, auth):
     return r.json()
 
 
+def test_key_from_settings(monkeypatch):
+    from types import SimpleNamespace
+
+    good = base64.urlsafe_b64encode(os.urandom(32)).decode().rstrip("=")
+    monkeypatch.setattr(vault, "get_settings", lambda: SimpleNamespace(openfinance_key=good))
+    assert vault.available()
+    monkeypatch.setattr(vault, "get_settings", lambda: SimpleNamespace(openfinance_key="curta"))
+    assert not vault.available()
+    monkeypatch.setattr(vault, "get_settings", lambda: SimpleNamespace(openfinance_key=None))
+    assert not vault.available()
+
+
 async def test_disabled_without_server_key(client, auth, monkeypatch):
-    monkeypatch.delenv("OPENFINANCE_KEY", raising=False)
+    def no_key() -> bytes:
+        raise vault.VaultUnavailable("sem chave")
+
+    monkeypatch.setattr(vault, "_key", no_key)
     r = await client.get("/api/v1/openfinance", headers=auth)
     assert r.json() == {"available": False, "connection": None}
     r = await client.put("/api/v1/openfinance/credentials", headers=auth,
