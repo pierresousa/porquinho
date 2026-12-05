@@ -143,6 +143,7 @@ function Connected({ data }: { data: NonNullable<OpenFinance["connection"]> }) {
   const [itemId, setItemId] = useState("");
   const [widgetError, setWidgetError] = useState<string | null>(null);
   const [opening, setOpening] = useState(false);
+  const [pasteOpen, setPasteOpen] = useState(false);
   const disconnect = useDisconnectOpenFinance();
   const addItem = useAddOpenFinanceItem();
   const removeItem = useRemoveOpenFinanceItem();
@@ -160,7 +161,23 @@ function Connected({ data }: { data: NonNullable<OpenFinance["connection"]> }) {
         connectToken: access_token,
         updateItem,
         onSuccess: ({ item }) => addItem.mutate(item.id),
-        onError: (err) => setWidgetError(err?.message || "A conexão não foi concluída."),
+        onError: (err) => {
+          // O Meu Pluggy já estava conectado nesta aplicação (ex.: pelo Demo do painel): reaproveita.
+          const existing = err?.data?.item?.id;
+          if (existing) {
+            addItem.mutate(existing);
+            return;
+          }
+          if ((err?.message ?? "").includes("ITEM_USER_ALREADY_EXISTS")) {
+            setWidgetError(
+              "Seu Meu Pluggy já está conectado nesta aplicação do Pluggy. Cole abaixo o Item ID que aparece no " +
+                "painel do Pluggy (sua aplicação → Demo).",
+            );
+            setPasteOpen(true);
+            return;
+          }
+          setWidgetError(err?.message || "A conexão não foi concluída.");
+        },
       });
     } catch (err) {
       setWidgetError(message(err, "Não foi possível abrir a janela do Pluggy."));
@@ -233,7 +250,8 @@ function Connected({ data }: { data: NonNullable<OpenFinance["connection"]> }) {
         {(widgetError || addItem.isError) && (
           <div className="mt-3"><Alert>{widgetError ?? message(addItem.error, "Não foi possível adicionar.")}</Alert></div>
         )}
-        <details className="mt-3 text-sm text-zinc-600">
+        <details className="mt-3 text-sm text-zinc-600" open={pasteOpen}
+                 onToggle={(e) => setPasteOpen(e.currentTarget.open)}>
           <summary className="cursor-pointer">Prefere colar o id da conexão?</summary>
           <form
             className="mt-2 flex flex-col gap-2 sm:flex-row sm:items-end"
