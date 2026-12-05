@@ -5,7 +5,7 @@ Reconhece:
   gastou, maior compra e onde mais gastou (categorias ou lojas);
 - o período: "em 2026", "este ano", "ano passado", "este mês", "mês passado", "em março",
   "de janeiro a março de 2026", "nos últimos 3 meses", "últimos 30 dias", "semana passada", "hoje", "ontem";
-- o assunto: uma categoria (pelo nome ou por sinônimos, ex.: "carro" → Transporte), uma etiqueta
+- o assunto: uma categoria (pelo nome ou por sinônimos, ex.: "ônibus" → Transporte), um assunto (ex.: "carro"), uma etiqueta
   ("#Viagem Praia") ou um trecho da descrição ("iFood", "Uber", "Netflix").
 """
 
@@ -26,9 +26,8 @@ NUMBERS = {"um": 1, "uma": 1, "dois": 2, "duas": 2, "tres": 3, "quatro": 4, "cin
 
 # Palavras do assunto que apontam para uma categoria padrão (pelo nome normalizado).
 SYNONYMS = {
-    "carro": "transporte", "combustivel": "transporte", "gasolina": "transporte", "etanol": "transporte",
-    "posto": "transporte", "estacionamento": "transporte", "pedagio": "transporte", "onibus": "transporte",
-    "metro": "transporte", "moto": "transporte",
+    # Carro, combustível, estacionamento e pedágio são assuntos próprios (ver topics.py).
+    "onibus": "transporte", "metro": "transporte", "trem": "transporte",
     "comida": "restaurantes e delivery", "restaurante": "restaurantes e delivery", "delivery": "restaurantes e delivery",
     "lanche": "restaurantes e delivery", "almoco": "restaurantes e delivery", "jantar": "restaurantes e delivery",
     "supermercado": "mercado", "feira": "mercado",

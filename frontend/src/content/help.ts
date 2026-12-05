@@ -211,7 +211,7 @@ export const HELP: HelpGroup[] = [
           "A resposta é calculada no Porquinho; nada vai para fora.",
         ],
         details: [
-          { p: "O assunto pode ser uma categoria (inclusive sinônimos, como “carro” para Transporte), uma empresa como aparece na fatura (iFood ou “ifd”, 99, Uber, Mercado Livre…) ou uma etiqueta (#Viagem Praia). Erros de digitação são tolerados." },
+          { p: "O assunto pode ser uma categoria (inclusive sinônimos, como “ônibus” para Transporte), um assunto mais específico que a categoria (“carro” junta combustível, estacionamento, pedágio, oficina, IPVA e seguro — sem Uber, 99 ou ônibus; também “gasolina”, “estacionamento”, “pedágio”, “oficina”), uma empresa como aparece na fatura (iFood ou “ifd”, 99, Uber, Mercado Livre…) ou uma etiqueta (#Viagem Praia). Erros de digitação são tolerados." },
           { list: [
             "Períodos: “em 2026”, “este mês”, “mês passado”, “em março”, “1º trimestre”, “desde março”, “de 01/03 a 15/03”, “nos últimos 3 meses”.",
             "Sem período, considera este ano (ou os últimos 12 meses para médias) e avisa na resposta.",
