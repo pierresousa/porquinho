@@ -125,6 +125,10 @@ async def remove_member(session: AsyncSession, ctx: WorkspaceContext, user_id: u
         if ctx.role == MemberRole.admin and member.role == MemberRole.admin:
             raise Forbidden("Um admin não pode remover outro admin.")
     await session.delete(member)
+    # As contas pessoais que a pessoa compartilhava com o grupo deixam de aparecer nele.
+    from app.modules.accounts.service import drop_member_shares
+
+    await drop_member_shares(session, ctx.workspace.id, user_id)
     await session.flush()
 
 

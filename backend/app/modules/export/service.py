@@ -9,6 +9,7 @@ from decimal import Decimal
 from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.modules.accounts.visibility import account_filter, in_scope
 from app.modules.accounts.models import FinancialAccount
 from app.modules.auth.models import User
 from app.modules.categories.models import Category
@@ -38,7 +39,7 @@ async def _transactions(session: AsyncSession, workspace_id: uuid.UUID, date_fro
         .join(FinancialAccount, FinancialAccount.id == Transaction.account_id)
         .outerjoin(Category, Category.id == Transaction.category_id)
         .outerjoin(User, User.id == Transaction.created_by)
-        .where(Transaction.workspace_id == workspace_id, Transaction.deleted_at.is_(None))
+        .where(in_scope(workspace_id), Transaction.deleted_at.is_(None))
         .order_by(Transaction.date, Transaction.created_at)
     )
     if date_from:
@@ -78,7 +79,7 @@ def _row(obj, fields: list[str]) -> dict:
 
 async def backup(session: AsyncSession, workspace: Workspace) -> dict:
     ws_id = workspace.id
-    accounts = await session.scalars(select(FinancialAccount).where(FinancialAccount.workspace_id == ws_id))
+    accounts = await session.scalars(select(FinancialAccount).where(account_filter(ws_id)))
     categories = await session.scalars(select(Category).where(Category.workspace_id == ws_id))
     rules = await session.scalars(select(CategorizationRule).where(CategorizationRule.workspace_id == ws_id))
     promises = await session.scalars(select(SalaryPromise).where(SalaryPromise.workspace_id == ws_id))
@@ -86,7 +87,8 @@ async def backup(session: AsyncSession, workspace: Workspace) -> dict:
     movements = await session.scalars(select(ReserveMovement).where(ReserveMovement.workspace_id == ws_id))
     wallets = await session.scalars(select(CryptoWallet).where(CryptoWallet.workspace_id == ws_id))
     used_categories = await session.scalars(
-        select(Category).where(or_(Category.workspace_id == ws_id, Category.workspace_id.is_(None)))
+        select(Category).where(or_(Category.workspace_id == ws_id, Category.workspace_id.is_(None),
+                                   Category.id.in_(select(Transaction.category_id).where(in_scope(ws_id)))))
     )
     names = {c.id: c.name for c in used_categories}
 

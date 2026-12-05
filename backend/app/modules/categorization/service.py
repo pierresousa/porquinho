@@ -17,6 +17,7 @@ from decimal import Decimal
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.modules.accounts.visibility import in_scope
 from app.modules.categories.models import Category
 from app.modules.categories.seed import SYSTEM_CATEGORIES, system_category_id
 from app.modules.categorization.engine import RuleBook, Suggestion, category_kind
@@ -219,7 +220,7 @@ async def apply_to_uncategorized(session: AsyncSession, workspace_id: uuid.UUID)
     book = await load_book(session, workspace_id)
     pending = await session.scalars(
         select(Transaction).where(
-            Transaction.workspace_id == workspace_id,
+            in_scope(workspace_id),
             Transaction.deleted_at.is_(None),
             Transaction.category_id.is_(None),
             Transaction.kind.in_(["income", "expense", "refund"]),
@@ -284,7 +285,7 @@ async def stats(session: AsyncSession, workspace_id: uuid.UUID, days: int = 30) 
     judged = confirmed + corrected
     uncategorized = await session.scalar(
         select(func.count()).select_from(Transaction).where(
-            Transaction.workspace_id == workspace_id,
+            in_scope(workspace_id),
             Transaction.deleted_at.is_(None),
             Transaction.category_id.is_(None),
             Transaction.kind.in_(["income", "expense", "refund"]),

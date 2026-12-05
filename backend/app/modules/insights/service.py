@@ -13,6 +13,7 @@ from decimal import ROUND_CEILING, Decimal
 from sqlalchemy import TIMESTAMP, case, cast, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.modules.accounts.visibility import in_scope
 from app.modules.categories.models import Category
 from app.modules.insights.models import CategoryBudget
 from app.modules.insights.schemas import (
@@ -78,7 +79,7 @@ def ref(c: Category | None) -> CategoryRef | None:
 async def _by_category(session: AsyncSession, ws: uuid.UUID, start: dt.date, end: dt.date) -> dict:
     rows = await session.execute(
         select(Transaction.category_id, func.sum(_spent))
-        .where(Transaction.workspace_id == ws, Transaction.deleted_at.is_(None),
+        .where(in_scope(ws), Transaction.deleted_at.is_(None),
                Transaction.date >= start, Transaction.date <= end,
                Transaction.kind.in_(["expense", "refund"]))
         .group_by(Transaction.category_id)
@@ -92,7 +93,7 @@ async def _history(session: AsyncSession, ws: uuid.UUID, month: dt.date) -> tupl
     month_col = func.date_trunc("month", cast(Transaction.date, TIMESTAMP))
     rows = await session.execute(
         select(month_col, Transaction.category_id, func.sum(_spent))
-        .where(Transaction.workspace_id == ws, Transaction.deleted_at.is_(None),
+        .where(in_scope(ws), Transaction.deleted_at.is_(None),
                Transaction.date >= start, Transaction.date < month,
                Transaction.kind.in_(["expense", "refund"]))
         .group_by(month_col, Transaction.category_id)
@@ -227,7 +228,7 @@ def _brl(v: Decimal) -> str:
 async def month_close(session: AsyncSession, workspace: Workspace, month: dt.date) -> MonthCloseOut:
     ws = workspace.id
     end = last_of(month)
-    base = [Transaction.workspace_id == ws, Transaction.deleted_at.is_(None)]
+    base = [in_scope(ws), Transaction.deleted_at.is_(None)]
     income, expense, count = (
         await session.execute(
             select(func.sum(_income), func.sum(_spent), func.count())

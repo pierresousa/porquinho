@@ -14,6 +14,7 @@ from decimal import Decimal
 from sqlalchemy import TIMESTAMP, case, cast, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.modules.accounts.visibility import in_scope
 from app.modules.categories.models import Category
 from app.modules.salary.service import active_promises, promised_income
 from app.modules.dashboard.schemas import (
@@ -77,7 +78,7 @@ async def summary(
     date_to: dt.date,
     months: int = 12,
 ) -> DashboardOut:
-    base = [Transaction.workspace_id == workspace.id, Transaction.deleted_at.is_(None)]
+    base = [in_scope(workspace.id), Transaction.deleted_at.is_(None)]
     in_range = [*base, Transaction.date >= date_from, Transaction.date <= date_to]
 
     income, expense, count = (
@@ -194,7 +195,7 @@ async def by_member(session: AsyncSession, workspace_id: uuid.UUID, date_from: d
     rows = await session.execute(
         select(person, func.sum(_expense), func.sum(_income))
         .join(FinancialAccount, FinancialAccount.id == Transaction.account_id)
-        .where(Transaction.workspace_id == workspace_id, Transaction.deleted_at.is_(None),
+        .where(in_scope(workspace_id), Transaction.deleted_at.is_(None),
                Transaction.date >= date_from, Transaction.date <= date_to)
         .group_by(person)
     )

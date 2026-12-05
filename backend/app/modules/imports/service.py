@@ -18,6 +18,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.concurrency import run_in_threadpool
 
+from app.modules.accounts.visibility import visible_accounts
 from app.core.deps import WorkspaceContext
 from app.modules.accounts.models import AccountBalance, FinancialAccount
 from app.modules.accounts.service import get_account
@@ -163,7 +164,7 @@ async def preview(
     previous = await session.scalar(
         select(ImportBatch)
         .where(
-            ImportBatch.workspace_id == ctx.workspace.id,
+            ImportBatch.workspace_id == account.workspace_id,
             ImportBatch.file_sha256 == file_sha256,
             ImportBatch.reverted_at.is_(None),
         )
@@ -176,7 +177,7 @@ async def preview(
         warnings.append("Nenhum lançamento encontrado no arquivo.")
 
     hashes = dedup_hashes(account.id, txs)
-    existing = await _active_hashes(session, ctx.workspace.id, hashes)
+    existing = await _active_hashes(session, account.workspace_id, hashes)
 
     # Lançamentos manuais (sem hash, ex.: lançamento rápido no celular) na mesma conta, com o mesmo
     # valor e até 2 dias de diferença: possível duplicata (o banco às vezes registra no dia seguinte).
@@ -263,6 +264,7 @@ async def commit(
 ) -> ImportCommitOut:
     workspace_id = ctx.workspace.id
     account = await _usable_account(session, workspace_id, payload.account_id)
+    home = account.workspace_id  # a importação e os lançamentos moram onde a conta mora
 
     hashes = [item.dedup_hash for item in payload.items]
     if len(set(hashes)) != len(hashes):
@@ -281,7 +283,7 @@ async def commit(
         found = await session.scalars(
             select(Category).where(
                 Category.id.in_(category_ids),
-                or_(Category.workspace_id == workspace_id, Category.workspace_id.is_(None)),
+                or_(Category.workspace_id.in_({workspace_id, home}), Category.workspace_id.is_(None)),
             )
         )
         categories = {c.id: c for c in found}
@@ -295,11 +297,11 @@ async def commit(
             if category.kind != expected:
                 raise InvalidInput(f"A categoria de “{item.description}” não combina com o tipo.")
 
-    existing = await _active_hashes(session, workspace_id, hashes)
+    existing = await _active_hashes(session, home, hashes)
     to_insert = [item for item in payload.items if item.dedup_hash not in existing]
 
     batch = ImportBatch(
-        workspace_id=workspace_id,
+        workspace_id=home,
         account_id=account.id,
         created_by=ctx.user.id,
         institution=payload.institution,
@@ -325,7 +327,7 @@ async def commit(
         source = (item.suggestion_source or "import") if kept else ("manual" if item.category_id else "none")
         transaction = Transaction(
             id=uuid.uuid4(),
-            workspace_id=workspace_id,
+            workspace_id=home,
             account_id=account.id,
             category_id=item.category_id,
             created_by=ctx.user.id,
@@ -352,7 +354,7 @@ async def commit(
     # Gastos de categorias de caixinhas saem delas (e não do mês).
     from app.modules.envelopes import service as envelopes
 
-    await envelopes.apply(session, workspace_id, [t for t, _ in created])
+    await envelopes.apply(session, home, [t for t, _ in created])
 
     # Retroalimentação: cada categoria confirmada ou corrigida na revisão ensina as regras.
     for transaction, item in created:
@@ -389,7 +391,7 @@ async def list_batches(
         select(ImportBatch, FinancialAccount.name, User.id, User.name)
         .join(FinancialAccount, FinancialAccount.id == ImportBatch.account_id)
         .outerjoin(User, User.id == ImportBatch.created_by)
-        .where(ImportBatch.workspace_id == workspace_id)
+        .where(ImportBatch.account_id.in_(visible_accounts(workspace_id)))
         .order_by(ImportBatch.created_at.desc(), ImportBatch.id)
         .offset(offset)
         .limit(limit)
@@ -417,7 +419,8 @@ async def list_batches(
 async def revert_batch(session: AsyncSession, workspace_id: uuid.UUID, batch_id: uuid.UUID) -> int:
     """Desfaz uma importação: exclui (soft delete) os lançamentos que ela criou."""
     batch = await session.scalar(
-        select(ImportBatch).where(ImportBatch.id == batch_id, ImportBatch.workspace_id == workspace_id)
+        select(ImportBatch).where(ImportBatch.id == batch_id,
+                                  ImportBatch.account_id.in_(visible_accounts(workspace_id)))
     )
     if batch is None:
         raise NotFound("Importação não encontrada.")

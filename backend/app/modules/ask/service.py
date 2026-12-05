@@ -8,6 +8,7 @@ from decimal import Decimal
 from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.modules.accounts.visibility import in_scope
 from app.modules.ask.parser import MONTH_LABEL, SYNONYMS, normalize, parse
 from app.modules.ask.brands import find_brand
 from app.modules.ask.fuzzy import close_brand, raw_norm, similar, text_matches
@@ -96,7 +97,7 @@ async def ask(session: AsyncSession, ws: uuid.UUID, question: str, today: dt.dat
     tag = None
     if q.tag:
         tags = await session.scalars(
-            select(Transaction.tags).where(Transaction.workspace_id == ws, Transaction.deleted_at.is_(None))
+            select(Transaction.tags).where(in_scope(ws), Transaction.deleted_at.is_(None))
         )
         known = {t for row in tags for t in (row or [])}
         tag = next((t for t in known if normalize(t) == q.tag), None)
@@ -128,7 +129,7 @@ async def ask(session: AsyncSession, ws: uuid.UUID, question: str, today: dt.dat
     p = q.period
     rows = list(await session.scalars(
         select(Transaction).where(
-            Transaction.workspace_id == ws, Transaction.deleted_at.is_(None),
+            in_scope(ws), Transaction.deleted_at.is_(None),
             Transaction.date >= p.start, Transaction.date <= p.end,
             Transaction.kind.in_(("expense", "refund", "income", "fund")),
         )

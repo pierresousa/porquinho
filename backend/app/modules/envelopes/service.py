@@ -116,6 +116,8 @@ async def set_transaction(session: AsyncSession, ws: uuid.UUID, tx: Transaction,
         raise InvalidInput("Este lançamento é um depósito ou retirada da caixinha.")
     if tx.kind not in ("expense", "fund"):
         raise InvalidInput("Só despesas podem sair de uma caixinha.")
+    if tx.workspace_id != ws:
+        raise InvalidInput("Esta conta é de outro espaço: as caixinhas de lá é que valem para ela.")
     if auto:
         tx.envelope_locked = False
         tx.kind, tx.envelope_id = "expense", None

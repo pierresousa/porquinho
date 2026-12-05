@@ -20,6 +20,7 @@ from decimal import Decimal
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.modules.accounts.visibility import in_scope
 from app.modules.categories.models import Category
 from app.modules.planning.models import BillSuggestionDismissal, RecurringBill
 from app.modules.salary.service import add_months, first_of_month, q
@@ -58,7 +59,7 @@ async def suggestions(session: AsyncSession, workspace_id: uuid.UUID, today: dt.
     start = add_months(current, -LOOKBACK)
     rows = await session.scalars(
         select(Transaction).where(
-            Transaction.workspace_id == workspace_id,
+            in_scope(workspace_id),
             Transaction.deleted_at.is_(None),
             Transaction.kind == "expense",
             Transaction.installment_total.is_(None),

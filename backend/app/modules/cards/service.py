@@ -20,6 +20,7 @@ from decimal import Decimal
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.modules.accounts.visibility import account_filter, in_scope
 from app.modules.accounts.models import FinancialAccount
 from app.modules.cards.schemas import CardOut, FutureMonth, InvoiceOut
 from app.modules.categorization.normalizer import merchant_key
@@ -95,7 +96,7 @@ def _future(txs: list[Transaction], after: dt.date) -> dict[str, Decimal]:
 async def overview(session: AsyncSession, workspace_id: uuid.UUID, today: dt.date | None = None) -> list[CardOut]:
     today = today or dt.date.today()
     cards = list(await session.scalars(
-        select(FinancialAccount).where(FinancialAccount.workspace_id == workspace_id,
+        select(FinancialAccount).where(account_filter(workspace_id),
                                        FinancialAccount.type == "credit_card",
                                        FinancialAccount.archived_at.is_(None))
         .order_by(FinancialAccount.created_at)
@@ -105,7 +106,7 @@ async def overview(session: AsyncSession, workspace_id: uuid.UUID, today: dt.dat
     # Pagamentos de fatura feitos pelas contas correntes do espaço (valor negativo).
     payments = list(await session.scalars(
         select(Transaction).join(FinancialAccount, FinancialAccount.id == Transaction.account_id)
-        .where(Transaction.workspace_id == workspace_id, Transaction.deleted_at.is_(None),
+        .where(in_scope(workspace_id), Transaction.deleted_at.is_(None),
                Transaction.kind == "card_payment", FinancialAccount.type != "credit_card")
         .order_by(Transaction.date)
     ))

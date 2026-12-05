@@ -160,6 +160,16 @@ export function useSetAccountOwner() {
   });
 }
 
+/** Grupos onde a conta também aparece. Muda o que outros espaços veem: recarrega tudo. */
+export function useSetAccountShares() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, workspace_ids }: { id: string; workspace_ids: string[] }) =>
+      api<Account>(`/accounts/${id}/shares`, { method: "PUT", json: { workspace_ids } }),
+    onSuccess: () => qc.invalidateQueries(),
+  });
+}
+
 export function useArchiveAccount() {
   const ws = useWorkspaceKey();
   const qc = useQueryClient();

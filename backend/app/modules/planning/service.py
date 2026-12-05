@@ -18,6 +18,7 @@ from decimal import Decimal
 from sqlalchemy import TIMESTAMP, case, cast, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.modules.accounts.visibility import in_scope
 from app.core.deps import WorkspaceContext
 from app.modules.categories.models import Category
 from app.modules.financing.service import monthly_payments
@@ -137,7 +138,7 @@ async def average_income(session: AsyncSession, workspace_id: uuid.UUID, today: 
     rows = await session.execute(
         select(month_col, func.sum(income))
         .where(
-            Transaction.workspace_id == workspace_id,
+            in_scope(workspace_id),
             Transaction.deleted_at.is_(None),
             Transaction.date >= start,
             Transaction.date <= end,
