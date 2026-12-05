@@ -40,11 +40,32 @@ function ProjectionTooltip({ active, payload }: { active?: boolean; payload?: { 
   );
 }
 
+const MAX_MONTHS = 60;
+
+/** Mês daqui a ``ahead`` meses, no formato do campo de mês (aaaa-mm). */
+function monthInput(ahead: number): string {
+  const d = new Date();
+  d.setDate(1);
+  d.setMonth(d.getMonth() + ahead);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
+}
+
+/** Quantos meses de projeção até o mês escolhido, inclusive (a projeção começa no mês que vem). */
+function monthsUntil(value: string): number {
+  const [y, m] = value.split("-").map(Number);
+  const now = new Date();
+  const diff = (y - now.getFullYear()) * 12 + (m - 1 - now.getMonth());
+  return Math.min(MAX_MONTHS, Math.max(1, Number.isFinite(diff) ? diff : 12));
+}
+
 export function ProjectionPanel({ onGoTo }: { onGoTo: (tab: "contas" | "financiamentos" | "caixinhas") => void }) {
-  const [months, setMonths] = useState<"6" | "12" | "24">("12");
+  const [horizon, setHorizon] = useState<"6" | "12" | "24" | "custom">("12");
+  // Mês final escolhido (aaaa-mm). Padrão: daqui a 18 meses.
+  const [until, setUntil] = useState(() => monthInput(18));
+  const months = horizon === "custom" ? monthsUntil(until) : Number(horizon);
   const [variableText, setVariableText] = useState("");
   const variable = variableText.trim() ? parseAmount(variableText) : null;
-  const projection = useProjection(Number(months), variable);
+  const projection = useProjection(months, variable);
   const data = projection.data;
 
   const rows: Row[] = (data?.months ?? []).map((m) => ({
@@ -72,17 +93,32 @@ export function ProjectionPanel({ onGoTo }: { onGoTo: (tab: "contas" | "financia
               Ganhos esperados menos contas fixas, parcelas que você já tem, financiamentos e gastos do dia a dia.
             </p>
           </div>
-          <div className="w-full sm:w-56">
+          <div className="w-full sm:w-72">
             <Segmented
               label="Horizonte"
-              value={months}
-              onChange={setMonths}
+              value={horizon}
+              onChange={setHorizon}
               options={[
                 { value: "6", label: "6m" },
                 { value: "12", label: "12m" },
                 { value: "24", label: "24m" },
+                { value: "custom", label: "Até…" },
               ]}
             />
+            {horizon === "custom" && (
+              <label className="mt-2 flex items-center justify-end gap-2 text-sm text-zinc-600">
+                Até
+                <input
+                  type="month"
+                  value={until}
+                  min={monthInput(1)}
+                  max={monthInput(MAX_MONTHS)}
+                  onChange={(e) => e.target.value && setUntil(e.target.value)}
+                  className="rounded-lg border border-zinc-300 bg-white px-2 py-1 text-sm text-zinc-900"
+                />
+                <span className="text-xs text-zinc-400">({months} {months === 1 ? "mês" : "meses"})</span>
+              </label>
+            )}
           </div>
         </div>
 

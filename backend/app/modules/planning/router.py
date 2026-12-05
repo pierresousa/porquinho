@@ -80,7 +80,7 @@ async def delete_bill(bill_id: uuid.UUID, ctx: CurrentWorkspace, session: DbSess
 async def projection(
     ctx: CurrentWorkspace,
     session: DbSession,
-    months: Annotated[int, Query(ge=3, le=36)] = 12,
+    months: Annotated[int, Query(ge=1, le=60)] = 12,  # até 5 anos; a tela deixa escolher o mês final
     variable: Annotated[Decimal | None, Query(ge=0, le=10_000_000)] = None,
 ) -> ProjectionOut:
     return await service.projection(session, ctx, months, variable)
