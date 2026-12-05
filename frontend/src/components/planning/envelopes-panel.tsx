@@ -7,6 +7,7 @@ import { ApiError } from "@/lib/api";
 import { formatAmountInput, formatBRL, formatShortDate, parseAmount } from "@/lib/format";
 import {
   useArchiveEnvelope,
+  usePurgeEnvelope,
   useCategories,
   useDeleteEnvelopeMove,
   useEnvelopeMove,
@@ -169,7 +170,8 @@ function MoveForm({ envelope, action, move: existing, onDone }: {
 
 function EnvelopeCard({ envelope, taken }: { envelope: Envelope; taken: Set<string> }) {
   const archive = useArchiveEnvelope();
-  const [mode, setMode] = useState<"idle" | "deposit" | "withdraw" | "edit" | "close">("idle");
+  const purge = usePurgeEnvelope();
+  const [mode, setMode] = useState<"idle" | "deposit" | "withdraw" | "edit" | "close" | "purge">("idle");
   const [editing, setEditing] = useState<EnvelopeMove | null>(null);
   const balance = Number(envelope.balance);
   const pct = envelope.progress !== null ? Math.max(0, Math.min(100, Math.round(Number(envelope.progress) * 100))) : null;
@@ -226,12 +228,28 @@ function EnvelopeCard({ envelope, taken }: { envelope: Envelope; taken: Set<stri
           move={editing} onDone={() => setEditing(null)} />
       ) : mode === "deposit" || mode === "withdraw" ? (
         <MoveForm envelope={envelope} action={mode} onDone={() => setMode("idle")} />
+      ) : mode === "purge" ? (
+        <div className="mt-3 space-y-2 rounded-xl bg-rose-50 p-3 text-sm text-rose-900">
+          <p>
+            Excluir de vez? Tudo o que foi guardado e retirado nela é apagado e sai dos meses. Os gastos que ela pagou
+            voltam a contar como despesas normais. Não dá para desfazer.
+          </p>
+          <div className="flex gap-2">
+            <Button type="button" className="bg-rose-600 hover:bg-rose-700" loading={purge.isPending}
+              onClick={() => purge.mutate(envelope.id)}>Excluir</Button>
+            <SecondaryButton type="button" onClick={() => setMode("idle")}>Cancelar</SecondaryButton>
+          </div>
+        </div>
       ) : mode === "close" ? (
         <div className="mt-3 space-y-2 rounded-xl bg-rose-50 p-3 text-sm text-rose-900">
           <p>
             Encerrar a caixinha?{" "}
             {balance > 0 ? `Os ${formatBRL(balance)} guardados voltam para o mês.` : ""} Os gastos que ela já pagou
-            continuam fora dos meses deles.
+            continuam fora dos meses deles, e o histórico fica guardado.
+          </p>
+          <p className="text-xs">
+            Criou por engano?{" "}
+            <button type="button" className="font-medium underline" onClick={() => setMode("purge")}>Excluir de vez</button>
           </p>
           <div className="flex gap-2">
             <Button type="button" loading={archive.isPending} onClick={() => archive.mutate(envelope.id)}>Encerrar</Button>
@@ -243,7 +261,7 @@ function EnvelopeCard({ envelope, taken }: { envelope: Envelope; taken: Set<stri
           <Button type="button" onClick={() => setMode("deposit")}>Guardar</Button>
           <SecondaryButton type="button" onClick={() => setMode("withdraw")}>Retirar</SecondaryButton>
           <button type="button" onClick={() => setMode("close")} className="ml-auto text-xs text-zinc-500 hover:text-rose-700">
-            Encerrar
+            Encerrar ou excluir
           </button>
         </div>
       )}

@@ -267,6 +267,7 @@ export const HELP: HelpGroup[] = [
             "Valor por mês (opcional): entra na projeção, na Revisão do mês e no aviso do celular quando ainda falta guardar.",
             "No Patrimônio, as caixinhas aparecem à parte, com a opção de tirá-las do total.",
             "Cada “Guardou” e “Retirou” da lista pode ser corrigido (valor, dia, observação) ou apagado.",
+            "Encerrar: o saldo volta para o mês e o histórico fica. Excluir de vez (para caixinha criada por engano): apaga o que foi guardado e retirado, e os gastos que ela pagou voltam a ser despesas normais.",
           ] },
         ],
       },
