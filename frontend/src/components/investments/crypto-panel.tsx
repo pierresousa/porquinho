@@ -23,7 +23,6 @@ import {
   useSyncWallet,
 } from "@/lib/queries";
 import type {
-  CryptoRealized,
   CryptoSale,
   AddressResult,
   CryptoAsset,
@@ -398,7 +397,7 @@ function PeriodTable({ assets }: { assets: CryptoPeriodAsset[] }) {
   const { fmt, pick, currency } = useMoney();
   return (
     <div className="relative mt-3 overflow-x-auto">
-      <table className="w-full min-w-[520px] text-sm">
+      <table className="w-full min-w-[760px] text-sm">
         <thead className="text-left text-xs text-zinc-500">
           <tr>
             <th className="py-2 pr-3 font-medium">Ativo</th>
@@ -406,7 +405,9 @@ function PeriodTable({ assets }: { assets: CryptoPeriodAsset[] }) {
             <th className="py-2 pr-3 text-right font-medium">Qtd. comprada</th>
             <th className="py-2 pr-3 text-right font-medium">Investido</th>
             <th className="py-2 pr-3 text-right font-medium">Preço médio</th>
-            <th className="py-2 text-right font-medium">Vendido/enviado</th>
+            <th className="py-2 pr-3 text-right font-medium">Vendido/enviado</th>
+            <th className="py-2 pr-3 text-right font-medium">Preço venda/enviado</th>
+            <th className="py-2 text-right font-medium">Diferença</th>
           </tr>
         </thead>
         <tbody className="divide-y divide-zinc-100">
@@ -429,7 +430,20 @@ function PeriodTable({ assets }: { assets: CryptoPeriodAsset[] }) {
                   <span className="block text-xs font-normal text-zinc-500">{formatMoney(a.average_brl, "brl")}</span>
                 )}
               </td>
-              <td className="py-2 text-right">{Number(a.sold_quantity) > 0 ? formatQty(a.sold_quantity) : "—"}</td>
+              <td className="py-2 pr-3 text-right">{Number(a.sold_quantity) > 0 ? formatQty(a.sold_quantity) : "—"}</td>
+              <td className="py-2 pr-3 text-right">
+                {pick(a.sold_average_brl ?? null, a.sold_average_usd ?? null)
+                  ? fmt(pick(a.sold_average_brl ?? null, a.sold_average_usd ?? null)!)
+                  : "—"}
+              </td>
+              <td className="py-2 text-right">
+                {pick(a.difference_brl ?? null, a.difference_usd ?? null) ? (
+                  <Pnl value={pick(a.difference_brl ?? null, a.difference_usd ?? null)}
+                    pct={currency === "brl" ? a.difference_pct ?? null : null} />
+                ) : (
+                  "—"
+                )}
+              </td>
             </tr>
           ))}
         </tbody>
@@ -682,57 +696,6 @@ function SalesSheet({ month, asset, onClose }: { month: string | null; asset?: s
   );
 }
 
-/** Lucro realizado: preço médio de venda de cada ativo comparado ao custo médio. */
-function RealizedCard({ realized }: { realized: CryptoRealized[] }) {
-  const [assetOf, setAssetOf] = useState<string | null>(null);
-  if (realized.length === 0) return null;
-  return (
-    <Card className="lg:col-span-2">
-      <h2 className="text-base font-semibold">Vendas e lucro realizado</h2>
-      <p className="mt-0.5 text-sm text-zinc-500">
-        Preço médio pelo qual você vendeu cada ativo, comparado ao custo médio do que saiu.
-      </p>
-      <div className="relative mt-3 overflow-x-auto">
-        <table className="w-full min-w-[560px] text-sm">
-          <thead className="text-left text-xs text-zinc-500">
-            <tr>
-              <th className="py-2 pr-3 font-medium">Ativo</th>
-              <th className="py-2 pr-3 text-right font-medium">Vendido</th>
-              <th className="py-2 pr-3 text-right font-medium">Preço médio de venda</th>
-              <th className="py-2 pr-3 text-right font-medium">Custo médio</th>
-              <th className="py-2 text-right font-medium">Lucro</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-zinc-100">
-            {realized.map((r) => (
-              <tr key={r.asset}>
-                <td className="py-2.5 pr-3 font-semibold">
-                  {r.asset}
-                  <button type="button" onClick={() => setAssetOf(r.asset)} className="block text-xs font-normal text-brand-600">
-                    {r.sales} venda{r.sales === 1 ? "" : "s"}
-                  </button>
-                </td>
-                <td className="py-2.5 pr-3 text-right">{formatQty(r.quantity)}</td>
-                <td className="py-2.5 pr-3 text-right">{r.average_sale_brl ? formatBRL(r.average_sale_brl) : "—"}</td>
-                <td className="py-2.5 pr-3 text-right">{r.average_cost_brl ? formatBRL(r.average_cost_brl) : "—"}</td>
-                <td className="py-2.5 text-right">
-                  {r.gain_brl ? <Pnl value={r.gain_brl} pct={r.gain_pct} /> : <span className="text-xs text-zinc-400">sem custo</span>}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-      {realized.some((r) => !r.complete) && (
-        <p className="mt-2 text-xs text-zinc-500">
-          Algumas vendas ficaram de fora do lucro: faltou a cotação do dia ou o custo das entradas.
-        </p>
-      )}
-      <SalesSheet month={null} asset={assetOf} onClose={() => setAssetOf(null)} />
-    </Card>
-  );
-}
-
 function TaxCard({ months }: { months: CryptoTaxMonth[] }) {
   const [open, setOpen] = useState<string | null>(null);
   if (months.length === 0) return null;
@@ -980,7 +943,6 @@ function CryptoContent({ currency, onCurrency }: { currency: Currency; onCurrenc
 
       {data && data.wallets.length > 0 && <PeriodCard />}
 
-      {data && <RealizedCard realized={data.realized ?? []} />}
       {data && <TaxCard months={data.tax_months ?? []} />}
 
       {data && <WarningsCard data={data} />}

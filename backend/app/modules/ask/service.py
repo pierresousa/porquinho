@@ -99,6 +99,7 @@ async def ask(session: AsyncSession, ws: uuid.UUID, question: str, today: dt.dat
     text_filter: str | None = None
     brand_filter = None
     topic = None
+    topic_categories: set[uuid.UUID] = set()
     subject_label = None
 
     tag = None
@@ -117,6 +118,10 @@ async def ask(session: AsyncSession, ws: uuid.UUID, question: str, today: dt.dat
         topic = find_topic(q.subject)
         subject_label = topic.name
         chips.append(f"{topic.name}: {topic.includes}")
+        # Uma categoria da pessoa com esse nome (ex.: "Despesas com carro") também entra, inteira.
+        topic_categories = {c.id for c in match_categories(q.subject, categories, "expense") if c.kind == "expense"}
+        if topic_categories:
+            chips.append("Categoria " + " / ".join(by_id[c].name for c in topic_categories))
     elif q.subject:
         exact_brand = find_brand(q.subject)
         found = [] if exact_brand else match_categories(q.subject, categories, q.direction)
@@ -153,7 +158,8 @@ async def ask(session: AsyncSession, ws: uuid.UUID, question: str, today: dt.dat
             return False
         if brand_filter is not None and not brand_filter.matches(raw_norm(t.description)):
             return False
-        if topic is not None and (t.kind == "income" or not topic.matches(raw_norm(t.description))):
+        if topic is not None and (t.kind == "income" or (
+                t.category_id not in topic_categories and not topic.matches(raw_norm(t.description)))):
             return False
         return not (text_filter and not text_matches(text_filter, t.description))
 

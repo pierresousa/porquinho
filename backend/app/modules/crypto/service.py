@@ -281,11 +281,28 @@ async def set_entry_cost(
     await session.flush()
 
 
+def _sold_vs_bought(st: dict) -> dict:
+    avg_buy_brl = st["brl"] / st["qty"] if st["complete"] and st["qty"] > 0 else None
+    avg_buy_usd = st["usd"] / st["qty"] if st["complete"] and st["qty"] > 0 else None
+    sold_brl = st["sold_brl"] / st["sold_qty_brl"] if st["sold_qty_brl"] > 0 else None
+    sold_usd = st["sold_usd"] / st["sold_qty_usd"] if st["sold_qty_usd"] > 0 else None
+    diff_brl = sold_brl - avg_buy_brl if sold_brl is not None and avg_buy_brl is not None else None
+    diff_usd = sold_usd - avg_buy_usd if sold_usd is not None and avg_buy_usd is not None else None
+    return {
+        "sold_average_brl": _round(sold_brl),
+        "sold_average_usd": _round(sold_usd),
+        "difference_brl": _round(diff_brl),
+        "difference_usd": _round(diff_usd),
+        "difference_pct": (diff_brl / avg_buy_brl).quantize(Decimal("0.0001"))
+        if diff_brl is not None and avg_buy_brl else None,
+    }
+
+
 def _period_assets(movements, priced_asset, suspicious, internal, start: dt.date, end: dt.date) -> list[PeriodAsset]:
     """Compras (entradas) e saídas só dentro do período; o preço médio ignora o que havia antes."""
     stats: dict[str, dict] = defaultdict(
         lambda: {"buys": 0, "qty": ZERO, "brl": ZERO, "usd": ZERO, "sold": ZERO, "sold_brl": ZERO,
-                 "sold_usd": ZERO, "complete": True}
+                 "sold_usd": ZERO, "sold_qty_brl": ZERO, "sold_qty_usd": ZERO, "complete": True}
     )
     for m in movements:
         day = m.occurred_at.astimezone(dt.UTC).date()
@@ -305,10 +322,15 @@ def _period_assets(movements, priced_asset, suspicious, internal, start: dt.date
                 st["complete"] = False
         else:
             st["sold"] += m.quantity
-            if m.price_brl is not None:
-                st["sold_brl"] += m.quantity * m.price_brl
+            # Vale o que a pessoa informou ter recebido; senão, a cotação do dia.
+            received = m.proceeds_brl if m.proceeds_brl is not None else (
+                m.quantity * m.price_brl if m.price_brl is not None else None)
+            if received is not None:
+                st["sold_brl"] += received
+                st["sold_qty_brl"] += m.quantity
             if m.price_usd is not None:
                 st["sold_usd"] += m.quantity * m.price_usd
+                st["sold_qty_usd"] += m.quantity
     return sorted(
         (
             PeriodAsset(
@@ -323,6 +345,7 @@ def _period_assets(movements, priced_asset, suspicious, internal, start: dt.date
                 sold_brl=_round(st["sold_brl"]),
                 sold_usd=_round(st["sold_usd"]),
                 complete=st["complete"],
+                **_sold_vs_bought(st),
             )
             for a, st in stats.items()
         ),

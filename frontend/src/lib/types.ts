@@ -456,6 +456,12 @@ export interface CryptoPeriodAsset {
   sold_brl: string | null;
   sold_usd: string | null;
   complete: boolean;
+  sold_average_brl?: string | null;
+  sold_average_usd?: string | null;
+  /** Por unidade: preço de venda/enviado − preço médio de compra. */
+  difference_brl?: string | null;
+  difference_usd?: string | null;
+  difference_pct?: string | null;
 }
 
 export interface CryptoWarning {
