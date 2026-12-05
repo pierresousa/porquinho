@@ -79,6 +79,12 @@ class PeriodAsset(BaseModel):
     sold_brl: Decimal | None
     sold_usd: Decimal | None = None
     complete: bool
+    # Preço médio do que saiu (vendido/enviado) e a diferença para o preço médio de compra.
+    sold_average_brl: Decimal | None = None
+    sold_average_usd: Decimal | None = None
+    difference_brl: Decimal | None = None  # por unidade: venda − compra
+    difference_usd: Decimal | None = None
+    difference_pct: Decimal | None = None  # (venda − compra) / compra
 
 
 class PeriodOut(BaseModel):

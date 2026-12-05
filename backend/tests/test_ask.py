@@ -60,6 +60,14 @@ async def test_answers_with_workspace_data(client, auth):
     data = await _ask(client, auth, f"quanto gastei com transporte em {year}")
     assert "R$ 590,00" in data["answer"]
 
+    # Categoria criada pela pessoa ("Despesas com carro") também entra em "carro", inteira.
+    custom = await client.post(f"{API}/categories", json={"name": "Despesas com carro", "kind": "expense"},
+                               headers=auth)
+    assert custom.status_code == 201, custom.text
+    await _tx(client, auth, acc, feb, "-100.00", "expense", "Revisão concessionária", category_id=custom.json()["id"])
+    data = await _ask(client, auth, f"quanto gastei com carro em {year}")
+    assert "R$ 390,00" in data["answer"] and "Categoria Despesas com carro" in data["interpretation"]
+
     data = await _ask(client, auth, f"onde mais gastei em {year}")
     assert data["details"][0]["label"] == "Transporte" and data["details"][0]["value"] == "590.00"
 
