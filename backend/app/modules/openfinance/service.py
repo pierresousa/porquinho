@@ -394,7 +394,8 @@ async def sync(session: AsyncSession, ctx: WorkspaceContext, auto: bool) -> Sync
 
     pending = sum(1 for link in links if link.account_id is None and not link.ignored)
     conn.status, conn.last_error = "ok", None
-    conn.last_sync_at, conn.last_sync_day = now, today
+    if result:  # só conta como "sincronizado hoje" se alguma conta recebeu lançamentos
+        conn.last_sync_at, conn.last_sync_day = now, today
     await session.flush()
     if not result:
         message = "Escolha em qual conta do Porquinho entra cada conta do banco." if pending \
