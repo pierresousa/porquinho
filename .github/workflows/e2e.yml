@@ -29,6 +29,7 @@ jobs:
       COOKIE_SECURE: "false"
       CORS_ORIGINS: http://localhost:3000
       RATE_LIMIT_SCALE: "20"  # muitas telas por minuto do mesmo IP na conferência de telas
+      OPENFINANCE_KEY: "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8="  # chave só de teste (liga a tela do Open Finance; não é segredo)
       API_INTERNAL_URL: http://127.0.0.1:8000
       CI: "true"
     steps:
