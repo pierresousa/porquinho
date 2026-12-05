@@ -348,6 +348,7 @@ export const HELP: HelpGroup[] = [
           "Abre na hora com o último cálculo e atualiza as cotações em seguida.",
         ],
         details: [
+          { p: "Aplicações e resgates: quanto saiu das contas para investir e quanto voltou, mês a mês, pelos lançamentos do tipo Investimento. Se houver lançamentos antigos que parecem aplicação ou resgate (CDB, RDB, Tesouro, “dinheiro guardado”) mas estão como transferência, despesa ou ganho, aparece “Conferir e converter”: você desmarca o que não for investimento e converte o resto de uma vez." },
           { p: "O dinheiro nas contas usa o último saldo informado (ou trazido pelo extrato) mais os lançamentos depois dele. Bens como imóvel e carro são cadastrados à mão; se estiverem ligados a um financiamento, a dívida pode ser descontada do total." },
         ],
       },

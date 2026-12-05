@@ -83,6 +83,8 @@ import type {
   TransactionPage,
   OpenFinance,
   OpenFinanceSync,
+  InvestmentFlowCandidate,
+  InvestmentFlows,
 } from "./types";
 
 // Toda chave inclui o workspace: trocar Pessoal ↔ Grupo nunca mistura dados.
@@ -1360,6 +1362,37 @@ export function useSyncOpenFinance() {
     onSuccess: (data) => {
       qc.invalidateQueries({ queryKey: ["openfinance", ws] });
       if (data.imported > 0) for (const key of SYNC_KEYS) qc.invalidateQueries({ queryKey: [key, ws] });
+    },
+  });
+}
+
+// ------------------------------------------------------------- aplicações e resgates
+
+export function useInvestmentFlows(months: number) {
+  const ws = useWorkspaceKey();
+  return useQuery({
+    queryKey: ["investment-flows", ws, months],
+    queryFn: () => api<InvestmentFlows>(`/investments/flows?months=${months}`),
+  });
+}
+
+export function useInvestmentFlowCandidates(enabled: boolean) {
+  const ws = useWorkspaceKey();
+  return useQuery({
+    queryKey: ["investment-flows", ws, "candidates"],
+    queryFn: () => api<InvestmentFlowCandidate[]>("/investments/flows/candidates"),
+    enabled,
+  });
+}
+
+/** Converte lançamentos antigos para Investimento: mudam os totais do mês, então recarrega tudo do espaço. */
+export function useConvertToInvestment() {
+  const ws = useWorkspaceKey();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (ids: string[]) => api<{ converted: number }>("/investments/flows/convert", { method: "POST", json: { ids } }),
+    onSuccess: () => {
+      for (const key of ["investment-flows", ...SYNC_KEYS]) qc.invalidateQueries({ queryKey: [key, ws] });
     },
   });
 }

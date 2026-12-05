@@ -1,10 +1,22 @@
 import uuid
+from typing import Annotated
 
-from fastapi import APIRouter, Response, status
+from fastapi import APIRouter, Query, Response, status
 
 from app.core.deps import CurrentWorkspace, DbSession
-from app.modules.investments import service
-from app.modules.investments.schemas import Candidate, LinkIn, MovementIn, ReserveOut, ReserveSettingsIn, SetBalanceIn
+from app.modules.investments import flows, service
+from app.modules.investments.schemas import (
+    Candidate,
+    ConvertIn,
+    ConvertOut,
+    FlowCandidate,
+    FlowsOut,
+    LinkIn,
+    MovementIn,
+    ReserveOut,
+    ReserveSettingsIn,
+    SetBalanceIn,
+)
 
 router = APIRouter(prefix="/investments", tags=["investments"])
 
@@ -60,3 +72,23 @@ async def link(payload: LinkIn, ctx: CurrentWorkspace, session: DbSession) -> Re
     result = await service.summary(session, ctx.workspace.id, viewer_id=ctx.user.id)
     await session.commit()
     return result
+
+
+@router.get("/flows", response_model=FlowsOut, summary="Aplicações e resgates por mês (lançamentos de investimento)")
+async def investment_flows(ctx: CurrentWorkspace, session: DbSession,
+                           months: Annotated[int, Query(ge=1, le=60)] = 12) -> FlowsOut:
+    return await flows.flows(session, ctx.workspace.id, months)
+
+
+@router.get("/flows/candidates", response_model=list[FlowCandidate],
+            summary="Lançamentos antigos que parecem aplicação/resgate (para converter)")
+async def flow_candidates(ctx: CurrentWorkspace, session: DbSession) -> list[FlowCandidate]:
+    return await flows.candidates(session, ctx.workspace.id)
+
+
+@router.post("/flows/convert", response_model=ConvertOut,
+             summary="Converter lançamentos escolhidos para Investimento")
+async def convert_flows(payload: ConvertIn, ctx: CurrentWorkspace, session: DbSession) -> ConvertOut:
+    count = await flows.convert(session, ctx.workspace.id, payload.ids)
+    await session.commit()
+    return ConvertOut(converted=count)

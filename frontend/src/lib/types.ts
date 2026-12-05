@@ -1385,3 +1385,32 @@ export interface OpenFinanceSync {
   accounts: { name: string; imported: number }[];
   pending_accounts: number;
 }
+
+// ------------------------------------------------------------- aplicações e resgates
+
+export interface InvestmentFlowMonth {
+  month: string;
+  applied: string;
+  redeemed: string;
+  rebalanced_out: string;
+  rebalanced_in: string;
+  net: string;
+}
+
+export interface InvestmentFlows {
+  months: InvestmentFlowMonth[];
+  applied: string;
+  redeemed: string;
+  net: string;
+  candidates: number;
+}
+
+export interface InvestmentFlowCandidate {
+  id: string;
+  date: string;
+  description: string;
+  amount: string;
+  kind: "transfer" | "expense" | "income";
+  account: Ref;
+  action: "application" | "redemption";
+}
