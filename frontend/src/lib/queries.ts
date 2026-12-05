@@ -224,11 +224,23 @@ export function useArchiveCategory() {
 
 // --------------------------------------------------------------- transações
 
-export function useTransactions(filters: TransactionFilters) {
+export const TRANSACTIONS_PAGE = 50;
+
+/**
+ * Extrato em páginas de 50 (offset). "Mostrar mais" busca só a próxima página, então meses com
+ * muitos lançamentos não esbarram no limite de 200 por pedido da API.
+ */
+export function useTransactions(filters: Omit<TransactionFilters, "limit" | "offset">) {
   const ws = useWorkspaceKey();
-  return useQuery({
-    queryKey: ["transactions", ws, filters],
-    queryFn: () => api<TransactionPage>(`/transactions${toQuery(filters)}`),
+  return useInfiniteQuery({
+    queryKey: ["transactions", ws, filters, "pages"],
+    queryFn: ({ pageParam }) =>
+      api<TransactionPage>(`/transactions${toQuery({ ...filters, limit: TRANSACTIONS_PAGE, offset: pageParam })}`),
+    initialPageParam: 0,
+    getNextPageParam: (last, pages) => {
+      const loaded = pages.reduce((n, p) => n + p.items.length, 0);
+      return loaded < last.total && last.items.length > 0 ? loaded : undefined;
+    },
     placeholderData: keepPreviousData,
   });
 }

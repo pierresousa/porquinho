@@ -17,7 +17,6 @@ import { KIND_LABEL } from "@/lib/labels";
 import { useAccounts, useCategories, useTransactions } from "@/lib/queries";
 import type { Transaction, TransactionKind } from "@/lib/types";
 
-const PAGE_SIZE = 50;
 
 export default function TransactionsPage() {
   const { activeWorkspace } = useAuth();
@@ -32,7 +31,6 @@ export default function TransactionsPage() {
     const wanted = new URLSearchParams(window.location.search).get("etiqueta");
     if (wanted) setTag(wanted);
   }, []);
-  const [limit, setLimit] = useState(PAGE_SIZE);
   const [editing, setEditing] = useState<Transaction | null>(null);
   const [creating, setCreating] = useState(false);
 
@@ -47,15 +45,18 @@ export default function TransactionsPage() {
       uncategorized: categoryId === "none" || undefined,
       kind: kind || undefined,
       q: search.trim() || undefined,
-      limit,
     }),
-    [range.from, range.to, accountId, categoryId, kind, search, limit, tag],
+    [range.from, range.to, accountId, categoryId, kind, search, tag],
   );
 
   const transactions = useTransactions(filters);
   const accounts = useAccounts();
   const categories = useCategories();
-  const page = transactions.data;
+  const pages = transactions.data?.pages;
+  // Totais vêm do servidor (do filtro inteiro); a lista junta as páginas já carregadas.
+  const page = pages?.length
+    ? { ...pages[0], items: pages.flatMap((p) => p.items), total: pages[pages.length - 1].total }
+    : undefined;
   const showAuthor = activeWorkspace?.type === "group";
   const noAccounts = accounts.isSuccess && accounts.data.length === 0;
 
@@ -108,10 +109,7 @@ export default function TransactionsPage() {
       <div className={`mb-3 ${tag ? "hidden" : ""}`}>
         <MonthPicker
           month={month}
-          onChange={(m) => {
-            setMonth(m);
-            setLimit(PAGE_SIZE);
-          }}
+          onChange={setMonth}
         />
       </div>
 
@@ -121,10 +119,7 @@ export default function TransactionsPage() {
           type="search"
           placeholder="Buscar descrição"
           value={search}
-          onChange={(e) => {
-            setSearch(e.target.value);
-            setLimit(PAGE_SIZE);
-          }}
+          onChange={(e) => setSearch(e.target.value)}
           className="w-44 shrink-0 rounded-xl border border-zinc-200 bg-white px-3 py-2 text-sm shadow-sm outline-none focus:border-brand-400 focus:ring-2 focus:ring-brand-100 md:w-56"
         />
         <FilterSelect label="Conta" value={accountId} onChange={(e) => setAccountId(e.target.value)}>
@@ -206,13 +201,16 @@ export default function TransactionsPage() {
             <span>
               {page.items.length} de {page.total} lançamento{page.total === 1 ? "" : "s"}
             </span>
-            {page.items.length < page.total && (
+            {transactions.hasNextPage && (
               <SecondaryButton
-                onClick={() => setLimit((l) => l + PAGE_SIZE)}
-                disabled={transactions.isFetching}
+                onClick={() => transactions.fetchNextPage()}
+                disabled={transactions.isFetchingNextPage}
               >
-                {transactions.isFetching ? "Carregando…" : "Mostrar mais"}
+                {transactions.isFetchingNextPage ? "Carregando…" : "Mostrar mais"}
               </SecondaryButton>
+            )}
+            {transactions.isFetchNextPageError && (
+              <span className="text-red-600">Não foi possível carregar mais. Toque em Mostrar mais de novo.</span>
             )}
           </div>
         </>
