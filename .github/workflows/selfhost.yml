@@ -1,0 +1,64 @@
+name: Hospedagem própria
+
+# Monta e sobe o Porquinho como no guia "Porquinho no seu computador"
+# (docker-compose.server.yml) e confere se o site e a API respondem.
+on:
+  pull_request:
+    paths:
+      - docker-compose.server.yml
+      - server.env.example
+      - backend/Dockerfile
+      - backend/requirements.txt
+      - backend/alembic/**
+      - frontend/Dockerfile
+      - frontend/package.json
+      - frontend/next.config.ts
+      - .github/workflows/selfhost.yml
+  schedule:
+    - cron: "37 6 * * 1" # toda segunda: pega dependências que mudaram
+  workflow_dispatch:
+
+jobs:
+  compose:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: server.env de teste
+        run: |
+          cp server.env.example server.env
+          sed -i "s|^POSTGRES_PASSWORD=.*|POSTGRES_PASSWORD=$(openssl rand -hex 16)|" server.env
+          sed -i "s|^JWT_SECRET=.*|JWT_SECRET=$(openssl rand -hex 32)|" server.env
+          sed -i "s|^PUBLIC_APP_URL=.*|PUBLIC_APP_URL=https://porquinho.exemplo.ts.net|" server.env
+          sed -i "s|^CORS_ORIGINS=.*|CORS_ORIGINS=https://porquinho.exemplo.ts.net|" server.env
+          sed -i "s|^CONTROLLER_NAME=.*|CONTROLLER_NAME=Teste|" server.env
+
+      - name: Montar e subir
+        run: docker compose --env-file server.env -f docker-compose.server.yml up -d --build
+
+      - name: Site e API respondem
+        run: |
+          for i in $(seq 1 90); do
+            if curl -fsS http://127.0.0.1:3000/api/v1/health | grep -q ok && curl -fsS -o /dev/null http://127.0.0.1:3000/login; then
+              echo "pronto"; break
+            fi
+            if [ "$i" = 90 ]; then echo "não subiu"; exit 1; fi
+            sleep 2
+          done
+          # Cadastro de verdade: confere banco, migrações e o repasse do site para a API.
+          code=$(curl -s -o /tmp/reg.json -w "%{http_code}" -X POST http://127.0.0.1:3000/api/v1/auth/register \
+            -H "Content-Type: application/json" \
+            -d '{"name":"Teste","email":"teste@porquinho.com.br","password":"senha-forte-123"}')
+          cat /tmp/reg.json; echo
+          test "$code" = "201"
+          # O nome de quem hospeda aparece na política de privacidade.
+          curl -fsS http://127.0.0.1:3000/privacidade | grep -q "Teste"
+
+      - name: Registros
+        if: always()
+        run: docker compose --env-file server.env -f docker-compose.server.yml logs --tail=200
+
+      - name: Desligar
+        if: always()
+        run: docker compose --env-file server.env -f docker-compose.server.yml down -v

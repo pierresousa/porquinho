@@ -5,8 +5,9 @@ FROM node:22-alpine
 WORKDIR /app
 ENV NEXT_TELEMETRY_DISABLED=1
 
-COPY package.json package-lock.json ./
-RUN npm ci
+# O repositório não versiona o package-lock.json: instala pelo package.json.
+COPY package.json ./
+RUN npm install --no-audit --no-fund
 
 COPY . .
 
