@@ -19,7 +19,7 @@ from app.modules.investments.schemas import FlowCandidate, FlowMonth, FlowsOut
 from app.modules.transactions.models import Transaction
 from app.modules.transactions.schemas import Ref, investment_action
 
-ZERO = Decimal("0")
+ZERO = Decimal("0.00")  # sempre com centavos na resposta
 CANDIDATE_KINDS = ("transfer", "expense", "income")
 
 
