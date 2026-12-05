@@ -8,6 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from app.modules.accounts.service import get_account
+from app.modules.accounts.visibility import in_scope
 from app.modules.categorization import service as categorization
 from app.modules.categories.service import get_visible_category
 from app.modules.envelopes import service as envelopes
@@ -76,7 +77,8 @@ def _escape_like(value: str) -> str:
 
 
 def _conditions(workspace_id: uuid.UUID, f: TransactionFilters) -> list:
-    conds = [Transaction.workspace_id == workspace_id, Transaction.deleted_at.is_(None)]
+    # Lançamentos das contas visíveis no espaço (inclui contas que moram em outro e aparecem aqui).
+    conds = [in_scope(workspace_id), Transaction.deleted_at.is_(None)]
     if f.date_from:
         conds.append(Transaction.date >= f.date_from)
     if f.date_to:
@@ -146,7 +148,7 @@ async def get_transaction(
     stmt = _with_relations(
         select(Transaction).where(
             Transaction.id == transaction_id,
-            Transaction.workspace_id == workspace_id,
+            in_scope(workspace_id),
             Transaction.deleted_at.is_(None),
         )
     ).execution_options(populate_existing=True)
@@ -163,21 +165,29 @@ async def _validate_refs(
     category_id: uuid.UUID | None,
     kind: str,
     require_active_account: bool,
-) -> None:
+):
+    """Confere conta e categoria. Devolve a conta (o lançamento mora no espaço dela)."""
     account = await get_account(session, workspace_id, account_id)
     if require_active_account and account.archived_at is not None:
         raise InvalidInput("Esta conta está arquivada.")
     if category_id is not None:
-        category = await get_visible_category(session, workspace_id, category_id)
+        try:
+            category = await get_visible_category(session, workspace_id, category_id)
+        except NotFound:
+            if account.workspace_id == workspace_id:
+                raise
+            # Conta de outro espaço: vale também uma categoria criada lá.
+            category = await get_visible_category(session, account.workspace_id, category_id)
         expected = "income" if kind == "income" else "expense"
         if category.kind != expected:
             raise InvalidInput("A categoria não combina com o tipo do lançamento.")
+    return account
 
 
 async def create_transaction(
     session: AsyncSession, workspace_id: uuid.UUID, user_id: uuid.UUID, data: TransactionIn
 ) -> Transaction:
-    await _validate_refs(
+    account = await _validate_refs(
         session, workspace_id, data.account_id, data.category_id, data.kind, True
     )
     book = await categorization.load_book(session, workspace_id)
@@ -185,7 +195,7 @@ async def create_transaction(
 
     transaction = Transaction(
         id=uuid.uuid4(),
-        workspace_id=workspace_id,
+        workspace_id=account.workspace_id,  # o lançamento mora onde a conta mora
         account_id=data.account_id,
         category_id=data.category_id,
         created_by=user_id,
@@ -214,7 +224,7 @@ async def create_transaction(
             transaction_id=transaction.id,
         )
     await session.flush()
-    await envelopes.apply(session, workspace_id, [transaction])
+    await envelopes.apply(session, transaction.workspace_id, [transaction])
     return await get_transaction(session, workspace_id, transaction.id)
 
 
@@ -262,7 +272,7 @@ async def update_transaction(
     except ValueError as exc:
         raise InvalidInput(str(exc)) from None
 
-    await _validate_refs(
+    account = await _validate_refs(
         session,
         workspace_id,
         merged["account_id"],
@@ -275,6 +285,7 @@ async def update_transaction(
         if field == "notes":
             value = value or None
         setattr(transaction, field, value)
+    transaction.workspace_id = account.workspace_id
     if "category_id" in changes and changes["category_id"] != previous_category:
         transaction.categorization_source = "manual" if changes["category_id"] else "none"
         if changes["category_id"]:
@@ -294,7 +305,7 @@ async def update_transaction(
             )
 
     await session.flush()
-    await envelopes.apply(session, workspace_id, [transaction])
+    await envelopes.apply(session, transaction.workspace_id, [transaction])
     return await get_transaction(session, workspace_id, transaction.id)
 
 
@@ -364,7 +375,8 @@ async def split_transaction(session: AsyncSession, workspace_id: uuid.UUID, tran
         parent.categorization_source = "manual" if first.category_id else "none"
     for p in rest:
         session.add(Transaction(
-            id=uuid.uuid4(), workspace_id=workspace_id, account_id=parent.account_id, category_id=p.category_id,
+            id=uuid.uuid4(), workspace_id=parent.workspace_id, account_id=parent.account_id,
+            category_id=p.category_id,
             created_by=user_id, import_batch_id=parent.import_batch_id, date=parent.date, amount=sign * p.amount,
             kind=parent.kind, description=parent.description, notes=parent.notes, tags=list(parent.tags or []),
             categorization_source="manual" if p.category_id else "none", split_parent_id=parent.id,
@@ -378,7 +390,7 @@ async def split_transaction(session: AsyncSession, workspace_id: uuid.UUID, tran
 async def tag_summary(session: AsyncSession, workspace_id: uuid.UUID) -> list[TagSummary]:
     tag = func.unnest(Transaction.tags).label("tag")
     sub = (select(tag, Transaction.kind, Transaction.amount, Transaction.date)
-           .where(Transaction.workspace_id == workspace_id, Transaction.deleted_at.is_(None))
+           .where(in_scope(workspace_id), Transaction.deleted_at.is_(None))
            .subquery())
     rows = await session.execute(
         select(sub.c.tag, func.count(),

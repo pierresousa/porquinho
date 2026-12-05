@@ -4,7 +4,7 @@ Ao criar um módulo novo com tabelas, importe os models aqui.
 """
 
 from app.core.db import Base
-from app.modules.accounts.models import AccountBalance, FinancialAccount
+from app.modules.accounts.models import AccountBalance, AccountShare, FinancialAccount
 from app.modules.auth.models import PasswordResetToken, RefreshToken, User
 from app.modules.categories.models import Category
 from app.modules.categorization.models import CategorizationFeedback, CategorizationRule
@@ -46,6 +46,7 @@ __all__ = [
     "CryptoPeriod",
     "CryptoWallet",
     "EmergencyReserve",
+    "AccountShare",
     "FinancialAccount",
     "FgtsHolder",
     "Financing",

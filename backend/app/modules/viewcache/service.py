@@ -38,10 +38,16 @@ def _now() -> dt.datetime:
 
 
 async def invalidate(workspace_id: uuid.UUID) -> None:
+    """Limpa os cálculos guardados do espaço e dos espaços ligados a ele por contas em comum."""
     _invalidated[workspace_id] = _now()
     try:
         async with SessionLocal() as session:
-            await session.execute(delete(CachedView).where(CachedView.workspace_id == workspace_id))
+            from app.modules.accounts.visibility import linked_workspaces
+
+            ids = {workspace_id} | await linked_workspaces(session, workspace_id)
+            for ws in ids:
+                _invalidated[ws] = _invalidated[workspace_id]
+            await session.execute(delete(CachedView).where(CachedView.workspace_id.in_(ids)))
             await session.commit()
     except Exception:  # pragma: no cover — cache nunca derruba a requisição
         logger.exception("Falha ao limpar cache de telas")

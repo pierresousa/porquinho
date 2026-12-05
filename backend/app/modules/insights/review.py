@@ -7,6 +7,7 @@ from collections import defaultdict
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.modules.accounts.visibility import account_filter, in_scope
 from app.modules.accounts.models import FinancialAccount
 from app.modules.categorization.normalizer import merchant_key
 from app.modules.insights import service as insights
@@ -63,9 +64,9 @@ async def review(session: AsyncSession, workspace: Workspace, month: dt.date, to
     ws = workspace.id
     start, end = month, insights.last_of(month)
     names = {a.id: a.name for a in await session.scalars(
-        select(FinancialAccount).where(FinancialAccount.workspace_id == ws))}
+        select(FinancialAccount).where(account_filter(ws)))}
     txs = list(await session.scalars(
-        select(Transaction).where(Transaction.workspace_id == ws, Transaction.deleted_at.is_(None),
+        select(Transaction).where(in_scope(ws), Transaction.deleted_at.is_(None),
                                   Transaction.date >= start - dt.timedelta(days=DUP_DAYS), Transaction.date <= end)
         .order_by(Transaction.date)
     ))

@@ -19,6 +19,7 @@ from decimal import Decimal
 from sqlalchemy import TIMESTAMP, case, cast, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.modules.accounts.visibility import in_scope
 from app.modules.salary.service import BASELINE_MONTHS, add_months, first_of_month, q
 from app.modules.transactions.models import Transaction
 
@@ -50,7 +51,7 @@ async def estimate(
                 func.sum(case((Transaction.installment_total.is_not(None), spent), else_=0)),
             )
             .where(
-                Transaction.workspace_id == workspace_id,
+                in_scope(workspace_id),
                 Transaction.deleted_at.is_(None),
                 Transaction.kind.in_(["expense", "refund"]),
                 Transaction.envelope_id.is_(None),  # guardar na caixinha entra na projeção à parte

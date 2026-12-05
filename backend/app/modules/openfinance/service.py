@@ -17,6 +17,7 @@ from decimal import Decimal, InvalidOperation
 from sqlalchemy import delete, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.modules.accounts.visibility import account_filter, is_visible
 from app.core.deps import WorkspaceContext
 from app.modules.accounts.models import AccountBalance, FinancialAccount
 from app.modules.accounts.schemas import AccountIn
@@ -100,7 +101,7 @@ async def overview(session: AsyncSession, ctx: WorkspaceContext) -> OpenFinanceO
         select(PluggyAccount).where(PluggyAccount.connection_id == conn.id).order_by(PluggyAccount.type,
                                                                                     PluggyAccount.name)))
     mine = list(await session.scalars(
-        select(FinancialAccount).where(FinancialAccount.workspace_id == ctx.workspace.id,
+        select(FinancialAccount).where(account_filter(ctx.workspace.id),
                                        FinancialAccount.archived_at.is_(None),
                                        FinancialAccount.type.in_(("checking", "credit_card")))
         .order_by(FinancialAccount.created_at)))
@@ -379,9 +380,9 @@ async def _sync_account(session: AsyncSession, ctx: WorkspaceContext, pluggy: Pl
     if ids:
         # Já vistos (inclusive apagados pela pessoa): não voltam.
         seen = {e for e in await session.scalars(select(Transaction.external_id).where(
-            Transaction.workspace_id == ctx.workspace.id, Transaction.account_id == account.id,
+            Transaction.account_id == account.id,
             Transaction.external_id.in_(ids))) if e}
-    active = await imports._active_hashes(session, ctx.workspace.id, hashes)
+    active = await imports._active_hashes(session, account.workspace_id, hashes)
     # O mesmo lançamento já pode existir vindo do extrato (ou lançado à mão) com 1–3 dias de
     # diferença: o extrato usa a data da compra; o Open Finance, às vezes, a do lançamento.
     pool = await _others(session, account.id, start, today) if txs else []
@@ -470,7 +471,8 @@ async def sync(session: AsyncSession, ctx: WorkspaceContext, auto: bool) -> Sync
                 if link.ignored or link.account_id is None:
                     continue
                 account = await session.get(FinancialAccount, link.account_id)
-                if account is None or account.archived_at is not None or account.workspace_id != ctx.workspace.id:
+                if account is None or account.archived_at is not None \
+                        or not await is_visible(session, ctx.workspace.id, account.id):
                     continue
                 holder_user = await session.get(User, account.owner_id) if account.owner_id else owner
                 count = await _sync_account(session, ctx, pluggy, link, account,

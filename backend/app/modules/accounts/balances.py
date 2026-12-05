@@ -17,6 +17,7 @@ from decimal import Decimal
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.modules.accounts.visibility import account_filter
 from app.modules.accounts.models import AccountBalance, FinancialAccount
 from app.modules.transactions.models import Transaction
 
@@ -83,7 +84,7 @@ async def view(session: AsyncSession, account: FinancialAccount) -> AccountBalan
 
 async def workspace_views(session: AsyncSession, workspace_id: uuid.UUID) -> list[AccountBalanceView]:
     accounts = await session.scalars(
-        select(FinancialAccount).where(FinancialAccount.workspace_id == workspace_id,
+        select(FinancialAccount).where(account_filter(workspace_id),
                                        FinancialAccount.archived_at.is_(None),
                                        FinancialAccount.type.in_(TRACKED))
         .order_by(FinancialAccount.created_at)

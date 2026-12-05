@@ -47,6 +47,10 @@ export interface Account {
   card_limit?: string | null;
   card_due_day?: number | null;
   archived_at: string | null;
+  /** Mora em outro espaço e aparece aqui (ex.: conta sua do grupo, vista no Pessoal). */
+  home?: { id: string; name: string } | null;
+  /** Grupos onde a conta também aparece. */
+  shared_in?: { id: string; name: string }[];
 }
 
 export type CategoryKind = "income" | "expense";

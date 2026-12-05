@@ -14,6 +14,7 @@ from app.modules.accounts.schemas import (
     AccountUpdate,
     BalanceIn,
     GapOut,
+    SharesIn,
     SnapshotOut,
 )
 from app.shared.errors import InvalidInput, NotFound
@@ -23,7 +24,8 @@ router = APIRouter(prefix="/accounts", tags=["accounts"])
 
 @router.get("", response_model=list[AccountOut])
 async def list_accounts(ctx: CurrentWorkspace, session: DbSession, include_archived: bool = False):
-    return await service.to_out(session, await service.list_accounts(session, ctx.workspace.id, include_archived))
+    accounts = await service.list_accounts(session, ctx.workspace.id, include_archived)
+    return await service.to_out(session, accounts, ctx.workspace.id)
 
 
 def _brl(v) -> str:
@@ -94,15 +96,26 @@ async def create_account(payload: AccountIn, ctx: CurrentWorkspace, session: DbS
 async def update_account(
     account_id: uuid.UUID, payload: AccountUpdate, ctx: CurrentWorkspace, session: DbSession
 ):
-    account = await service.get_account(session, ctx.workspace.id, account_id)
+    # Limite e vencimento do cartão podem ser ajustados de qualquer lugar; o resto, só onde a conta mora.
+    card_only = set(payload.model_dump(exclude_unset=True)) <= {"card_limit", "card_due_day"}
+    account = await service.get_account(session, ctx.workspace.id, account_id, home_only=not card_only)
     await service.update_account(session, account, payload)
     await session.commit()
-    return (await service.to_out(session, [account]))[0]
+    return (await service.to_out(session, [account], ctx.workspace.id))[0]
+
+
+@router.put("/{account_id}/shares", response_model=AccountOut,
+            summary="Grupos onde a conta também aparece (só o titular)")
+async def set_shares(account_id: uuid.UUID, payload: SharesIn, ctx: CurrentWorkspace, session: DbSession):
+    account = await service.get_account(session, ctx.workspace.id, account_id)
+    await service.set_shares(session, account, ctx.user.id, payload.workspace_ids)
+    await session.commit()
+    return (await service.to_out(session, [account], ctx.workspace.id))[0]
 
 
 @router.delete("/{account_id}", status_code=status.HTTP_204_NO_CONTENT)
 async def archive_account(account_id: uuid.UUID, ctx: CurrentWorkspace, session: DbSession):
-    account = await service.get_account(session, ctx.workspace.id, account_id)
+    account = await service.get_account(session, ctx.workspace.id, account_id, home_only=True)
     await service.archive_account(session, account)
     await session.commit()
     return Response(status_code=status.HTTP_204_NO_CONTENT)

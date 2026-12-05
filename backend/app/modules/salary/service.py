@@ -20,6 +20,7 @@ from decimal import ROUND_HALF_UP, Decimal
 from sqlalchemy import TIMESTAMP, case, cast, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.modules.accounts.visibility import in_scope
 from app.core.deps import WorkspaceContext
 from app.modules.categories.models import Category
 from app.modules.categorization.normalizer import merchant_key
@@ -178,7 +179,7 @@ async def average_expense(
     rows = await session.execute(
         select(month_col, func.sum(spent), func.count())
         .where(
-            Transaction.workspace_id == workspace_id,
+            in_scope(workspace_id),
             Transaction.deleted_at.is_(None),
             Transaction.date >= start,
             Transaction.date <= end,
@@ -197,7 +198,7 @@ async def committed_installments(
     """Parcelas futuras de compras já feitas, por mês (YYYY-MM)."""
     rows = await session.scalars(
         select(Transaction).where(
-            Transaction.workspace_id == workspace_id,
+            in_scope(workspace_id),
             Transaction.deleted_at.is_(None),
             Transaction.kind == "expense",
             Transaction.installment_no.is_not(None),

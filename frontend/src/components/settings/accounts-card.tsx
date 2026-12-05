@@ -14,8 +14,48 @@ import {
   useCreateAccount,
   useMembers,
   useSetAccountOwner,
+  useSetAccountShares,
 } from "@/lib/queries";
-import type { AccountType, Institution } from "@/lib/types";
+import type { Account, AccountType, Institution } from "@/lib/types";
+
+/** "Mostrar também em": grupos onde a conta aparece além do espaço dela (só o titular escolhe). */
+function ShareChooser({ account }: { account: Account }) {
+  const { workspaces, activeWorkspace } = useAuth();
+  const share = useSetAccountShares();
+  const groups = workspaces.filter((w) => w.type === "group" && w.id !== activeWorkspace?.id);
+  if (!groups.length) return null;
+  const current = new Set((account.shared_in ?? []).map((w) => w.id));
+
+  function toggle(id: string, on: boolean) {
+    const next = new Set(current);
+    if (on) next.add(id);
+    else next.delete(id);
+    share.mutate({ id: account.id, workspace_ids: [...next] });
+  }
+
+  return (
+    <details className="mt-1 text-xs text-zinc-500">
+      <summary className="cursor-pointer select-none">
+        {current.size ? `Aparece também em ${(account.shared_in ?? []).map((w) => w.name).join(", ")}` : "Mostrar também em um grupo"}
+      </summary>
+      <div className="mt-1.5 space-y-1">
+        {groups.map((g) => (
+          <label key={g.id} className="flex items-center gap-1.5 text-zinc-700">
+            <input
+              type="checkbox"
+              checked={current.has(g.id)}
+              disabled={share.isPending}
+              onChange={(e) => toggle(g.id, e.target.checked)}
+            />
+            {g.name}
+          </label>
+        ))}
+        <p className="text-zinc-400">Quem está no grupo vê e pode editar os lançamentos desta conta.</p>
+        {share.isError && <p className="text-red-600">{share.error instanceof ApiError ? share.error.message : "Não deu certo."}</p>}
+      </div>
+    </details>
+  );
+}
 
 export function AccountsCard() {
   const accounts = useAccounts();
@@ -83,7 +123,17 @@ export function AccountsCard() {
               {(a.type === "checking" || a.type === "cash") && (
                 <AccountBalance accountId={a.id} view={balances.data?.find((b) => b.account_id === a.id)} />
               )}
-              {isGroup && (
+              {a.home && (
+                <span className="mt-1 block text-xs text-zinc-500">
+                  {isGroup ? (
+                    <>Compartilhada por {a.owner?.name ?? "o titular"}{a.home.name === "Pessoal" ? "" : ` (do grupo ${a.home.name})`}. Só o titular muda os dados da conta.</>
+                  ) : (
+                    <>Do grupo <strong className="font-medium text-zinc-700">{a.home.name}</strong>: aparece aqui porque você é o titular.</>
+                  )}
+                </span>
+              )}
+              {!a.home && (!isGroup || a.owner?.id === user?.id) && <ShareChooser account={a} />}
+              {isGroup && !a.home && (
                 <label className="mt-1 flex items-center gap-1.5 text-xs text-zinc-500">
                   Titular
                   <select
@@ -100,7 +150,7 @@ export function AccountsCard() {
                 </label>
               )}
             </span>
-            <button
+            {!a.home && <button
               type="button"
               onClick={() => onArchive(a.id)}
               onBlur={() => setConfirmId(null)}
@@ -109,7 +159,7 @@ export function AccountsCard() {
               }`}
             >
               {confirmId === a.id ? "Confirmar" : "Arquivar"}
-            </button>
+            </button>}
           </li>
         ))}
         {accounts.isSuccess && accounts.data.length === 0 && (

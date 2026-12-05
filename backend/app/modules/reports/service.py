@@ -13,6 +13,7 @@ from decimal import Decimal
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.modules.accounts.visibility import in_scope
 from app.modules.categories.models import Category
 from app.modules.categorization.normalizer import merchant_key
 from app.modules.reports.schemas import (
@@ -68,7 +69,7 @@ async def _transactions(session: AsyncSession, workspace_id: uuid.UUID, date_fro
     return list(
         await session.scalars(
             select(Transaction).where(
-                Transaction.workspace_id == workspace_id,
+                in_scope(workspace_id),
                 Transaction.deleted_at.is_(None),
                 Transaction.date >= date_from,
                 Transaction.date <= date_to,

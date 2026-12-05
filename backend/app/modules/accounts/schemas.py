@@ -34,6 +34,15 @@ class OwnerRef(BaseModel):
     name: str
 
 
+class WorkspaceRef(BaseModel):
+    id: uuid.UUID
+    name: str
+
+
+class SharesIn(BaseModel):
+    workspace_ids: list[uuid.UUID] = Field(default_factory=list, max_length=20)
+
+
 class AccountOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
@@ -45,6 +54,8 @@ class AccountOut(BaseModel):
     card_limit: Decimal | None = None
     card_due_day: int | None = None
     archived_at: datetime | None
+    home: WorkspaceRef | None = None  # mora em outro espaço e aparece aqui
+    shared_in: list[WorkspaceRef] = []  # grupos onde a conta também aparece
 
 
 class BalanceIn(BaseModel):

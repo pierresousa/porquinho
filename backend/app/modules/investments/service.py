@@ -12,6 +12,7 @@ from decimal import Decimal
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.modules.accounts.visibility import in_scope
 from app.core.deps import WorkspaceContext
 from app.modules.accounts.models import FinancialAccount
 from app.modules.auth.models import User
@@ -390,7 +391,7 @@ async def candidates(session: AsyncSession, workspace_id: uuid.UUID, today: dt.d
         select(Transaction, FinancialAccount.name)
         .join(FinancialAccount, FinancialAccount.id == Transaction.account_id)
         .where(
-            Transaction.workspace_id == workspace_id,
+            in_scope(workspace_id),
             Transaction.deleted_at.is_(None),
             Transaction.date >= today - dt.timedelta(days=CANDIDATE_DAYS),
             Transaction.kind.in_(["expense", "transfer", "income", "refund"]),
@@ -417,7 +418,7 @@ async def link_transaction(session: AsyncSession, ctx: WorkspaceContext, data: L
     tx = await session.scalar(
         select(Transaction).where(
             Transaction.id == data.transaction_id,
-            Transaction.workspace_id == ctx.workspace.id,
+            in_scope(ctx.workspace.id),
             Transaction.deleted_at.is_(None),
         )
     )

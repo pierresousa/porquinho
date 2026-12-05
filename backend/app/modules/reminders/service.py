@@ -17,6 +17,7 @@ from dataclasses import dataclass
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.modules.accounts.visibility import account_filter
 from app.core import mailer
 from app.core.config import get_settings
 from app.modules.accounts.models import FinancialAccount
@@ -54,7 +55,7 @@ def _fmt(day: dt.date) -> str:
 async def pending(session: AsyncSession, workspace_id: uuid.UUID, today: dt.date | None = None) -> list[Reminder]:
     today = today or dt.date.today()
     accounts = await session.scalars(
-        select(FinancialAccount).where(FinancialAccount.workspace_id == workspace_id,
+        select(FinancialAccount).where(account_filter(workspace_id),
                                        FinancialAccount.archived_at.is_(None))
     )
     out = []
@@ -107,7 +108,10 @@ async def send_emails(session: AsyncSession, today: dt.date | None = None) -> in
         )
         for user in members:
             users[user.id] = user
-            per_user.setdefault(user.id, []).extend((workspace.name, r) for r in reminders)
+            mine = per_user.setdefault(user.id, [])
+            seen = {r.key for _, r in mine}
+            # A mesma conta pode aparecer no Pessoal e no grupo: um aviso só.
+            mine.extend((workspace.name, r) for r in reminders if r.key not in seen)
 
     sent = 0
     app_url = get_settings().app_url
