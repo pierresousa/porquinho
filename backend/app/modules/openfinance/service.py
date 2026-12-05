@@ -37,6 +37,7 @@ from app.modules.openfinance.schemas import (
     AccountLinkIn,
     ConnectionOut,
     ItemOut,
+    OpenFinanceNotice,
     OpenFinanceOut,
     PluggyAccountOut,
     SyncAccountOut,
@@ -51,6 +52,8 @@ INSTALLMENT_MATCH_DAYS = 45  # parcela: o extrato pode trazer a data da compra o
 FIRST_SYNC_DAYS = 90  # primeira vez: os últimos 3 meses
 OVERLAP_DAYS = 10  # depois: volta alguns dias, porque o banco às vezes lança com atraso
 MANUAL_COOLDOWN = dt.timedelta(minutes=2)
+SECRET_DAYS = 180  # validade de um Client Secret do Pluggy
+WARN_DAYS = 15  # avisa a partir de 15 dias antes de vencer
 CATEGORIZED = {"income", "expense", "refund"}
 
 
@@ -90,6 +93,78 @@ def _session(conn: PluggyConnection) -> Pluggy:
 # ------------------------------------------------------------------- leitura
 
 
+def _days(n: int) -> str:
+    return "amanhã" if n == 1 else "hoje" if n == 0 else f"em {n} dias"
+
+
+def connection_notices(conn: PluggyConnection, items: list[PluggyItem], today: dt.date,
+                       who: str | None = None) -> list[OpenFinanceNotice]:
+    """O que vai parar (ou parou) de funcionar: Client Secret, autorização do banco, conexão com erro."""
+    prefix = f"Open Finance de {who}: " if who else ""
+    out: list[OpenFinanceNotice] = []
+    if conn.status in ("expired", "invalid"):
+        out.append(OpenFinanceNotice(
+            key=f"of:{conn.id}:cred:{conn.status}", level="expired", due=None,
+            text=prefix + "a credencial do Pluggy parou de funcionar. Gere um Client Secret novo e salve no Porquinho."))
+    elif conn.secret_expires_on is not None:
+        left = (conn.secret_expires_on - today).days
+        if left < 0:
+            out.append(OpenFinanceNotice(
+                key=f"of:{conn.id}:secret:{conn.secret_expires_on}:expired", level="expired", due=conn.secret_expires_on,
+                text=prefix + "o Client Secret do Pluggy venceu. Gere um novo no painel do Pluggy e salve no Porquinho."))
+        elif left <= WARN_DAYS:
+            stage = "3" if left <= 3 else "15"
+            note = " (data estimada: confira no painel do Pluggy)" if conn.secret_expiry_estimated else ""
+            out.append(OpenFinanceNotice(
+                key=f"of:{conn.id}:secret:{conn.secret_expires_on}:{stage}", level="soon", due=conn.secret_expires_on,
+                text=prefix + f"o Client Secret do Pluggy vence {_days(left)}{note}. "
+                              "Gere um novo no painel e salve no Porquinho antes disso."))
+    for item in items:
+        name = item.connector_name or "conexão"
+        if item.status in ("LOGIN_ERROR", "OUTDATED"):
+            out.append(OpenFinanceNotice(
+                key=f"of:{item.id}:status:{item.status}", level="expired", due=None,
+                text=prefix + f"a conexão {name} precisa ser autorizada de novo no Meu Pluggy."))
+            continue
+        if item.consent_expires_at is None:
+            continue
+        due = item.consent_expires_at.astimezone(convert.BRT).date()
+        left = (due - today).days
+        if left < 0:
+            out.append(OpenFinanceNotice(
+                key=f"of:{item.id}:consent:{due}:expired", level="expired", due=due,
+                text=prefix + f"a autorização do banco ({name}) venceu. Renove no Meu Pluggy para voltar a importar."))
+        elif left <= WARN_DAYS:
+            stage = "3" if left <= 3 else "15"
+            out.append(OpenFinanceNotice(
+                key=f"of:{item.id}:consent:{due}:{stage}", level="soon", due=due,
+                text=prefix + f"a autorização do banco ({name}) vence {_days(left)}. "
+                              "Renove no Meu Pluggy para não parar de importar."))
+    return out
+
+
+async def workspace_notices(session: AsyncSession, workspace_id: uuid.UUID,
+                            today: dt.date | None = None) -> list[OpenFinanceNotice]:
+    """Avisos de todas as conexões do espaço (num grupo, com o nome de quem conectou)."""
+    today = today or convert.today_brt()
+    conns = list(await session.scalars(select(PluggyConnection).where(PluggyConnection.workspace_id == workspace_id)))
+    if not conns:
+        return []
+    from app.modules.workspaces.models import Workspace, WorkspaceType
+
+    ws = await session.get(Workspace, workspace_id)
+    group = ws is not None and ws.type == WorkspaceType.group
+    out: list[OpenFinanceNotice] = []
+    for conn in conns:
+        items = list(await session.scalars(select(PluggyItem).where(PluggyItem.connection_id == conn.id)))
+        who = None
+        if group:
+            user = await session.get(User, conn.user_id)
+            who = user.name.split()[0] if user and user.name else None
+        out.extend(connection_notices(conn, items, today, who))
+    return out
+
+
 async def overview(session: AsyncSession, ctx: WorkspaceContext) -> OpenFinanceOut:
     available = vault.available()
     conn = await _connection(session, ctx)
@@ -125,6 +200,8 @@ async def overview(session: AsyncSession, ctx: WorkspaceContext) -> OpenFinanceO
         ))
     return OpenFinanceOut(available=available, connection=ConnectionOut(
         client_id_hint=conn.client_id_hint, status=conn.status, last_error=conn.last_error,
+        secret_expires_on=conn.secret_expires_on, secret_expiry_estimated=conn.secret_expiry_estimated,
+        notices=connection_notices(conn, items, convert.today_brt()),
         last_sync_at=conn.last_sync_at, synced_today=conn.last_sync_day == convert.today_brt(),
         items=[ItemOut(item_id=i.item_id, connector_name=i.connector_name, status=i.status,
                        consent_expires_at=i.consent_expires_at) for i in items],
@@ -135,7 +212,8 @@ async def overview(session: AsyncSession, ctx: WorkspaceContext) -> OpenFinanceO
 # ---------------------------------------------------------------- credencial
 
 
-async def save_credentials(session: AsyncSession, ctx: WorkspaceContext, client_id: str, client_secret: str) -> None:
+async def save_credentials(session: AsyncSession, ctx: WorkspaceContext, client_id: str, client_secret: str,
+                           expires_on: dt.date | None = None) -> None:
     if not vault.available():
         raise _unavailable()
     # Só guarda o que o Pluggy aceitou.
@@ -151,8 +229,18 @@ async def save_credentials(session: AsyncSession, ctx: WorkspaceContext, client_
         session.add(conn)
     conn.credentials = vault.seal(conn.id, client_id, client_secret)
     conn.client_id_hint = client_id[-4:]
+    # Secret novo: vale 180 dias a partir de quando foi gerado. Sem a data do painel, contamos de hoje.
+    conn.secret_expires_on = expires_on or convert.today_brt() + dt.timedelta(days=SECRET_DAYS)
+    conn.secret_expiry_estimated = expires_on is None
     conn.status = "ok"
     conn.last_error = None
+    await session.flush()
+
+
+async def set_secret_expiry(session: AsyncSession, ctx: WorkspaceContext, expires_on: dt.date) -> None:
+    conn = await _require(session, ctx)
+    conn.secret_expires_on = expires_on
+    conn.secret_expiry_estimated = False
     await session.flush()
 
 

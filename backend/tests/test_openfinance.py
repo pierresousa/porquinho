@@ -27,6 +27,7 @@ class FakePluggy:
         self.calls: list[str] = []
         self.secret_ok = True
         self.expired = False
+        self.consent = "2099-12-01T00:00:00.000Z"
         self.bank_txs = [
             {"id": "t1", "date": DAY, "amount": 2500, "type": "CREDIT", "status": "POSTED",
              "description": "SALARIO EMPRESA X"},
@@ -55,7 +56,7 @@ class FakePluggy:
             return httpx.Response(200, json={"accessToken": "connect-token-123"})
         if path == f"/items/{ITEM}":
             return httpx.Response(200, json={"id": ITEM, "status": "UPDATED", "connector": {"name": "MeuPluggy"},
-                                             "consentExpiresAt": "2027-12-01T00:00:00.000Z"})
+                                             "consentExpiresAt": self.consent})
         if path.startswith("/items/"):
             return httpx.Response(404, json={"message": "not found"})
         if path == "/accounts":
@@ -279,3 +280,34 @@ async def test_sync_removes_open_finance_twin_already_imported(client, auth, fak
     items = await _bank_items(client, auth, account_id)
     expenses = [t for t in items if t["kind"] == "expense"]
     assert len(expenses) == 1 and expenses[0]["date"] == yesterday
+
+
+
+async def test_notices_before_things_expire(client, auth, fake):
+    # Sem a data do painel: estimamos 180 dias a partir de hoje, sem aviso por enquanto.
+    data = await _setup(client, auth)
+    conn = data["connection"]
+    assert conn["secret_expiry_estimated"] is True
+    assert conn["secret_expires_on"] == (TODAY + dt.timedelta(days=180)).isoformat()
+    assert conn["notices"] == []
+
+    # Data informada (como no painel do Pluggy): faltando 10 dias, avisa.
+    soon = (TODAY + dt.timedelta(days=10)).isoformat()
+    r = await client.put("/api/v1/openfinance/secret-expiry", headers=auth, json={"secret_expires_on": soon})
+    notices = r.json()["connection"]["notices"]
+    assert len(notices) == 1 and "vence em 10 dias" in notices[0]["text"] and notices[0]["level"] == "soon"
+    review = (await client.get("/api/v1/insights/review", headers=auth)).json()
+    assert any("Client Secret" in n for n in review["open_finance"])
+
+    # Autorização do banco vencendo em 5 dias também avisa.
+    later = (TODAY + dt.timedelta(days=100)).isoformat()
+    await client.put("/api/v1/openfinance/secret-expiry", headers=auth, json={"secret_expires_on": later})
+    fake.consent = (TODAY + dt.timedelta(days=5)).isoformat() + "T12:00:00.000Z"
+    r = await client.post("/api/v1/openfinance/items", headers=auth, json={"item_id": ITEM})
+    notices = r.json()["connection"]["notices"]
+    assert len(notices) == 1 and "autorização do banco (MeuPluggy) vence em 5 dias" in notices[0]["text"]
+
+    # Venceu: aviso de vencido.
+    fake.consent = (TODAY - dt.timedelta(days=1)).isoformat() + "T12:00:00.000Z"
+    r = await client.post("/api/v1/openfinance/items", headers=auth, json={"item_id": ITEM})
+    assert r.json()["connection"]["notices"][0]["level"] == "expired"

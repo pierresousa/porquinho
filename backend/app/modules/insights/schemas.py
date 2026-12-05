@@ -131,6 +131,7 @@ class ReviewOut(BaseModel):
     previous_headline: str | None
     open_items: int  # quantos dos blocos ainda têm pendência
     envelopes: list[ReviewEnvelope] = []  # caixinhas com valor sugerido ainda não guardado no mês
+    open_finance: list[str] = []  # avisos: credencial ou autorização do banco vencendo/vencida
 
 
 class DismissDuplicateIn(BaseModel):

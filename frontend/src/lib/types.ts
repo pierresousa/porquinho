@@ -1277,6 +1277,7 @@ export interface MonthReview {
   previous_headline: string | null;
   open_items: number;
   envelopes?: { id: string; name: string; missing: string }[];
+  open_finance?: string[];
 }
 
 export interface B3Import {
@@ -1365,6 +1366,9 @@ export interface OpenFinance {
   available: boolean;
   connection: {
     client_id_hint: string;
+    secret_expires_on?: string | null;
+    secret_expiry_estimated?: boolean;
+    notices?: { key: string; level: "soon" | "expired"; text: string; due: string | null }[];
     status: "ok" | "expired" | "invalid" | "error";
     last_error: string | null;
     last_sync_at: string | null;

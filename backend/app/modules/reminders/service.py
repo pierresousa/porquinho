@@ -184,6 +184,11 @@ async def push_daily(session: AsyncSession, today: dt.date | None = None) -> int
                     items.append((f"push:envelope:{env.id}:{today:%Y-%m}", "Caixinhas",
                                   f"Falta guardar R$ {value} na caixinha {env.name} este mês.",
                                   "/planejamento?aba=caixinhas"))
+        # Open Finance: avisa 15 e 3 dias antes de vencer (Client Secret e autorização do banco) e ao vencer.
+        from app.modules.openfinance.service import workspace_notices
+
+        for n in await workspace_notices(session, workspace.id, today):
+            items.append((f"push:{n.key}", "Open Finance", n.text, "/importar/open-finance"))
         month = today.replace(day=1)
         for b in (await insights.budgets(session, workspace.id, month, today)).budgets:
             if b.status == "ok":

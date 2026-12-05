@@ -88,7 +88,11 @@ async def review(session: AsyncSession, workspace: Workspace, month: dt.date, to
     if month == today.replace(day=1):
         missing_env = [ReviewEnvelope(id=e.id, name=e.name, missing=e.missing_this_month)
                        for e in (await envelopes.overview(session, ws, today)).envelopes if e.missing_this_month > 0]
-    items_open = sum([bool(uncategorized), bool(dups), bool(bills), bool(statements), bool(missing_env)])
+    from app.modules.openfinance.service import workspace_notices
+
+    of_notices = [n.text for n in await workspace_notices(session, ws, today)] if month == today.replace(day=1) else []
+    items_open = sum([bool(uncategorized), bool(dups), bool(bills), bool(statements), bool(missing_env),
+                      bool(of_notices)])
     return ReviewOut(
         month=month.strftime("%Y-%m"),
         uncategorized_count=len(uncategorized),
@@ -102,4 +106,5 @@ async def review(session: AsyncSession, workspace: Workspace, month: dt.date, to
         previous_headline=close.headline if close.transactions else None,
         open_items=items_open,
         envelopes=missing_env,
+        open_finance=of_notices,
     )

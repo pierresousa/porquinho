@@ -1319,8 +1319,14 @@ function useOpenFinanceMutation<TInput>(fn: (input: TInput) => Promise<OpenFinan
 }
 
 export function useSaveOpenFinanceCredentials() {
-  return useOpenFinanceMutation((json: { client_id: string; client_secret: string }) =>
+  return useOpenFinanceMutation((json: { client_id: string; client_secret: string; secret_expires_on?: string | null }) =>
     api<OpenFinance>("/openfinance/credentials", { method: "PUT", json }),
+  );
+}
+
+export function useSetSecretExpiry() {
+  return useOpenFinanceMutation((secret_expires_on: string) =>
+    api<OpenFinance>("/openfinance/secret-expiry", { method: "PUT", json: { secret_expires_on } }),
   );
 }
 
