@@ -61,7 +61,7 @@ export function AccountBalance({ accountId, view }: { accountId: string; view: A
                 <li key={s.id} className="flex items-center justify-between gap-2">
                   <span>
                     {formatShortDate(s.date)}: <strong className="tabular-nums">{formatBRL(s.amount)}</strong>{" "}
-                    <span className="text-zinc-400">{s.source === "statement" ? "do extrato" : "informado"}</span>
+                    <span className="text-zinc-400">{s.source === "statement" ? "do extrato" : s.source === "pluggy" ? "do Open Finance" : "informado"}</span>
                   </span>
                   {s.source === "manual" && (
                     <button type="button" className="text-zinc-400 hover:text-red-600" onClick={() => remove.mutate(s.id)}>

@@ -23,6 +23,15 @@ export default function ImportPage() {
         title="Importar extrato"
         subtitle={state.step === "review" ? "Confira antes de salvar" : undefined}
       />
+      {state.step === "upload" && (
+        <Link
+          href="/importar/open-finance"
+          className="-mt-2 mb-4 flex items-center justify-between gap-3 rounded-2xl border border-brand-200 bg-brand-50 px-4 py-3 text-sm text-brand-800 hover:border-brand-300"
+        >
+          <span><strong>Open Finance:</strong> conecte o Meu Pluggy e seus bancos entram sozinhos, sem baixar extrato.</span>
+          <span aria-hidden="true" className="shrink-0 font-semibold">Conectar</span>
+        </Link>
+      )}
 
       {state.step === "upload" && (
         <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">

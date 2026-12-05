@@ -67,6 +67,9 @@ class Settings(BaseSettings):
     # Segredo do agendamento diário de lembretes (POST /internal/reminders/run). Sem ele, desligado.
     cron_secret: str | None = None
     # Monitoramento de erros (opcional): DSN do Sentry.
+    # Open Finance (Meu Pluggy): chave AES-256 (32 bytes em base64) que cifra as credenciais de cada
+    # pessoa no banco. Sem ela, a integração fica desligada. Nunca coloque no código nem no banco.
+    openfinance_key: str | None = None
     sentry_dsn: str | None = None  # opcional: cotações da B3 pela brapi.dev (reserva se o Yahoo falhar)
 
     @model_validator(mode="after")

@@ -27,6 +27,7 @@ from app.modules.planning.router import router as planning_router
 from app.modules.reports.router import router as reports_router
 from app.modules.ask.router import router as ask_router
 from app.modules.envelopes.router import router as envelopes_router
+from app.modules.openfinance.router import router as openfinance_router
 from app.modules.public.router import router as public_router
 from app.modules.calendar.router import router as calendar_router
 from app.modules.cards.router import router as cards_router
@@ -158,6 +159,7 @@ api.include_router(calendar_router)
 api.include_router(ask_router)
 api.include_router(public_router)
 api.include_router(envelopes_router)
+api.include_router(openfinance_router)
 api.include_router(split_invites_router)
 
 app.include_router(api)

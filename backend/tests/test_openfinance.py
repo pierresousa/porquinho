@@ -1,0 +1,216 @@
+"""Open Finance pelo Meu Pluggy, com a API do Pluggy simulada (nenhuma chamada real)."""
+
+import base64
+import json
+import os
+import uuid
+
+import httpx
+import pytest
+from sqlalchemy import select
+
+from app.core.db import SessionLocal
+from app.modules.openfinance import client as pluggy_client
+from app.modules.openfinance import convert, vault
+from app.modules.openfinance.models import PluggyConnection
+
+CLIENT_ID = "11111111-2222-3333-4444-555555556789"
+SECRET = "pluggy_sk_segredo-de-teste-0123456789"
+ITEM = "aaaaaaaa-0000-0000-0000-000000000001"
+TODAY = convert.today_brt()
+DAY = TODAY.isoformat() + "T00:00:00.000Z"
+
+
+class FakePluggy:
+    def __init__(self) -> None:
+        self.calls: list[str] = []
+        self.secret_ok = True
+        self.expired = False
+        self.bank_txs = [
+            {"id": "t1", "date": DAY, "amount": 2500, "type": "CREDIT", "status": "POSTED",
+             "description": "SALARIO EMPRESA X"},
+            {"id": "t2", "date": DAY, "amount": 42.9, "type": "DEBIT", "status": "POSTED",
+             "description": "IFOOD *RESTAURANTE"},
+            {"id": "t3", "date": DAY, "amount": 10, "type": "DEBIT", "status": "PENDING",
+             "description": "PENDENTE"},
+        ]
+        self.card_txs = [
+            {"id": "c1", "date": DAY, "amount": 300, "type": "DEBIT", "status": "POSTED",
+             "description": "LOJA PARCELADA", "creditCardMetadata": {"installmentNumber": 1, "totalInstallments": 3}},
+        ]
+
+    def handler(self, request: httpx.Request) -> httpx.Response:
+        path = request.url.path
+        self.calls.append(f"{request.method} {path}")
+        if path == "/auth":
+            body = json.loads(request.content)
+            if self.expired:
+                return httpx.Response(401, json={"codeDescription": "CLIENT_SECRET_EXPIRED"})
+            if not self.secret_ok or body["clientSecret"] != SECRET:
+                return httpx.Response(401, json={"message": "unauthorized"})
+            return httpx.Response(200, json={"apiKey": "api-key-temporaria"})
+        assert request.headers.get("X-API-KEY") == "api-key-temporaria"
+        if path == "/connect_token":
+            return httpx.Response(200, json={"accessToken": "connect-token-123"})
+        if path == f"/items/{ITEM}":
+            return httpx.Response(200, json={"id": ITEM, "status": "UPDATED", "connector": {"name": "MeuPluggy"},
+                                             "consentExpiresAt": "2027-12-01T00:00:00.000Z"})
+        if path.startswith("/items/"):
+            return httpx.Response(404, json={"message": "not found"})
+        if path == "/accounts":
+            return httpx.Response(200, json={"results": [
+                {"id": "acc-bank", "type": "BANK", "subtype": "CHECKING_ACCOUNT", "name": "Conta Nubank",
+                 "number": "0001/1234567-8", "balance": 1500.25},
+                {"id": "acc-card", "type": "CREDIT", "subtype": "CREDIT_CARD", "name": "Nubank Ultravioleta",
+                 "number": "9876", "balance": 300, "creditData": {"creditLimit": 8000}},
+            ]})
+        if path == "/v2/transactions":
+            account = request.url.params["accountId"]
+            data = self.bank_txs if account == "acc-bank" else self.card_txs
+            return httpx.Response(200, json={"results": data, "next": None})
+        return httpx.Response(404)
+
+
+@pytest.fixture
+def fake(monkeypatch):
+    monkeypatch.setenv("OPENFINANCE_KEY", base64.urlsafe_b64encode(os.urandom(32)).decode())
+    fake = FakePluggy()
+    monkeypatch.setattr(pluggy_client, "client_factory",
+                        lambda: httpx.AsyncClient(base_url="https://api.pluggy.ai",
+                                                  transport=httpx.MockTransport(fake.handler)))
+    return fake
+
+
+async def _setup(client, auth):
+    r = await client.put("/api/v1/openfinance/credentials", headers=auth,
+                         json={"client_id": CLIENT_ID, "client_secret": SECRET})
+    assert r.status_code == 200, r.text
+    r = await client.post("/api/v1/openfinance/items", headers=auth, json={"item_id": ITEM})
+    assert r.status_code == 200, r.text
+    return r.json()
+
+
+async def test_disabled_without_server_key(client, auth, monkeypatch):
+    monkeypatch.delenv("OPENFINANCE_KEY", raising=False)
+    r = await client.get("/api/v1/openfinance", headers=auth)
+    assert r.json() == {"available": False, "connection": None}
+    r = await client.put("/api/v1/openfinance/credentials", headers=auth,
+                         json={"client_id": CLIENT_ID, "client_secret": SECRET})
+    assert r.status_code == 422
+
+
+async def test_credentials_validated_and_encrypted(client, auth, fake):
+    fake.secret_ok = False
+    r = await client.put("/api/v1/openfinance/credentials", headers=auth,
+                         json={"client_id": CLIENT_ID, "client_secret": SECRET})
+    assert r.status_code == 422
+    assert "incorretos" in r.json()["detail"]
+
+    fake.secret_ok = True
+    r = await client.put("/api/v1/openfinance/credentials", headers=auth,
+                         json={"client_id": CLIENT_ID, "client_secret": SECRET})
+    assert r.status_code == 200
+    body = r.text
+    assert SECRET not in body and CLIENT_ID not in body
+    assert r.json()["connection"]["client_id_hint"] == "6789"
+
+    async with SessionLocal() as session:
+        conn = await session.scalar(select(PluggyConnection))
+        assert SECRET not in conn.credentials and CLIENT_ID not in conn.credentials
+        assert conn.credentials.startswith("v1:")
+        assert vault.open_(conn.id, conn.credentials) == (CLIENT_ID, SECRET)
+        # Amarrado à conexão: o mesmo texto cifrado não abre em outra linha.
+        with pytest.raises(vault.VaultError):
+            vault.open_(uuid.uuid4(), conn.credentials)
+
+
+async def test_connect_token_and_items(client, auth, fake):
+    r = await client.post("/api/v1/openfinance/connect-token", headers=auth)
+    assert r.status_code == 404  # sem credencial ainda
+
+    data = await _setup(client, auth)
+    conn = data["connection"]
+    assert conn["items"][0]["connector_name"] == "MeuPluggy"
+    names = {a["name"]: a for a in conn["accounts"]}
+    assert names["Conta Nubank"]["type"] == "checking" and names["Conta Nubank"]["number_hint"] == "5678"
+    assert names["Nubank Ultravioleta"]["type"] == "credit_card"
+
+    r = await client.post("/api/v1/openfinance/connect-token", headers=auth)
+    assert r.json() == {"access_token": "connect-token-123"}
+
+    r = await client.post("/api/v1/openfinance/items", headers=auth,
+                          json={"item_id": "bbbbbbbb-0000-0000-0000-000000000002"})
+    assert r.status_code == 404
+
+
+async def test_sync_imports_once_and_respects_mapping(client, auth, fake):
+    data = await _setup(client, auth)
+    links = {a["name"]: a["id"] for a in data["connection"]["accounts"]}
+
+    r = await client.post("/api/v1/openfinance/sync", headers=auth)
+    assert r.json()["imported"] == 0 and r.json()["pending_accounts"] == 2
+
+    r = await client.put(f"/api/v1/openfinance/accounts/{links['Conta Nubank']}", headers=auth,
+                         json={"create": True})
+    assert r.status_code == 200
+    bank = next(a for a in r.json()["connection"]["accounts"] if a["name"] == "Conta Nubank")["account"]
+    r = await client.put(f"/api/v1/openfinance/accounts/{links['Nubank Ultravioleta']}", headers=auth,
+                         json={"create": True})
+    card = next(a for a in r.json()["connection"]["accounts"] if a["name"] == "Nubank Ultravioleta")["account"]
+
+    r = await client.post("/api/v1/openfinance/sync?auto=true", headers=auth)
+    assert r.status_code == 200, r.text
+    assert r.json()["ran"] is True
+    assert r.json()["imported"] == 3  # pendente fica de fora
+
+    txs = (await client.get(f"/api/v1/transactions?account_id={bank['id']}", headers=auth)).json()
+    items = txs["items"] if isinstance(txs, dict) else txs
+    kinds = sorted(t["kind"] for t in items)
+    assert kinds == ["expense", "income"]
+
+    accounts = (await client.get("/api/v1/accounts", headers=auth)).json()
+    card_acc = next(a for a in accounts if a["id"] == card["id"])
+    assert float(card_acc["card_limit"]) == 8000
+
+    # Automático de novo no mesmo dia: não roda.
+    r = await client.post("/api/v1/openfinance/sync?auto=true", headers=auth)
+    assert r.json()["ran"] is False
+
+    # Lançamento apagado pela pessoa não volta numa nova sincronização.
+    expense = next(t for t in items if t["kind"] == "expense")
+    assert (await client.delete(f"/api/v1/transactions/{expense['id']}", headers=auth)).status_code in (200, 204)
+    async with SessionLocal() as session:
+        conn = await session.scalar(select(PluggyConnection))
+        conn.last_sync_at = None
+        conn.last_sync_day = None
+        await session.commit()
+    r = await client.post("/api/v1/openfinance/sync", headers=auth)
+    assert r.json()["imported"] == 0
+
+    # Aparece no histórico de importações, como as outras.
+    batches = (await client.get("/api/v1/imports", headers=auth)).json()
+    assert any(b["file_format"] == "pluggy" for b in batches)
+
+
+async def test_expired_secret_and_disconnect(client, auth, fake):
+    await _setup(client, auth)
+    fake.expired = True
+    r = await client.post("/api/v1/openfinance/sync?auto=true", headers=auth)
+    assert r.status_code == 200 and r.json()["ran"] is False
+    status = (await client.get("/api/v1/openfinance", headers=auth)).json()["connection"]
+    assert status["status"] == "expired" and "venceu" in status["last_error"]
+
+    assert (await client.delete("/api/v1/openfinance", headers=auth)).status_code == 204
+    assert (await client.get("/api/v1/openfinance", headers=auth)).json()["connection"] is None
+    async with SessionLocal() as session:
+        assert await session.scalar(select(PluggyConnection)) is None
+
+
+async def test_other_member_cannot_see_or_use_connection(client, auth, fake):
+    await _setup(client, auth)
+    from tests.conftest import register
+
+    other = (await register(client, email="bia@porquinho.com.br")).json()["access_token"]
+    headers = {"Authorization": f"Bearer {other}"}
+    assert (await client.get("/api/v1/openfinance", headers=headers)).json()["connection"] is None
+    assert (await client.post("/api/v1/openfinance/connect-token", headers=headers)).status_code == 404

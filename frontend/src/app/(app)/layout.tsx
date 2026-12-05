@@ -5,6 +5,7 @@ import { useEffect, type ReactNode } from "react";
 
 import { BottomNav, MobileTopBar } from "@/components/layout/mobile-nav";
 import { Sidebar } from "@/components/layout/sidebar";
+import { OpenFinanceAutoSync } from "@/components/openfinance/auto-sync";
 import { TermsBanner } from "@/components/settings/privacy-cards";
 import { QuickAdd } from "@/components/transactions/quick-add";
 import { Splash } from "@/components/splash";
@@ -35,6 +36,7 @@ export default function AppLayout({ children }: { children: ReactNode }) {
         </main>
       </div>
       <QuickAdd />
+      <OpenFinanceAutoSync />
       <BottomNav />
     </div>
   );

@@ -81,6 +81,8 @@ import type {
   TransactionInput,
   TransactionKind,
   TransactionPage,
+  OpenFinance,
+  OpenFinanceSync,
 } from "./types";
 
 // Toda chave inclui o workspace: trocar Pessoal ↔ Grupo nunca mistura dados.
@@ -1250,4 +1252,68 @@ export function useSetTransactionEnvelope() {
   return useEnvelopeMutation(({ id, envelope_id, auto }: { id: string; envelope_id: string | null; auto?: boolean }) =>
     api<void>(`/transactions/${id}/envelope`, { method: "PUT", json: { envelope_id, auto: !!auto } }).then(() => undefined),
   );
+}
+
+// ------------------------------------------------------------- Open Finance (Meu Pluggy)
+
+/** Tudo o que muda quando lançamentos novos chegam do banco. */
+export const SYNC_KEYS = ["transactions", "dashboard", "reports", "review", "wealth", "projection", "budgets",
+  "cards", "accounts", "account-balances", "imports", "envelopes", "calendar", "month-close", "report", "members-spending", "anomalies"];
+
+export function useOpenFinance() {
+  const ws = useWorkspaceKey();
+  return useQuery({ queryKey: ["openfinance", ws], queryFn: () => api<OpenFinance>("/openfinance") });
+}
+
+function useOpenFinanceMutation<TInput>(fn: (input: TInput) => Promise<OpenFinance | void>) {
+  const ws = useWorkspaceKey();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: fn,
+    onSuccess: (data) => {
+      if (data) qc.setQueryData(["openfinance", ws], data);
+      else qc.invalidateQueries({ queryKey: ["openfinance", ws] });
+      qc.invalidateQueries({ queryKey: ["accounts", ws] });
+    },
+  });
+}
+
+export function useSaveOpenFinanceCredentials() {
+  return useOpenFinanceMutation((json: { client_id: string; client_secret: string }) =>
+    api<OpenFinance>("/openfinance/credentials", { method: "PUT", json }),
+  );
+}
+
+export function useDisconnectOpenFinance() {
+  return useOpenFinanceMutation<void>(() => api<void>("/openfinance", { method: "DELETE" }));
+}
+
+export function useAddOpenFinanceItem() {
+  return useOpenFinanceMutation((item_id: string) =>
+    api<OpenFinance>("/openfinance/items", { method: "POST", json: { item_id } }),
+  );
+}
+
+export function useRemoveOpenFinanceItem() {
+  return useOpenFinanceMutation((itemId: string) =>
+    api<OpenFinance>(`/openfinance/items/${encodeURIComponent(itemId)}`, { method: "DELETE" }),
+  );
+}
+
+export function useLinkOpenFinanceAccount() {
+  return useOpenFinanceMutation(({ id, ...json }: { id: string; account_id?: string | null; create?: boolean; ignored?: boolean }) =>
+    api<OpenFinance>(`/openfinance/accounts/${id}`, { method: "PUT", json }),
+  );
+}
+
+export function useSyncOpenFinance() {
+  const ws = useWorkspaceKey();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (auto: boolean) => api<OpenFinanceSync>(`/openfinance/sync?auto=${auto}`, { method: "POST" }),
+    onSuccess: (data) => {
+      qc.invalidateQueries({ queryKey: ["openfinance", ws] });
+      if (data.imported > 0) for (const key of SYNC_KEYS) qc.invalidateQueries({ queryKey: [key, ws] });
+    },
+  });
 }

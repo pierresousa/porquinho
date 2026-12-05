@@ -56,7 +56,7 @@ class SnapshotOut(BaseModel):
     id: uuid.UUID
     date: dt.date
     amount: Decimal
-    source: Literal["manual", "statement"]
+    source: Literal["manual", "statement", "pluggy"]
 
 
 class GapOut(BaseModel):

@@ -1,0 +1,406 @@
+"""Open Finance pelo Meu Pluggy: cada pessoa usa a própria credencial, guardada cifrada.
+
+Fluxo: a pessoa salva Client ID/Secret (validados no Pluggy antes de guardar) → conecta o
+Meu Pluggy pelo widget (ou cola o id da conexão) → escolhe em qual conta do Porquinho entra
+cada conta do banco → sincroniza (botão ou automático uma vez por dia, ao abrir o app).
+
+Cada sincronização vira uma importação comum (aparece no histórico e pode ser desfeita),
+com as mesmas regras de duplicatas dos extratos. Lançamento já visto pelo Pluggy (mesmo id)
+nunca volta, nem se a pessoa tiver apagado.
+"""
+
+import datetime as dt
+import hashlib
+import uuid
+from decimal import Decimal, InvalidOperation
+
+from sqlalchemy import delete, select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.core.deps import WorkspaceContext
+from app.modules.accounts.models import AccountBalance, FinancialAccount
+from app.modules.accounts.schemas import AccountIn
+from app.modules.accounts.service import create_account, get_account
+from app.modules.auth.models import User
+from app.modules.categorization import service as categorization
+from app.modules.categorization.engine import RuleBook
+from app.modules.imports import service as imports
+from app.modules.imports.parsing.enrich import enrich
+from app.modules.imports.parsing.types import ParsedStatement
+from app.modules.imports.schemas import ImportCommitIn, ImportItem
+from app.modules.openfinance import convert, vault
+from app.modules.openfinance.client import Pluggy, PluggyError
+from app.modules.openfinance.models import PluggyAccount, PluggyConnection, PluggyItem
+from app.modules.openfinance.schemas import (
+    AccountLinkIn,
+    ConnectionOut,
+    ItemOut,
+    OpenFinanceOut,
+    PluggyAccountOut,
+    SyncAccountOut,
+    SyncOut,
+)
+from app.modules.transactions.models import Transaction
+from app.modules.transactions.schemas import Ref
+from app.shared.errors import Conflict, InvalidInput, NotFound, TooManyRequests
+
+FIRST_SYNC_DAYS = 90  # primeira vez: os últimos 3 meses
+OVERLAP_DAYS = 10  # depois: volta alguns dias, porque o banco às vezes lança com atraso
+MANUAL_COOLDOWN = dt.timedelta(minutes=2)
+CATEGORIZED = {"income", "expense", "refund"}
+
+
+def _unavailable() -> InvalidInput:
+    return InvalidInput("A conexão com o Open Finance não está ativada neste servidor.")
+
+
+def _to_input(exc: PluggyError) -> InvalidInput:
+    return InvalidInput(str(exc))
+
+
+async def _connection(session: AsyncSession, ctx: WorkspaceContext, *, lock: bool = False) -> PluggyConnection | None:
+    query = select(PluggyConnection).where(PluggyConnection.workspace_id == ctx.workspace.id,
+                                           PluggyConnection.user_id == ctx.user.id)
+    if lock:
+        query = query.with_for_update(skip_locked=True).execution_options(populate_existing=True)
+    return await session.scalar(query)
+
+
+async def _require(session: AsyncSession, ctx: WorkspaceContext) -> PluggyConnection:
+    conn = await _connection(session, ctx)
+    if conn is None:
+        raise NotFound("Salve primeiro a sua credencial do Pluggy.")
+    return conn
+
+
+def _session(conn: PluggyConnection) -> Pluggy:
+    try:
+        client_id, secret = vault.open_(conn.id, conn.credentials)
+    except vault.VaultUnavailable:
+        raise _unavailable() from None
+    except vault.VaultError:
+        raise InvalidInput("Não foi possível usar a credencial guardada. Salve o Client ID e o Secret de novo.") from None
+    return Pluggy(client_id, secret)
+
+
+# ------------------------------------------------------------------- leitura
+
+
+async def overview(session: AsyncSession, ctx: WorkspaceContext) -> OpenFinanceOut:
+    available = vault.available()
+    conn = await _connection(session, ctx)
+    if conn is None:
+        return OpenFinanceOut(available=available, connection=None)
+    items = list(await session.scalars(
+        select(PluggyItem).where(PluggyItem.connection_id == conn.id).order_by(PluggyItem.created_at)))
+    links = list(await session.scalars(
+        select(PluggyAccount).where(PluggyAccount.connection_id == conn.id).order_by(PluggyAccount.type,
+                                                                                    PluggyAccount.name)))
+    mine = list(await session.scalars(
+        select(FinancialAccount).where(FinancialAccount.workspace_id == ctx.workspace.id,
+                                       FinancialAccount.archived_at.is_(None),
+                                       FinancialAccount.type.in_(("checking", "credit_card")))
+        .order_by(FinancialAccount.created_at)))
+    by_id = {a.id: a for a in mine}
+    taken = {pa.account_id for pa in links if pa.account_id}
+    accounts = []
+    for pa in links:
+        kind = convert.account_type(pa.type)
+        suggested = None
+        if pa.account_id is None and not pa.ignored:
+            inst = convert.institution_of(pa.name)
+            same = [a for a in mine if a.type == kind and a.id not in taken]
+            match = [a for a in same if a.institution == inst and inst != "other"]
+            if len(match) == 1:
+                suggested = match[0].id
+        target = by_id.get(pa.account_id) if pa.account_id else None
+        accounts.append(PluggyAccountOut(
+            id=pa.id, item_id=pa.item_id, name=pa.name, type=kind, number_hint=pa.number_hint,
+            account=Ref(id=target.id, name=target.name) if target else None, ignored=pa.ignored,
+            suggested_account_id=suggested, synced_until=pa.synced_until, last_imported=pa.last_imported,
+        ))
+    return OpenFinanceOut(available=available, connection=ConnectionOut(
+        client_id_hint=conn.client_id_hint, status=conn.status, last_error=conn.last_error,
+        last_sync_at=conn.last_sync_at, synced_today=conn.last_sync_day == convert.today_brt(),
+        items=[ItemOut(item_id=i.item_id, connector_name=i.connector_name, status=i.status,
+                       consent_expires_at=i.consent_expires_at) for i in items],
+        accounts=accounts,
+    ))
+
+
+# ---------------------------------------------------------------- credencial
+
+
+async def save_credentials(session: AsyncSession, ctx: WorkspaceContext, client_id: str, client_secret: str) -> None:
+    if not vault.available():
+        raise _unavailable()
+    # Só guarda o que o Pluggy aceitou.
+    try:
+        async with Pluggy(client_id, client_secret) as pluggy:
+            await pluggy.authenticate()
+    except PluggyError as exc:
+        raise _to_input(exc) from None
+    conn = await _connection(session, ctx)
+    if conn is None:
+        conn = PluggyConnection(id=uuid.uuid4(), workspace_id=ctx.workspace.id, user_id=ctx.user.id,
+                                credentials="", client_id_hint="")
+        session.add(conn)
+    conn.credentials = vault.seal(conn.id, client_id, client_secret)
+    conn.client_id_hint = client_id[-4:]
+    conn.status = "ok"
+    conn.last_error = None
+    await session.flush()
+
+
+async def disconnect(session: AsyncSession, ctx: WorkspaceContext) -> None:
+    """Apaga a credencial, as conexões e os vínculos. Os lançamentos já importados ficam."""
+    conn = await _connection(session, ctx)
+    if conn is not None:
+        await session.delete(conn)
+        await session.flush()
+
+
+async def connect_token(session: AsyncSession, ctx: WorkspaceContext, item_id: str | None) -> str:
+    """Token de uso único para o widget do Pluggy no navegador (só enxerga a própria conexão)."""
+    conn = await _require(session, ctx)
+    try:
+        async with _session(conn) as pluggy:
+            return await pluggy.connect_token(str(ctx.user.id), item_id)
+    except PluggyError as exc:
+        raise _to_input(exc) from None
+
+
+# ------------------------------------------------------------------ conexões
+
+
+def _parse_dt(value: object) -> dt.datetime | None:
+    if not value:
+        return None
+    try:
+        return dt.datetime.fromisoformat(str(value).replace("Z", "+00:00"))
+    except ValueError:
+        return None
+
+
+async def _refresh_item(session: AsyncSession, conn: PluggyConnection, pluggy: Pluggy,
+                        item_id: str) -> list[dict]:
+    """Atualiza o estado da conexão e a lista de contas dela. Devolve as contas como vieram do Pluggy."""
+    data = await pluggy.item(item_id)
+    item = await session.scalar(select(PluggyItem).where(PluggyItem.connection_id == conn.id,
+                                                         PluggyItem.item_id == item_id))
+    if item is None:
+        item = PluggyItem(connection_id=conn.id, item_id=item_id)
+        session.add(item)
+    connector = data.get("connector") or {}
+    item.connector_name = str(connector.get("name"))[:80] if connector.get("name") else None
+    item.status = str(data.get("status"))[:40] if data.get("status") else None
+    item.consent_expires_at = _parse_dt(data.get("consentExpiresAt"))
+
+    raw_accounts = await pluggy.accounts(item_id)
+    for acc in raw_accounts:
+        pid = str(acc.get("id") or "")
+        if not pid:
+            continue
+        link = await session.scalar(select(PluggyAccount).where(PluggyAccount.connection_id == conn.id,
+                                                                PluggyAccount.pluggy_account_id == pid))
+        if link is None:
+            link = PluggyAccount(connection_id=conn.id, pluggy_account_id=pid[:64], item_id=item_id)
+            session.add(link)
+        kind = "CREDIT" if acc.get("type") == "CREDIT" else "BANK"
+        label = str(acc.get("marketingName") or acc.get("name") or ("Cartão" if kind == "CREDIT" else "Conta"))
+        link.name = label[:120]
+        link.type = kind
+        link.subtype = str(acc.get("subtype"))[:30] if acc.get("subtype") else None
+        link.number_hint = convert.last4(acc.get("number"))
+    await session.flush()
+    return raw_accounts
+
+
+async def add_item(session: AsyncSession, ctx: WorkspaceContext, item_id: str) -> None:
+    conn = await _require(session, ctx)
+    try:
+        async with _session(conn) as pluggy:
+            await _refresh_item(session, conn, pluggy, item_id)
+    except PluggyError as exc:
+        if exc.code == "not_found":
+            raise NotFound("Conexão não encontrada na sua aplicação do Pluggy. Confira o id.") from None
+        raise _to_input(exc) from None
+
+
+async def remove_item(session: AsyncSession, ctx: WorkspaceContext, item_id: str) -> None:
+    conn = await _require(session, ctx)
+    await session.execute(delete(PluggyAccount).where(PluggyAccount.connection_id == conn.id,
+                                                      PluggyAccount.item_id == item_id))
+    await session.execute(delete(PluggyItem).where(PluggyItem.connection_id == conn.id,
+                                                   PluggyItem.item_id == item_id))
+    await session.flush()
+
+
+async def link_account(session: AsyncSession, ctx: WorkspaceContext, link_id: uuid.UUID,
+                       payload: AccountLinkIn) -> None:
+    conn = await _require(session, ctx)
+    link = await session.scalar(select(PluggyAccount).where(PluggyAccount.id == link_id,
+                                                            PluggyAccount.connection_id == conn.id))
+    if link is None:
+        raise NotFound("Conta do Pluggy não encontrada.")
+    kind = convert.account_type(link.type)
+    if payload.ignored:
+        link.account_id, link.ignored = None, True
+    elif payload.create:
+        account = await create_account(session, ctx.workspace.id, ctx.user.id, AccountIn(
+            name=link.name[:80], type=kind, institution=convert.institution_of(link.name)))  # type: ignore[arg-type]
+        link.account_id, link.ignored = account.id, False
+    elif payload.account_id:
+        account = await get_account(session, ctx.workspace.id, payload.account_id)
+        if account.archived_at is not None:
+            raise InvalidInput("Esta conta está arquivada.")
+        if account.type != kind:
+            raise InvalidInput("Escolha uma conta do mesmo tipo (conta corrente com conta, cartão com cartão).")
+        other = await session.scalar(select(PluggyAccount).where(PluggyAccount.connection_id == conn.id,
+                                                                 PluggyAccount.account_id == account.id,
+                                                                 PluggyAccount.id != link.id))
+        if other is not None:
+            raise Conflict("Essa conta do Porquinho já recebe outra conta do banco.")
+        if link.account_id != account.id:
+            link.synced_until = None  # destino novo: começa a janela do zero
+        link.account_id, link.ignored = account.id, False
+    else:
+        link.account_id, link.ignored = None, False
+    await session.flush()
+
+
+# -------------------------------------------------------------- sincronizar
+
+
+def _decimal(value: object) -> Decimal | None:
+    if value is None:
+        return None
+    try:
+        return Decimal(str(value)).quantize(Decimal("0.01"))
+    except (InvalidOperation, ValueError):
+        return None
+
+
+async def _sync_account(session: AsyncSession, ctx: WorkspaceContext, pluggy: Pluggy, link: PluggyAccount,
+                        account: FinancialAccount, raw_account: dict | None, holder: str | None,
+                        book: RuleBook) -> int:
+    today = convert.today_brt()
+    start = (link.synced_until - dt.timedelta(days=OVERLAP_DAYS)) if link.synced_until \
+        else today - dt.timedelta(days=FIRST_SYNC_DAYS)
+    raw = await pluggy.transactions(link.pluggy_account_id, start.isoformat(), today.isoformat())
+    txs = convert.transactions(link.type, raw)
+    statement_kind = "credit_card" if link.type == "CREDIT" else "checking"
+    enrich(ParsedStatement("other", statement_kind, "pluggy", txs), holder)
+
+    hashes = imports.dedup_hashes(account.id, txs)
+    ids = [t.external_id for t in txs if t.external_id]
+    seen: set[str] = set()
+    if ids:
+        # Já vistos (inclusive apagados pela pessoa): não voltam.
+        seen = {e for e in await session.scalars(select(Transaction.external_id).where(
+            Transaction.workspace_id == ctx.workspace.id, Transaction.account_id == account.id,
+            Transaction.external_id.in_(ids))) if e}
+    active = await imports._active_hashes(session, ctx.workspace.id, hashes)
+
+    items: list[ImportItem] = []
+    for tx, h in zip(txs, hashes, strict=True):
+        if h in active or (tx.external_id and tx.external_id in seen):
+            continue
+        suggestion = categorization.suggest(book, tx.description, tx.kind, tx.category_hint) \
+            if tx.kind in CATEGORIZED else None
+        items.append(ImportItem(
+            dedup_hash=h, date=tx.date, description=tx.description or "Lançamento", amount=tx.amount, kind=tx.kind,
+            category_id=suggestion.category_id if suggestion else None,
+            suggested_category_id=suggestion.category_id if suggestion else None,
+            suggestion_source=suggestion.source if suggestion else None,
+            installment_no=tx.installment_no, installment_total=tx.installment_total,
+            external_id=tx.external_id,
+        ))
+
+    if items:
+        stamp = f"pluggy|{link.id}|{dt.datetime.now(dt.UTC).isoformat()}"
+        await imports.commit(session, ctx, ImportCommitIn(
+            account_id=account.id, institution=account.institution, statement_kind=statement_kind,
+            file_format="pluggy", file_sha256=hashlib.sha256(stamp.encode()).hexdigest(),
+            period_start=start, period_end=today, items=items,
+        ))
+
+    if raw_account:
+        if link.type == "BANK":
+            balance = _decimal(raw_account.get("balance"))
+            if balance is not None:
+                # Uma única foto do Pluggy por conta: a mais recente (evita "diferenças" falsas no meio do dia).
+                await session.execute(delete(AccountBalance).where(AccountBalance.account_id == account.id,
+                                                                   AccountBalance.source == "pluggy"))
+                session.add(AccountBalance(account_id=account.id, date=today, amount=balance, source="pluggy",
+                                           created_by=ctx.user.id))
+        else:
+            limit = _decimal((raw_account.get("creditData") or {}).get("creditLimit"))
+            if limit is not None and limit > 0:
+                account.card_limit = limit
+    link.synced_until = today
+    link.last_imported = len(items)
+    await session.flush()
+    return len(items)
+
+
+async def sync(session: AsyncSession, ctx: WorkspaceContext, auto: bool) -> SyncOut:
+    if await _connection(session, ctx) is None:
+        return SyncOut(ran=False, message="Sem conexão com o Open Finance.")
+    conn = await _connection(session, ctx, lock=True)
+    if conn is None:
+        return SyncOut(ran=False, message="Já existe uma sincronização em andamento.")
+    today = convert.today_brt()
+    now = dt.datetime.now(dt.UTC)
+    if auto and conn.last_sync_day == today:
+        return SyncOut(ran=False, message="Já sincronizado hoje.")
+    if auto and conn.status in ("expired", "invalid"):
+        return SyncOut(ran=False, message=conn.last_error or "Credencial precisa ser atualizada.")
+    if not auto and conn.last_sync_at and now - conn.last_sync_at < MANUAL_COOLDOWN:
+        raise TooManyRequests("Acabou de sincronizar. Tente de novo em alguns minutos.")
+
+    links = list(await session.scalars(select(PluggyAccount).where(PluggyAccount.connection_id == conn.id)))
+    items = list(await session.scalars(select(PluggyItem).where(PluggyItem.connection_id == conn.id)))
+    owner = await session.get(User, ctx.user.id)
+    book = await categorization.load_book(session, ctx.workspace.id)
+    result: list[SyncAccountOut] = []
+    total = 0
+    try:
+        async with _session(conn) as pluggy:
+            raw_accounts: dict[str, dict] = {}
+            for item in items:
+                for acc in await _refresh_item(session, conn, pluggy, item.item_id):
+                    raw_accounts[str(acc.get("id"))] = acc
+            links = list(await session.scalars(select(PluggyAccount).where(PluggyAccount.connection_id == conn.id)))
+            for link in links:
+                if link.ignored or link.account_id is None:
+                    continue
+                account = await session.get(FinancialAccount, link.account_id)
+                if account is None or account.archived_at is not None or account.workspace_id != ctx.workspace.id:
+                    continue
+                holder_user = await session.get(User, account.owner_id) if account.owner_id else owner
+                count = await _sync_account(session, ctx, pluggy, link, account,
+                                            raw_accounts.get(link.pluggy_account_id),
+                                            holder_user.name if holder_user else None, book)
+                total += count
+                result.append(SyncAccountOut(name=account.name, imported=count))
+    except PluggyError as exc:
+        conn.status = exc.code if exc.code in ("expired", "invalid") else "error"
+        conn.last_error = str(exc)[:300]
+        await session.flush()
+        if auto:
+            return SyncOut(ran=False, message=str(exc), imported=total, accounts=result)
+        raise _to_input(exc) from None
+
+    pending = sum(1 for link in links if link.account_id is None and not link.ignored)
+    conn.status, conn.last_error = "ok", None
+    conn.last_sync_at, conn.last_sync_day = now, today
+    await session.flush()
+    if not result:
+        message = "Escolha em qual conta do Porquinho entra cada conta do banco." if pending \
+            else "Nenhuma conta para sincronizar."
+    elif total:
+        message = f"{total} lançamento{'s' if total != 1 else ''} novo{'s' if total != 1 else ''}."
+    else:
+        message = "Tudo em dia: nenhum lançamento novo."
+    return SyncOut(ran=True, message=message, imported=total, accounts=result, pending_accounts=pending)
