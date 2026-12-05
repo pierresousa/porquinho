@@ -87,6 +87,8 @@ jobs:
         if: failure()
         run: |
           find frontend/test-results -name error-context.md -print -exec cat {} \; || true
+          echo "--- erros da API ---"
+          grep -n -A40 "Traceback" api.log | head -300 || true
           tail -n 40 api.log || true
 
       - name: Relatório (em caso de falha)
