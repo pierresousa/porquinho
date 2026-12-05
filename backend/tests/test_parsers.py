@@ -49,7 +49,7 @@ def test_nubank_checking_csv():
         ("expense", D("-45.00")),
         ("income", D("810.50")),
         ("card_payment", D("-475.47")),
-        ("transfer", D("-7000.00")),  # aplicação
+        ("investment", D("-7000.00")),  # aplicação
     ]
     assert st.transactions[0].external_id == "aaaa-1"
 

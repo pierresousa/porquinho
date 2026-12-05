@@ -26,6 +26,8 @@ KIND_PT = {
     "refund": "Estorno",
     "transfer": "Transferência",
     "card_payment": "Pagamento de fatura",
+    "fund": "Pago pela caixinha",
+    "investment": "Investimento",
 }
 
 

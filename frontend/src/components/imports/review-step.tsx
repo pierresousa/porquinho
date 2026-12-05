@@ -18,8 +18,8 @@ const STATUS_LABEL = {
 
 function kindOptions(amount: number): TransactionKind[] {
   return amount < 0
-    ? ["expense", "transfer", "card_payment"]
-    : ["income", "refund", "transfer", "card_payment"];
+    ? ["expense", "transfer", "investment", "card_payment"]
+    : ["income", "refund", "transfer", "investment", "card_payment"];
 }
 
 function categoryKind(kind: TransactionKind): "income" | "expense" | null {
@@ -208,7 +208,7 @@ export function ReviewStep({
               </div>
               <span
                 className={`text-right text-sm font-semibold md:order-last ${
-                  row.kind === "transfer" || row.kind === "card_payment"
+                  row.kind === "transfer" || row.kind === "card_payment" || row.kind === "investment"
                     ? "text-zinc-500"
                     : amount < 0
                       ? "text-zinc-900"

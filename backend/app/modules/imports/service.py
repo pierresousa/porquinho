@@ -43,7 +43,7 @@ from app.modules.imports.schemas import (
     PreviewItem,
 )
 from app.modules.transactions.models import Transaction
-from app.modules.transactions.schemas import Ref, check_consistency
+from app.modules.transactions.schemas import investment_action, Ref, check_consistency
 from app.shared.errors import (
     Conflict,
     InvalidInput,
@@ -340,6 +340,7 @@ async def commit(
             installment_no=item.installment_no,
             installment_total=item.installment_total,
             categorization_source=source,
+            investment_action=investment_action(item.kind, item.amount, None),
             dedup_hash=item.dedup_hash,
             external_id=item.external_id,
         )

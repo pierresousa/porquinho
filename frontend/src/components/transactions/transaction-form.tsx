@@ -6,7 +6,7 @@ import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { Alert, Button, Field, Segmented, SelectField } from "@/components/ui";
 import { ApiError } from "@/lib/api";
 import { formatAmountInput, parseAmount, todayISO } from "@/lib/format";
-import { KIND_LABEL } from "@/lib/labels";
+import { INVESTMENT_ACTION_LABEL, KIND_LABEL } from "@/lib/labels";
 import {
   isLearned,
   suggestCategory,
@@ -16,10 +16,10 @@ import {
   useSaveTransaction,
   useTags,
 } from "@/lib/queries";
-import type { Transaction, TransactionKind } from "@/lib/types";
+import type { InvestmentAction, Transaction, TransactionKind } from "@/lib/types";
 
 type Mode = "expense" | "income" | "other";
-type OtherKind = Extract<TransactionKind, "refund" | "transfer" | "card_payment">;
+type OtherKind = Extract<TransactionKind, "refund" | "transfer" | "card_payment" | "investment">;
 type Direction = "out" | "in";
 
 function initialMode(kind: TransactionKind | undefined): Mode {
@@ -50,6 +50,9 @@ export function TransactionForm({
       : "refund",
   );
   const [direction, setDirection] = useState<Direction>(signed > 0 ? "in" : "out");
+  const [action, setAction] = useState<InvestmentAction>(
+    transaction?.investment_action ?? (signed > 0 ? "redemption" : "application"),
+  );
   const [amount, setAmount] = useState(transaction ? formatAmountInput(signed) : "");
   const [description, setDescription] = useState(transaction?.description ?? "");
   const [date, setDate] = useState(transaction?.date ?? todayISO());
@@ -70,7 +73,8 @@ export function TransactionForm({
 
   const kind: TransactionKind = mode === "other" ? otherKind : mode;
   const hasCategory = kind === "income" || kind === "expense" || kind === "refund";
-  const hasDirection = kind === "transfer" || kind === "card_payment";
+  // Investimento: aplicação sai, resgate entra; rebalanceamento pode ser nos dois sentidos.
+  const hasDirection = kind === "transfer" || kind === "card_payment" || (kind === "investment" && action === "rebalance");
   const categoryKind = kind === "income" ? "income" : "expense";
 
   const activeAccounts = accounts.data ?? [];
@@ -123,7 +127,7 @@ export function TransactionForm({
       return;
     }
     const negative =
-      kind === "expense" || (hasDirection && direction === "out");
+      kind === "expense" || (kind === "investment" && action === "application") || (hasDirection && direction === "out");
     const hasInstallments = installmentNo !== "" || installmentTotal !== "";
 
     try {
@@ -140,6 +144,7 @@ export function TransactionForm({
           installment_no: hasInstallments ? Number(installmentNo) || null : null,
           installment_total: hasInstallments ? Number(installmentTotal) || null : null,
           tags: tags.split(",").map((t) => t.trim()).filter(Boolean),
+          investment_action: kind === "investment" ? action : null,
         },
       });
       onDone();
@@ -185,12 +190,24 @@ export function TransactionForm({
             value={otherKind}
             onChange={(e) => setOtherKind(e.target.value as OtherKind)}
           >
-            {(["refund", "transfer", "card_payment"] as const).map((k) => (
+            {(["refund", "transfer", "investment", "card_payment"] as const).map((k) => (
               <option key={k} value={k}>
                 {KIND_LABEL[k]}
               </option>
             ))}
           </SelectField>
+          {kind === "investment" && (
+            <SelectField
+              id="tx-investment-action"
+              label="Movimento"
+              value={action}
+              onChange={(e) => setAction(e.target.value as InvestmentAction)}
+            >
+              {(Object.keys(INVESTMENT_ACTION_LABEL) as InvestmentAction[]).map((a) => (
+                <option key={a} value={a}>{INVESTMENT_ACTION_LABEL[a]}</option>
+              ))}
+            </SelectField>
+          )}
           {hasDirection && (
             <SelectField
               id="tx-direction"

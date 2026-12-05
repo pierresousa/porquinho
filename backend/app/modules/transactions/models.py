@@ -14,7 +14,7 @@ from app.modules.envelopes.models import Envelope  # noqa: F401 (relationship)
 from app.modules.imports.models import ImportBatch  # noqa: F401 (FK import_batches)
 from app.shared.models import TimestampMixin, UUIDPkMixin
 
-TRANSACTION_KINDS = ("income", "expense", "refund", "transfer", "card_payment")
+TRANSACTION_KINDS = ("income", "expense", "refund", "transfer", "card_payment", "fund", "investment")
 
 
 class Transaction(UUIDPkMixin, TimestampMixin, Base):
@@ -26,6 +26,8 @@ class Transaction(UUIDPkMixin, TimestampMixin, Base):
     - ``income``: ganho (soma na renda)
     - ``expense``: despesa (soma nos gastos)
     - ``refund``: estorno/reembolso (abate dos gastos)
+    - ``investment``: aplicação, resgate ou rebalanceamento de carteira — também fora dos
+      totais: o dinheiro continua seu, só muda de lugar.
     - ``transfer`` / ``card_payment``: movimentação entre contas próprias e
       pagamento de fatura — ficam FORA dos totais, senão o gasto do cartão
       seria contado duas vezes.
@@ -63,6 +65,8 @@ class Transaction(UUIDPkMixin, TimestampMixin, Base):
     date: Mapped[dt.date] = mapped_column(Date)
     amount: Mapped[Decimal] = mapped_column(Numeric(14, 2))
     kind: Mapped[str] = mapped_column(String(20))
+    # Para ``investment``: application (aplicação), redemption (resgate) ou rebalance (rebalanceamento).
+    investment_action: Mapped[str | None] = mapped_column(String(12))
     description: Mapped[str] = mapped_column(String(500))
     notes: Mapped[str | None] = mapped_column(Text)
     installment_no: Mapped[int | None] = mapped_column(SmallInteger)

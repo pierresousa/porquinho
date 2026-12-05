@@ -64,7 +64,8 @@ export interface Category {
   is_system: boolean;
 }
 
-export type TransactionKind = "income" | "expense" | "refund" | "transfer" | "card_payment" | "fund";
+export type TransactionKind = "income" | "expense" | "refund" | "transfer" | "card_payment" | "fund" | "investment";
+export type InvestmentAction = "application" | "redemption" | "rebalance";
 
 export interface Ref {
   id: string;
@@ -77,6 +78,7 @@ export interface Transaction {
   description: string;
   amount: string; // decimal com sinal, ex.: "-12.55"
   kind: TransactionKind;
+  investment_action?: InvestmentAction | null;
   account: Ref;
   category: (Ref & { icon: string | null; color: string | null }) | null;
   notes: string | null;
@@ -110,6 +112,7 @@ export interface TransactionInput {
   description: string;
   amount: string;
   kind: TransactionKind;
+  investment_action?: InvestmentAction | null;
   category_id: string | null;
   notes: string | null;
   installment_no: number | null;

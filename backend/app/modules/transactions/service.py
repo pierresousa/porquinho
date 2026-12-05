@@ -25,6 +25,7 @@ from app.modules.transactions.schemas import (
     TagSummary,
     TransactionUpdate,
     check_consistency,
+    investment_action,
 )
 from app.shared.errors import InvalidInput, NotFound
 
@@ -50,6 +51,7 @@ def to_out(t: Transaction) -> TransactionOut:
         description=t.description,
         amount=t.amount,
         kind=t.kind,
+        investment_action=t.investment_action,
         account=Ref(id=t.account.id, name=t.account.name),
         category=(
             CategoryRef(
@@ -207,6 +209,7 @@ async def create_transaction(
         installment_no=data.installment_no,
         installment_total=data.installment_total,
         tags=data.tags,
+        investment_action=investment_action(data.kind, data.amount, data.investment_action),
         categorization_source="manual" if data.category_id else "none",
     )
     session.add(transaction)
@@ -257,7 +260,7 @@ async def update_transaction(
         **changes,
     }
     # Ao virar transferência/pagamento de fatura, a categoria sai automaticamente.
-    if merged["kind"] in {"transfer", "card_payment"} and "category_id" not in changes:
+    if merged["kind"] in {"transfer", "card_payment", "investment"} and "category_id" not in changes:
         merged["category_id"] = None
         changes["category_id"] = None
 
@@ -286,6 +289,8 @@ async def update_transaction(
             value = value or None
         setattr(transaction, field, value)
     transaction.workspace_id = account.workspace_id
+    transaction.investment_action = investment_action(transaction.kind, transaction.amount,
+                                                      transaction.investment_action)
     if "category_id" in changes and changes["category_id"] != previous_category:
         transaction.categorization_source = "manual" if changes["category_id"] else "none"
         if changes["category_id"]:
