@@ -7,7 +7,7 @@ interface PluggyConnectOptions {
   includeSandbox?: boolean;
   updateItem?: string;
   onSuccess?: (data: { item: { id: string } }) => void;
-  onError?: (error: { message?: string }) => void;
+  onError?: (error: { message?: string; data?: { item?: { id?: string } } }) => void;
   onClose?: () => void;
 }
 
