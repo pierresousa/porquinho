@@ -103,7 +103,9 @@ class Pluggy:
     async def connect_token(self, client_user_id: str, item_id: str | None = None) -> str:
         if self._api_key is None:
             await self.authenticate()
-        body: dict[str, Any] = {"options": {"clientUserId": client_user_id, "avoidDuplicates": True}}
+        # Sem avoidDuplicates: no Meu Pluggy não há como listar as conexões pela API, então barrar uma
+        # conexão repetida deixaria a pessoa sem saída. Uma conexão a mais não duplica lançamentos aqui.
+        body: dict[str, Any] = {"options": {"clientUserId": client_user_id}}
         if item_id:
             body["itemId"] = item_id
         data = await self._request("POST", "/connect_token", "token", json=body,
