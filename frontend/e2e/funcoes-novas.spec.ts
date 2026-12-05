@@ -52,7 +52,8 @@ test("extrato longo, Perguntar, investimento, caixinha, conta do grupo e Open Fi
   }
   await expect(page.getByRole("button", { name: "Mostrar mais" })).toHaveCount(0);
   // A conta do grupo em que sou titular aparece no Pessoal, com a origem.
-  await expect(page.getByText(/Conta da casa \(Família E2E\)/).first()).toBeVisible();
+  // (o computador mostra uma tabela e o celular uma lista: vale a que estiver visível)
+  await expect(page.locator("text=/Conta da casa \\(Família E2E\\)/ >> visible=true").first()).toBeVisible();
 
   // Investimento: fica fora dos ganhos e despesas e aparece como "Aplicação".
   await page.getByRole("button", { name: "Nova" }).click();
@@ -67,7 +68,7 @@ test("extrato longo, Perguntar, investimento, caixinha, conta do grupo e Open Fi
   // Perguntar: "carro" é o posto, não o Uber.
   await page.goto("/perguntar");
   await page.locator("#ask-input").fill("quanto gastei com carro este mês");
-  await page.getByRole("button", { name: "Perguntar", exact: true }).click();
+  await page.locator("main").getByRole("button", { name: "Perguntar", exact: true }).click();
   const answer = page.locator("main");
   await expect(answer.getByText(/R\$ 200,00/).first()).toBeVisible();
   await expect(answer.getByText(/R\$ 500,00/)).toHaveCount(0);
@@ -85,8 +86,8 @@ test("extrato longo, Perguntar, investimento, caixinha, conta do grupo e Open Fi
 
   // Configurações: a conta do grupo aparece com a origem; contas pessoais podem ir para o grupo.
   await page.goto("/configuracoes");
-  await expect(page.getByText("Do grupo").first()).toBeVisible();
-  await expect(page.getByText("Mostrar também em um grupo").first()).toBeVisible();
+  await expect(page.locator("text=Do grupo >> visible=true").first()).toBeVisible();
+  await expect(page.locator("text=Mostrar também em um grupo >> visible=true").first()).toBeVisible();
 
   // Open Finance: a tela abre pelo Importar e mostra o formulário da credencial.
   await page.goto("/importar");
