@@ -288,7 +288,13 @@ def _sold_vs_bought(st: dict) -> dict:
     sold_usd = st["sold_usd"] / st["sold_qty_usd"] if st["sold_qty_usd"] > 0 else None
     diff_brl = sold_brl - avg_buy_brl if sold_brl is not None and avg_buy_brl is not None else None
     diff_usd = sold_usd - avg_buy_usd if sold_usd is not None and avg_buy_usd is not None else None
+    cost_brl = avg_buy_brl * st["sold_qty_brl"] if avg_buy_brl is not None and st["sold_qty_brl"] > 0 else None
+    cost_usd = avg_buy_usd * st["sold_qty_usd"] if avg_buy_usd is not None and st["sold_qty_usd"] > 0 else None
     return {
+        "sold_cost_brl": _round(cost_brl),
+        "sold_cost_usd": _round(cost_usd),
+        "profit_brl": _round(st["sold_brl"] - cost_brl) if cost_brl is not None else None,
+        "profit_usd": _round(st["sold_usd"] - cost_usd) if cost_usd is not None else None,
         "sold_average_brl": _round(sold_brl),
         "sold_average_usd": _round(sold_usd),
         "difference_brl": _round(diff_brl),

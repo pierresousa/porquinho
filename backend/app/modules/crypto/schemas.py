@@ -85,6 +85,11 @@ class PeriodAsset(BaseModel):
     difference_brl: Decimal | None = None  # por unidade: venda − compra
     difference_usd: Decimal | None = None
     difference_pct: Decimal | None = None  # (venda − compra) / compra
+    # Total: quanto o que saiu tinha custado (preço médio de compra × quantidade) e o lucro.
+    sold_cost_brl: Decimal | None = None
+    sold_cost_usd: Decimal | None = None
+    profit_brl: Decimal | None = None  # valor vendido − custo do que saiu
+    profit_usd: Decimal | None = None
 
 
 class PeriodOut(BaseModel):

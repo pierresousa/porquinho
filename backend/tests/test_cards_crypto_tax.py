@@ -125,6 +125,8 @@ async def test_portfolio_sales_and_not_sale(client, auth, monkeypatch):
     # Comprou a R$ 300 mil/BTC e vendeu (informado) a R$ 450 mil/BTC: diferença de R$ 150 mil (+50%).
     assert (period["average_brl"], period["sold_average_brl"], period["difference_brl"], period["difference_pct"]) == (
         "300000.00", "450000.00", "150000.00", "0.5000")
+    # Total: vendeu 0,2 BTC por R$ 90 mil; custavam R$ 60 mil → R$ 30 mil de lucro.
+    assert (period["sold_brl"], period["sold_cost_brl"], period["profit_brl"]) == ("90000.00", "60000.00", "30000.00")
     assert pf["tax_months"][0]["gain"] == "30000.00"
     # Vazio volta para o valor de mercado.
     await client.put(f"{API}/crypto/sales/{out_id}/proceeds", json={"proceeds_brl": None}, headers=auth)

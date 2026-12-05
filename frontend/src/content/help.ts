@@ -391,7 +391,7 @@ export const HELP: HelpGroup[] = [
         ],
         details: [
           { p: "Cada saída para um endereço que não é seu conta como venda (ou troca). O ganho é o valor no dia menos o custo médio. Se você vendeu por outro valor, toque em “Informar quanto recebeu”: o lucro e o imposto passam a usar esse valor. Se a saída foi para a sua própria conta numa corretora, marque como “não foi venda”." },
-          { p: "Nos períodos de preço médio (salvos ou na consulta rápida), cada ativo mostra também o preço médio do que foi vendido/enviado no período e a diferença por unidade para o preço médio de compra: positiva é lucro, negativa é prejuízo." },
+          { p: "Nos períodos de preço médio (salvos ou na consulta rápida), cada ativo mostra também o valor total vendido/enviado no período e o lucro: esse valor menos quanto aquela quantidade custou ao preço médio de compra do período. Ex.: comprou por US$ 1.647 e vendeu tudo por US$ 1.965 → lucro de US$ 318." },
           { list: [
             "Até R$ 35 mil vendidos no mês (somando todas as criptos), o ganho é isento.",
             "Acima disso, o ganho do mês é tributado de 15% a 22,5%, e o DARF (código 4600) vence no último dia útil do mês seguinte.",
