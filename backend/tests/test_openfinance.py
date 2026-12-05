@@ -1,6 +1,7 @@
 """Open Finance pelo Meu Pluggy, com a API do Pluggy simulada (nenhuma chamada real)."""
 
 import base64
+import datetime as dt
 import json
 import os
 import uuid
@@ -230,3 +231,51 @@ async def test_other_member_cannot_see_or_use_connection(client, auth, fake):
     headers = {"Authorization": f"Bearer {other}"}
     assert (await client.get("/api/v1/openfinance", headers=headers)).json()["connection"] is None
     assert (await client.post("/api/v1/openfinance/connect-token", headers=headers)).status_code == 404
+
+
+async def _linked_bank(client, auth) -> str:
+    data = await _setup(client, auth)
+    link = next(a for a in data["connection"]["accounts"] if a["name"] == "Conta Nubank")
+    r = await client.put(f"/api/v1/openfinance/accounts/{link['id']}", headers=auth, json={"create": True})
+    return next(a for a in r.json()["connection"]["accounts"] if a["name"] == "Conta Nubank")["account"]["id"]
+
+
+async def _bank_items(client, auth, account_id):
+    page = (await client.get(f"/api/v1/transactions?account_id={account_id}", headers=auth)).json()
+    return page["items"]
+
+
+async def test_sync_skips_statement_twin_with_other_date(client, auth, fake):
+    """O extrato traz a data da compra; o Open Finance, a do lançamento (1 dia depois): não duplica."""
+    account_id = await _linked_bank(client, auth)
+    yesterday = (TODAY - dt.timedelta(days=1)).isoformat()
+    r = await client.post("/api/v1/transactions", headers=auth, json={
+        "account_id": account_id, "date": yesterday, "description": "IFOOD RESTAURANTE", "amount": "-42.90",
+        "kind": "expense"})
+    assert r.status_code == 201, r.text
+
+    r = await client.post("/api/v1/openfinance/sync", headers=auth)
+    assert r.json()["imported"] == 1  # só o salário
+    items = await _bank_items(client, auth, account_id)
+    assert sorted((t["kind"], t["date"]) for t in items) == [("expense", yesterday), ("income", TODAY.isoformat())]
+
+
+async def test_sync_removes_open_finance_twin_already_imported(client, auth, fake):
+    account_id = await _linked_bank(client, auth)
+    r = await client.post("/api/v1/openfinance/sync", headers=auth)
+    assert r.json()["imported"] == 2
+
+    # Depois chega o extrato com a data da compra (1 dia antes) e a categoria revisada.
+    yesterday = (TODAY - dt.timedelta(days=1)).isoformat()
+    await client.post("/api/v1/transactions", headers=auth, json={
+        "account_id": account_id, "date": yesterday, "description": "IFOOD RESTAURANTE", "amount": "-42.90",
+        "kind": "expense"})
+    async with SessionLocal() as session:
+        conn = await session.scalar(select(PluggyConnection))
+        conn.last_sync_at = None
+        await session.commit()
+    await client.post("/api/v1/openfinance/sync", headers=auth)
+
+    items = await _bank_items(client, auth, account_id)
+    expenses = [t for t in items if t["kind"] == "expense"]
+    assert len(expenses) == 1 and expenses[0]["date"] == yesterday
