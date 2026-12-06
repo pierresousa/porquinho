@@ -132,3 +132,24 @@ async def test_answers_with_brands(client, auth):
     assert "R$ 51,92" in data["answer"] and "Empresa iFood" in data["interpretation"]
     data = await _ask(client, auth, f"quantas corridas na 99 em {year}")
     assert data["answer"].startswith("1 vez") and "R$ 14,20" in data["answer"]
+
+
+async def test_feedback_is_anonymous_and_without_numbers(client, auth):
+    import os
+
+    resp = await client.post(f"{API}/ask/feedback", headers=auth, json={
+        "kind": "not_understood", "question": "quanto paguei de juros no cartão 1234 em 03/2026? ana@x.com",
+        "interpretation": [], "comment": None})
+    assert resp.status_code == 204, resp.text
+    await client.post(f"{API}/ask/feedback", headers=auth, json={
+        "kind": "wrong_answer", "question": "quanto gastei com carro", "interpretation": ["Total gasto", "Carro"],
+        "comment": "esperava R$ 1.500,00 com o seguro"})
+
+    assert (await client.get(f"{API}/ask/internal/feedback")).status_code == 404
+    rows = (await client.get(f"{API}/ask/internal/feedback",
+                             headers={"X-Cron-Secret": os.environ["CRON_SECRET"]})).json()
+    by_kind = {r["kind"]: r for r in rows}
+    assert by_kind["not_understood"]["question"] == "quanto paguei de juros no cartão # em #/#? [e-mail]"
+    assert by_kind["wrong_answer"]["interpretation"] == "Total gasto | Carro"
+    assert by_kind["wrong_answer"]["comment"] == "esperava R$ # com o seguro"
+    assert "user" not in str(rows) and "workspace" not in str(rows)

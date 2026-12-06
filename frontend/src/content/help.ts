@@ -211,6 +211,7 @@ export const HELP: HelpGroup[] = [
           "A resposta é calculada no Porquinho; nada vai para fora.",
         ],
         details: [
+          { p: "Não entendeu ou respondeu errado? Toque em “Enviar esta pergunta” (ou “Resposta errada?”, com o que você esperava). Vai só o texto, com os números trocados por # e sem o seu nome; é assim que o Perguntar aprende novos jeitos de perguntar." },
           { p: "O assunto pode ser uma categoria (inclusive sinônimos, como “ônibus” para Transporte), um assunto mais específico que a categoria (“carro” junta combustível, estacionamento, pedágio, oficina, IPVA e seguro — sem Uber, 99 ou ônibus; também “gasolina”, “estacionamento”, “pedágio”, “oficina”), uma empresa como aparece na fatura (iFood ou “ifd”, 99, Uber, Mercado Livre…) ou uma etiqueta (#Viagem Praia). Erros de digitação são tolerados." },
           { list: [
             "Períodos: “em 2026”, “este mês”, “mês passado”, “em março”, “1º trimestre”, “desde março”, “de 01/03 a 15/03”, “nos últimos 3 meses”.",

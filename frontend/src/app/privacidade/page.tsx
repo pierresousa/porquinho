@@ -12,7 +12,7 @@ export default function PrivacyPage() {
   return (
     <LegalPage
       title="Política de privacidade"
-      updatedAt="4 de dezembro de 2026"
+      updatedAt="5 de dezembro de 2026"
       intro={
         <>
           <p>
@@ -121,6 +121,12 @@ export default function PrivacyPage() {
           contrato que aparecem no PDF <strong>não</strong> são guardados.
         </li>
         <li>Divisões de despesas: nomes dos participantes e acompanhantes, despesas e pagamentos entre vocês.</li>
+        <li>
+          <strong>Sugestões do Perguntar (opcional).</strong> Só se você tocar em “Enviar esta pergunta” ou “Resposta
+          errada?”: guardamos o texto da pergunta (e o comentário, se escrever) com os números trocados por “#” e sem
+          nenhuma ligação com a sua conta. Quem mantém o Porquinho lê essas frases para ensinar novos jeitos de
+          perguntar. Por não estarem ligadas a você, não aparecem na exportação dos seus dados.
+        </li>
         <li>
           <strong>Open Finance (opcional).</strong> Se você conectar o Meu Pluggy, guardamos o Client ID e o Client
           Secret da <em>sua</em> aplicação no Pluggy <strong>criptografados</strong> (AES-256, com uma chave que fica só

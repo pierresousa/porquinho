@@ -1238,6 +1238,14 @@ export function useAsk(question: string | null) {
   });
 }
 
+/** Sugestão para o Perguntar: sem números e sem ligação com quem enviou. */
+export function useAskFeedback() {
+  return useMutation({
+    mutationFn: (json: { kind: "not_understood" | "wrong_answer"; question: string; interpretation: string[]; comment?: string | null }) =>
+      api<void>("/ask/feedback", { method: "POST", json }),
+  });
+}
+
 export function useEnvelopes() {
   const ws = useWorkspaceKey();
   return useQuery({ queryKey: ["envelopes", ws], queryFn: () => api<EnvelopesData>("/envelopes") });
