@@ -1321,6 +1321,11 @@ export interface Envelope {
   spent_this_month: string;
   missing_this_month: string;
   recent: EnvelopeMove[];
+  /** Chegar no alvo até esta data (opcional): define quanto guardar por mês. */
+  target_date?: string | null;
+  months_left?: number | null;
+  needed_per_month?: string | null;
+  on_track?: boolean | null;
 }
 
 export interface EnvelopesData {
@@ -1336,6 +1341,7 @@ export interface EnvelopeInput {
   monthly_amount: string | null;
   category_ids: string[];
   start_date?: string | null;
+  target_date?: string | null;
 }
 
 export interface EnvelopeMove {

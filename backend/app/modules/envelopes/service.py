@@ -163,10 +163,26 @@ async def _set_categories(session: AsyncSession, ws: uuid.UUID, env: Envelope, i
     await session.flush()
 
 
+def _check_target_date(target_amount: Decimal | None, target_date: dt.date | None) -> None:
+    if target_date is None:
+        return
+    if not target_amount:
+        raise InvalidInput("Para ter uma data, informe também o valor que quer juntar.")
+    if target_date < dt.date.today().replace(day=1):
+        raise InvalidInput("A data para chegar no valor precisa ser deste mês em diante.")
+
+
+def _months_left(today: dt.date, target: dt.date) -> int:
+    """Meses de hoje até a data, contando o mês atual e o da data (mínimo 1)."""
+    return max(1, (target.year - today.year) * 12 + target.month - today.month + 1)
+
+
 async def create(session: AsyncSession, ctx: WorkspaceContext, data: EnvelopeIn) -> None:
     ws = ctx.workspace.id
+    _check_target_date(data.target_amount, data.target_date)
     env = Envelope(id=uuid.uuid4(), workspace_id=ws, created_by=ctx.user.id, name=data.name, icon=data.icon,
                    target_amount=data.target_amount, monthly_amount=data.monthly_amount,
+                   target_date=data.target_date,
                    start_date=data.start_date or dt.date.today().replace(day=1))
     session.add(env)
     await session.flush()
@@ -184,6 +200,12 @@ async def update(session: AsyncSession, ctx: WorkspaceContext, envelope_id: uuid
     for field in ("target_amount", "monthly_amount"):
         if field in changes:
             setattr(env, field, changes[field] or None)
+    if "target_date" in changes:
+        env.target_date = changes["target_date"]
+    if env.target_amount is None:
+        env.target_date = None  # sem alvo, a data não faz sentido
+    if "target_date" in changes:
+        _check_target_date(env.target_amount, env.target_date)
     if data.category_ids is not None:
         await _set_categories(session, ws, env, data.category_ids)
     await session.flush()
@@ -316,8 +338,17 @@ async def overview(session: AsyncSession, ws: uuid.UUID, today: dt.date | None =
                     note = " · ".join(extra) or None
                 recent.append(EnvelopeMoveOut(id=t.id, date=t.date, kind=kind, description=t.description,
                                               amount=q(effect), note=note))
-        missing = max(ZERO, (e.monthly_amount or ZERO) - deposited) if e.monthly_amount else ZERO
+        # Com data: quanto guardar por mês, contando do saldo antes deste mês até o mês da data.
+        months_left = needed = on_track = None
+        if e.target_date and e.target_amount:
+            months_left = _months_left(today, e.target_date)
+            remaining = max(ZERO, e.target_amount - (balance - deposited))
+            needed = q(remaining / months_left)
+            on_track = e.monthly_amount >= needed if e.monthly_amount else None
+        suggestion = e.monthly_amount or needed
+        missing = max(ZERO, suggestion - deposited) if suggestion else ZERO
         out.append(EnvelopeOut(
+            target_date=e.target_date, months_left=months_left, needed_per_month=needed, on_track=on_track,
             id=e.id, name=e.name, icon=e.icon, target_amount=e.target_amount, monthly_amount=e.monthly_amount,
             start_date=e.start_date,
             categories=[EnvelopeCategoryOut(id=c.id, name=c.name, icon=c.icon) for c in by_env.get(e.id, [])],
