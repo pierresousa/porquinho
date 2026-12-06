@@ -4,8 +4,49 @@ import { useState, type FormEvent } from "react";
 
 import { Button, Card, PageHeader } from "@/components/ui";
 import { formatBRL } from "@/lib/format";
-import { useAsk, useAskExamples } from "@/lib/queries";
+import { useAsk, useAskExamples, useAskFeedback } from "@/lib/queries";
+import type { AskAnswer } from "@/lib/types";
 import { HelpLink } from "@/components/help/help-link";
+
+/**
+ * Ajudar o Perguntar a aprender: a pessoa escolhe enviar a pergunta (e, se quiser, o que esperava).
+ * Vai sem números e sem o nome dela; é o que quem mantém o Porquinho usa para ensinar novos jeitos de perguntar.
+ */
+function Feedback({ question, data }: { question: string; data: AskAnswer }) {
+  const send = useAskFeedback();
+  const [open, setOpen] = useState(false);
+  const [comment, setComment] = useState("");
+  const kind = data.understood ? "wrong_answer" : "not_understood";
+
+  if (send.isSuccess) {
+    return <p className="mt-4 text-xs text-zinc-500" role="status">Obrigado! Isso ajuda o Porquinho a entender melhor.</p>;
+  }
+  function submit() {
+    send.mutate({ kind, question, interpretation: data.interpretation, comment: comment.trim() || null });
+  }
+  return (
+    <div className="mt-4 border-t border-zinc-100 pt-3 text-xs text-zinc-500">
+      {!open ? (
+        <button type="button" className="font-medium text-brand-600" onClick={() => (data.understood ? setOpen(true) : submit())}
+          disabled={send.isPending}>
+          {data.understood ? "Resposta errada?" : "Enviar esta pergunta para o Porquinho aprender"}
+        </button>
+      ) : (
+        <div className="space-y-2">
+          <label htmlFor="ask-feedback" className="block text-zinc-600">O que você esperava? (opcional)</label>
+          <textarea id="ask-feedback" rows={2} maxLength={300} value={comment} onChange={(e) => setComment(e.target.value)}
+            className="w-full rounded-xl border border-zinc-300 px-3 py-2 text-sm text-zinc-900" />
+          <div className="flex gap-2">
+            <Button type="button" onClick={submit} loading={send.isPending}>Enviar</Button>
+            <button type="button" className="text-zinc-500" onClick={() => setOpen(false)}>Cancelar</button>
+          </div>
+        </div>
+      )}
+      <p className="mt-1">Vai só o texto da pergunta, sem números (valores e datas viram #) e sem o seu nome.</p>
+      {send.isError && <p className="mt-1 text-rose-700">Não foi possível enviar agora.</p>}
+    </div>
+  );
+}
 
 export default function AskPage() {
   const examples = useAskExamples();
@@ -84,6 +125,7 @@ export default function AskPage() {
                   ))}
                 </ul>
               )}
+              <Feedback key={asked} question={asked} data={answer.data} />
               {answer.data.suggestions.length > 0 && (
                 <div className="mt-3 flex flex-wrap gap-2">
                   {answer.data.suggestions.map((s) => (

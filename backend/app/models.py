@@ -25,9 +25,11 @@ from app.modules.wealth.models import NetWorthSnapshot, WealthAsset
 from app.modules.workspaces.models import Workspace, WorkspaceInvite, WorkspaceMember
 from app.modules.envelopes.models import Envelope, EnvelopeCategory
 from app.modules.viewcache.models import CachedView
+from app.modules.ask.feedback import AskFeedback
 from app.modules.openfinance.models import PluggyAccount, PluggyConnection, PluggyItem
 
 __all__ = [
+    "AskFeedback",
     "PluggyAccount",
     "PluggyConnection",
     "PluggyItem",

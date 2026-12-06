@@ -54,7 +54,7 @@ limiter = SlidingWindow()
 _SCALE = max(1, int(os.environ.get("RATE_LIMIT_SCALE", "1") or 1))
 IP_LIMIT, IP_WINDOW = 20 * _SCALE, 60.0
 IP_LIMITS = {k: v * _SCALE for k, v in
-             {"refresh": 60, "forgot": 5, "reset": 10, "google": 20, "client-error": 30}.items()}  # refresh: a cada página aberta
+             {"refresh": 60, "forgot": 5, "reset": 10, "google": 20, "client-error": 30, "ask-feedback": 10}.items()}  # refresh: a cada página aberta
 LOGIN_FAILURES, LOGIN_WINDOW = 5, 15 * 60.0
 
 
