@@ -55,12 +55,17 @@ jobs:
           gpg --batch --yes --symmetric --cipher-algo AES256 --passphrase-fd 3 \
             -o "$RUNNER_TEMP/$name.gpg" "$RUNNER_TEMP/$name" 3<<<"$PASSPHRASE"
           # Confere o arquivo criptografado: abre com a senha e lista as mesmas tabelas.
-          gpg --batch --quiet --pinentry-mode loopback --passphrase-fd 3 -d "$RUNNER_TEMP/$name.gpg" 3<<<"$PASSPHRASE" \
-            | "$PG_BIN/pg_restore" --list > "$RUNNER_TEMP/list2.txt"
+          # Abre num arquivo (não num pipe): o pg_restore --list só lê o índice do começo e fecha a
+          # entrada, e com o banco maior o gpg recebia "Broken pipe" e o passo falhava.
+          gpg --batch --quiet --pinentry-mode loopback --passphrase-fd 3 \
+            -o "$RUNNER_TEMP/check.dump" -d "$RUNNER_TEMP/$name.gpg" 3<<<"$PASSPHRASE"
+          "$PG_BIN/pg_restore" --list "$RUNNER_TEMP/check.dump" > "$RUNNER_TEMP/list2.txt"
+          cmp -s "$RUNNER_TEMP/$name" "$RUNNER_TEMP/check.dump" \
+            || { echo "O arquivo criptografado não abriu idêntico ao original"; exit 1; }
           cmp -s <(grep -c "TABLE DATA" "$RUNNER_TEMP/list.txt") <(grep -c "TABLE DATA" "$RUNNER_TEMP/list2.txt") \
             || { echo "O arquivo criptografado não abriu igual ao original"; exit 1; }
           echo "Conferido: $(grep -c 'TABLE DATA' "$RUNNER_TEMP/list2.txt") tabelas com dados"
-          shred -u "$RUNNER_TEMP/$name" "$RUNNER_TEMP/list.txt" "$RUNNER_TEMP/list2.txt"
+          shred -u "$RUNNER_TEMP/$name" "$RUNNER_TEMP/check.dump" "$RUNNER_TEMP/list.txt" "$RUNNER_TEMP/list2.txt"
           echo "FILE=$name.gpg" >> "$GITHUB_ENV"
           ls -lh "$RUNNER_TEMP/$name.gpg"
 
