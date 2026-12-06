@@ -24,6 +24,8 @@ class Envelope(UUIDPkMixin, Base):
     icon: Mapped[str | None] = mapped_column(String(16))
     target_amount: Mapped[Decimal | None] = mapped_column(Numeric(14, 2))
     monthly_amount: Mapped[Decimal | None] = mapped_column(Numeric(14, 2))
+    # Até quando chegar no alvo (opcional): define quanto guardar por mês.
+    target_date: Mapped[dt.date | None] = mapped_column(Date)
     # Gastos das categorias da caixinha a partir desta data saem dela (antes disso, ficam no mês).
     start_date: Mapped[dt.date] = mapped_column(Date)
     created_at: Mapped[dt.datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

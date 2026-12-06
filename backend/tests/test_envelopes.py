@@ -133,3 +133,31 @@ async def test_purge_envelope_as_if_never_existed(client, auth):
     assert conserto["kind"] == "expense" and conserto["envelope"] is None
     assert not any(t["description"].startswith("Caixinha") for t in txs)
     assert (await client.delete(f"{API}/envelopes/{eid}?purge=true", headers=auth)).status_code == 404
+
+
+async def test_target_date_sets_monthly_amount(client, auth):
+    today = dt.date.today()
+    m = today.month - 1 + 5
+    target = dt.date(today.year + m // 12, m % 12 + 1, 1)  # 6 meses contando o atual
+    resp = await client.post(f"{API}/envelopes", headers=auth, json={
+        "name": "Viagem", "category_ids": [], "target_amount": "1200.00", "target_date": target.isoformat()})
+    assert resp.status_code == 201, resp.text
+    env = resp.json()["envelopes"][0]
+    assert (env["months_left"], env["needed_per_month"], env["missing_this_month"], env["on_track"]) == (
+        6, "200.00", "200.00", None)
+
+    await client.post(f"{API}/envelopes/{env['id']}/deposit", json={"amount": "200.00"}, headers=auth)
+    env = (await _env(client, auth))["envelopes"][0]
+    assert (env["needed_per_month"], env["missing_this_month"]) == ("200.00", "0.00")
+
+    # Sugestão mensal menor que o necessário: fora do ritmo.
+    resp = await client.patch(f"{API}/envelopes/{env['id']}", json={"monthly_amount": "100.00"}, headers=auth)
+    env = resp.json()["envelopes"][0]
+    assert env["on_track"] is False
+
+    # Tirar a data; e data sem alvo não vale.
+    resp = await client.patch(f"{API}/envelopes/{env['id']}", json={"target_date": None}, headers=auth)
+    assert resp.json()["envelopes"][0]["target_date"] is None
+    bad = await client.post(f"{API}/envelopes", headers=auth, json={
+        "name": "Sem alvo", "category_ids": [], "target_date": target.isoformat()})
+    assert bad.status_code == 422

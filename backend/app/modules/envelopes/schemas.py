@@ -16,6 +16,7 @@ class EnvelopeIn(BaseModel):
     monthly_amount: Money | None = None
     category_ids: list[uuid.UUID] = []
     start_date: dt.date | None = None  # padrão: 1º dia do mês atual
+    target_date: dt.date | None = None  # chegar no alvo até esta data (precisa de alvo)
 
 
 class EnvelopeUpdate(BaseModel):
@@ -25,6 +26,7 @@ class EnvelopeUpdate(BaseModel):
     monthly_amount: Decimal | None = Field(default=None, ge=0, max_digits=14, decimal_places=2)  # 0 = sem sugestão
     category_ids: list[uuid.UUID] | None = None
     start_date: dt.date | None = None
+    target_date: dt.date | None = None  # enviar null tira a data
 
 
 class MoveIn(BaseModel):
@@ -67,6 +69,10 @@ class EnvelopeOut(BaseModel):
     spent_this_month: Decimal
     missing_this_month: Decimal  # quanto falta guardar no mês para a sugestão
     recent: list[EnvelopeMoveOut]
+    target_date: dt.date | None = None
+    months_left: int | None = None  # meses até a data, contando o atual
+    needed_per_month: Decimal | None = None  # quanto guardar por mês para chegar no alvo na data
+    on_track: bool | None = None  # a sugestão mensal dá conta? (None = sem sugestão ou sem data)
 
 
 class EnvelopesOut(BaseModel):

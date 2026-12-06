@@ -4,7 +4,7 @@ import { useState, type FormEvent } from "react";
 
 import { Alert, Button, Card, Field, SecondaryButton } from "@/components/ui";
 import { ApiError } from "@/lib/api";
-import { formatAmountInput, formatBRL, formatShortDate, parseAmount } from "@/lib/format";
+import { formatAmountInput, formatBRL, formatMonthShort, formatShortDate, parseAmount } from "@/lib/format";
 import {
   useArchiveEnvelope,
   usePurgeEnvelope,
@@ -28,6 +28,7 @@ function EnvelopeForm({ envelope, taken, onDone }: { envelope?: Envelope; taken:
   const [icon, setIcon] = useState(envelope?.icon ?? "");
   const [target, setTarget] = useState(envelope?.target_amount ? formatAmountInput(Number(envelope.target_amount)) : "");
   const [monthly, setMonthly] = useState(envelope?.monthly_amount ? formatAmountInput(Number(envelope.monthly_amount)) : "");
+  const [until, setUntil] = useState(envelope?.target_date ? envelope.target_date.slice(0, 7) : "");
   const [selected, setSelected] = useState<string[]>(envelope?.categories.map((c) => c.id) ?? []);
   const [error, setError] = useState<string | null>(null);
 
@@ -45,6 +46,7 @@ function EnvelopeForm({ envelope, taken, onDone }: { envelope?: Envelope; taken:
         icon: icon.trim() || null,
         target_amount: t ? t.toFixed(2) : envelope ? "0" : null,
         monthly_amount: m ? m.toFixed(2) : envelope ? "0" : null,
+        target_date: t && until ? `${until}-01` : null,
         category_ids: selected,
       });
       onDone();
@@ -68,6 +70,11 @@ function EnvelopeForm({ envelope, taken, onDone }: { envelope?: Envelope; taken:
         <Field id={`env-monthly-${envelope?.id ?? "new"}`} label="Guardar por mês (R$)" inputMode="decimal"
           placeholder="Opcional" value={monthly} onChange={(e) => setMonthly(e.target.value)} />
       </div>
+      {parseAmount(target) ? (
+        <Field id={`env-until-${envelope?.id ?? "new"}`} label="Juntar até (opcional)" type="month" value={until}
+          min={new Date().toISOString().slice(0, 7)} onChange={(e) => setUntil(e.target.value)}
+          hint="Com uma data, o Porquinho calcula quanto guardar por mês para chegar no valor alvo." />
+      ) : null}
       <fieldset>
         <legend className="text-sm font-medium text-zinc-700">Gastos destas categorias saem da caixinha</legend>
         <p className="text-xs text-zinc-500">
@@ -204,6 +211,24 @@ function EnvelopeCard({ envelope, taken }: { envelope: Envelope; taken: Set<stri
             <div className="h-full rounded-full bg-brand-500" style={{ width: `${pct}%` }} />
           </div>
           <p className="mt-1 text-xs text-zinc-500">{pct}% do alvo de {formatBRL(envelope.target_amount)}</p>
+          {envelope.target_date && envelope.needed_per_month && (
+            <p className="mt-1 text-xs text-zinc-600">
+              {Number(envelope.needed_per_month) > 0 ? (
+                <>
+                  Para chegar até {formatMonthShort(envelope.target_date.slice(0, 7))}: guarde{" "}
+                  <strong className="font-semibold">{formatBRL(envelope.needed_per_month)}</strong> por mês
+                  {envelope.months_left ? ` (${envelope.months_left} ${envelope.months_left === 1 ? "mês" : "meses"})` : ""}.
+                </>
+              ) : (
+                <>Alvo alcançado antes de {formatMonthShort(envelope.target_date.slice(0, 7))}.</>
+              )}
+              {envelope.on_track === false && envelope.monthly_amount && (
+                <span className="block text-amber-700">
+                  Os {formatBRL(envelope.monthly_amount)} por mês que você definiu não chegam lá a tempo.
+                </span>
+              )}
+            </p>
+          )}
         </>
       )}
       {balance < 0 && (
@@ -214,7 +239,9 @@ function EnvelopeCard({ envelope, taken }: { envelope: Envelope; taken: Set<stri
         <div>
           <dt className="text-zinc-500">Guardado este mês</dt>
           <dd className="font-semibold tabular-nums">{formatBRL(envelope.deposited_this_month)}
-            {envelope.monthly_amount && <span className="font-normal text-zinc-500"> de {formatBRL(envelope.monthly_amount)}</span>}
+            {(envelope.monthly_amount || envelope.needed_per_month) && (
+              <span className="font-normal text-zinc-500"> de {formatBRL((envelope.monthly_amount || envelope.needed_per_month)!)}</span>
+            )}
           </dd>
         </div>
         <div>
