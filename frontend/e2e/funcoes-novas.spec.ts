@@ -89,6 +89,16 @@ test("extrato longo, Perguntar, investimento, caixinha, conta do grupo e Open Fi
   await expect(page.locator("text=Do grupo >> visible=true").first()).toBeVisible();
   await expect(page.locator("text=Mostrar também em um grupo >> visible=true").first()).toBeVisible();
 
+  // À vista ou parcelado: 10x de R$ 100 sem juros contra R$ 1.000 à vista → parcelado (o dinheiro rende).
+  await page.goto("/planejamento?aba=simulador");
+  await choose(page, "À vista ou parcelado?");
+  await page.locator("#cvi-cash").fill("1000,00");
+  await page.locator("#cvi-count").fill("10");
+  await page.locator("#cvi-each").fill("100,00");
+  await expect(page.getByText("Melhor opção")).toBeVisible();
+  await expect(page.getByText("Sem juros")).toBeVisible();
+  await expect(page.locator("p.text-2xl", { hasText: "Parcelado" })).toBeVisible();
+
   // Open Finance: a tela abre pelo Importar e mostra o formulário da credencial.
   await page.goto("/importar");
   await page.getByRole("link", { name: /Open Finance/ }).click();
