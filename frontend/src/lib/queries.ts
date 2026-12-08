@@ -1404,3 +1404,12 @@ export function useConvertToInvestment() {
     },
   });
 }
+
+/** Selic e CDI de agora (Banco Central), para simulações de rendimento. */
+export function useRates() {
+  return useQuery({
+    queryKey: ["rates"],
+    queryFn: () => api<{ selic: string; cdi: string; source: "bcb" | "fallback" }>("/rates"),
+    staleTime: 6 * 60 * 60 * 1000,
+  });
+}

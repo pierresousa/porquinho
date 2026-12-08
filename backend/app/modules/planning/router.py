@@ -3,6 +3,7 @@ from decimal import Decimal
 from typing import Annotated
 
 from fastapi import APIRouter, Query, Response
+from pydantic import BaseModel
 
 from app.core.deps import CurrentWorkspace, DbSession
 from app.modules.planning import recurring, service
@@ -84,3 +85,17 @@ async def projection(
     variable: Annotated[Decimal | None, Query(ge=0, le=10_000_000)] = None,
 ) -> ProjectionOut:
     return await service.projection(session, ctx, months, variable)
+
+
+class RatesOut(BaseModel):
+    selic: Decimal  # meta Selic, % a.a.
+    cdi: Decimal  # CDI ≈ Selic − 0,10
+    source: str  # bcb | fallback
+
+
+@router.get("/rates", response_model=RatesOut, summary="Selic e CDI de agora (Banco Central)")
+async def rates(ctx: CurrentWorkspace) -> RatesOut:
+    from app.modules.financing.payoff import current_selic
+
+    selic, source = await current_selic()
+    return RatesOut(selic=selic, cdi=max(Decimal("0"), selic - Decimal("0.10")), source=source)

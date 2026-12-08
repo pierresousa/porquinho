@@ -317,9 +317,11 @@ export const HELP: HelpGroup[] = [
         quick: [
           "Informe o valor e as parcelas: veja o impacto em cada mês.",
           "Compara à vista e parcelado com a sua renda e os compromissos já existentes.",
+          "“À vista ou parcelado?”: qual vale mais deixando o dinheiro rendendo (Selic/CDI menos IR) até cada parcela.",
         ],
         details: [
           { p: "O simulador usa a renda prometida, as contas fixas, as parcelas já assumidas e a média do dia a dia para dizer se a compra cabe, em qual mês aperta e como fica a meta de economia." },
+          { p: "“À vista ou parcelado?” compara as duas formas de pagar: se parcelar, o dinheiro do à vista fica aplicado (no % do CDI que você escolher, com a Selic de hoje do Banco Central) e cada parcela sai dele no mês dela, já descontado o IR da tabela regressiva (ou isento, para LCI/LCA/poupança). Mostra qual opção deixa você mais rico em dinheiro de hoje, quanto sobra no fim, os juros embutidos no parcelado e até que preço o à vista compensa." },
         ],
       },
       {
