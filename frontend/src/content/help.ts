@@ -99,7 +99,7 @@ export const HELP: HelpGroup[] = [
           ] },
           { p: "Segurança: a credencial é guardada criptografada (AES-256) com uma chave que fica só no servidor, fora do banco de dados e dos backups. Ela nunca aparece de novo na tela nem nos registros. O acesso é só de leitura: o Open Finance do Meu Pluggy compartilha dados, não faz pagamentos. Ao desconectar, a credencial é apagada na hora." },
           { list: [
-            "Entram só lançamentos já efetivados. Compras pendentes aparecem quando o banco confirma.",
+            "Na conta corrente entram só lançamentos já efetivados. No cartão entram também as compras da fatura aberta, se o banco as enviar pelo Open Finance (nem todos enviam antes de a fatura fechar).",
             "Cada sincronização aparece em Importações recentes e pode ser desfeita. Um lançamento que você apagar não volta nas próximas sincronizações.",
             "Na primeira vez, vêm os últimos 3 meses. Depois, só o que é novo.",
             "Contas correntes guardam o saldo informado pelo banco; cartões atualizam o limite.",

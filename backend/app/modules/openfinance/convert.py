@@ -65,17 +65,26 @@ def _amount(tx: dict[str, Any]) -> Decimal | None:
 
 
 def transactions(kind: str, raw: list[dict[str, Any]]) -> list[ParsedTransaction]:
-    """``kind`` é BANK ou CREDIT. Só lançamentos já efetivados (POSTED) entram."""
+    """``kind`` é BANK ou CREDIT.
+
+    Conta: só lançamentos efetivados (POSTED). Cartão: também os pendentes (PENDING), que são as
+    compras da fatura aberta — no Open Finance elas só viram POSTED quando a fatura fecha.
+    """
     out: list[ParsedTransaction] = []
     for tx in raw:
-        if tx.get("status") and tx.get("status") != "POSTED":
+        allowed = ("POSTED", "PENDING") if kind == "CREDIT" else ("POSTED",)
+        if tx.get("status") and tx.get("status") not in allowed:
             continue
         day = local_date(str(tx.get("date") or ""))
         value = _amount(tx)
         if day is None or value is None or value == 0:
             continue
         description = collapse(str(tx.get("description") or tx.get("descriptionRaw") or "Lançamento"))[:500]
-        external_id = str(tx.get("id") or "")[:100] or None
+        # providerId é o id do próprio banco e não muda quando a fatura fecha (o id do Pluggy pode mudar).
+        own_id = str(tx.get("id") or "")[:100] or None
+        provider_id = f"p:{tx['providerId']}"[:100] if tx.get("providerId") else None
+        external_id = provider_id or own_id
+        alt_ids = tuple(i for i in (provider_id, own_id) if i)
         if kind == "CREDIT":
             # Cartão: positivo = compra (aumenta a fatura); negativo = pagamento ou estorno.
             meta = tx.get("creditCardMetadata") or {}
@@ -83,20 +92,23 @@ def transactions(kind: str, raw: list[dict[str, Any]]) -> list[ParsedTransaction
             if not (isinstance(no, int) and isinstance(total, int) and 1 <= no <= total and total > 1):
                 no, total = parse_installment(description)
             if value > 0:
-                out.append(ParsedTransaction(day, -value, description, "expense", no, total, external_id))
+                out.append(ParsedTransaction(day, -value, description, "expense", no, total, external_id,
+                                             alt_ids=alt_ids))
             else:
                 n = normalize(description)
                 if re.search(r"\b(pagamento|pagto|pgto)\b", n):
                     out.append(ParsedTransaction(day, -value, "Pagamento da fatura", "card_payment",
-                                                 external_id=external_id))
+                                                 external_id=external_id, alt_ids=alt_ids))
                 else:
-                    out.append(ParsedTransaction(day, -value, description, "refund", no, total, external_id))
+                    out.append(ParsedTransaction(day, -value, description, "refund", no, total, external_id,
+                                                 alt_ids=alt_ids))
         else:
             # Conta: a direção vem do campo type (DEBIT = saída), não do sinal.
             direction = tx.get("type")
             signed = -abs(value) if direction == "DEBIT" else abs(value) if direction == "CREDIT" else value
             text = clean_description(description)
-            out.append(ParsedTransaction(day, signed, text, checking_kind(text, signed), external_id=external_id))
+            out.append(ParsedTransaction(day, signed, text, checking_kind(text, signed), external_id=external_id,
+                                         alt_ids=alt_ids))
     out.sort(key=lambda t: (t.date, t.external_id or ""))
     return out
 

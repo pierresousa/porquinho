@@ -51,6 +51,7 @@ MATCH_DAYS = 3  # o mesmo lançamento pode vir com data de compra (extrato) ou d
 INSTALLMENT_MATCH_DAYS = 45  # parcela: o extrato pode trazer a data da compra original
 FIRST_SYNC_DAYS = 90  # primeira vez: os últimos 3 meses
 OVERLAP_DAYS = 10  # depois: volta alguns dias, porque o banco às vezes lança com atraso
+CARD_OVERLAP_DAYS = 45  # cartão: a fatura aberta inteira, que o banco redata/confirma ao fechar
 MANUAL_COOLDOWN = dt.timedelta(minutes=2)
 SECRET_DAYS = 180  # validade de um Client Secret do Pluggy
 WARN_DAYS = 15  # avisa a partir de 15 dias antes de vencer
@@ -451,11 +452,32 @@ async def reconcile(session: AsyncSession, account_id: uuid.UUID) -> int:
     return removed
 
 
+def _refresh(row: Transaction, tx) -> None:
+    """Atualiza data e valor de um lançamento que o banco confirmou (a categoria da pessoa fica)."""
+    if row.date != tx.date:
+        row.date = tx.date
+    if row.amount != tx.amount and row.kind == tx.kind:
+        row.amount = tx.amount
+
+
+async def _vanished(session: AsyncSession, account_id: uuid.UUID, start: dt.date, end: dt.date,
+                    current_ids: set[str]) -> list[Transaction]:
+    pluggy_batches = select(ImportBatch.id).where(ImportBatch.file_format == "pluggy")
+    rows = await session.scalars(select(Transaction).where(
+        Transaction.account_id == account_id, Transaction.deleted_at.is_(None),
+        Transaction.import_batch_id.in_(pluggy_batches), Transaction.split_parent_id.is_(None),
+        # Só dentro da janela buscada: o que ficou antes dela não veio porque não foi pedido.
+        Transaction.date >= start, Transaction.date <= end,
+    ).order_by(Transaction.date))
+    return [t for t in rows if t.external_id not in current_ids]
+
+
 async def _sync_account(session: AsyncSession, ctx: WorkspaceContext, pluggy: Pluggy, link: PluggyAccount,
                         account: FinancialAccount, raw_account: dict | None, holder: str | None,
                         book: RuleBook) -> int:
     today = convert.today_brt()
-    start = (link.synced_until - dt.timedelta(days=OVERLAP_DAYS)) if link.synced_until \
+    overlap = CARD_OVERLAP_DAYS if link.type == "CREDIT" else OVERLAP_DAYS
+    start = (link.synced_until - dt.timedelta(days=overlap)) if link.synced_until \
         else today - dt.timedelta(days=FIRST_SYNC_DAYS)
     raw = await pluggy.transactions(link.pluggy_account_id, start.isoformat(), today.isoformat())
     txs = convert.transactions(link.type, raw)
@@ -463,13 +485,16 @@ async def _sync_account(session: AsyncSession, ctx: WorkspaceContext, pluggy: Pl
     enrich(ParsedStatement("other", statement_kind, "pluggy", txs), holder)
 
     hashes = imports.dedup_hashes(account.id, txs)
-    ids = [t.external_id for t in txs if t.external_id]
-    seen: set[str] = set()
+    ids = sorted({i for t in txs for i in (t.alt_ids or ((t.external_id,) if t.external_id else ()))})
+    known: dict[str, Transaction] = {}
     if ids:
-        # Já vistos (inclusive apagados pela pessoa): não voltam.
-        seen = {e for e in await session.scalars(select(Transaction.external_id).where(
-            Transaction.account_id == account.id,
-            Transaction.external_id.in_(ids))) if e}
+        # Já vistos (inclusive apagados pela pessoa): não voltam. Pelo id do banco ou do Pluggy.
+        for t in await session.scalars(select(Transaction).where(
+                Transaction.account_id == account.id, Transaction.external_id.in_(ids))):
+            known[t.external_id] = t  # type: ignore[index]
+    # Do Open Finance, ainda ativos, que não vieram desta vez: no cartão, o banco recria o
+    # lançamento (outro id, às vezes outra data) quando a compra pendente é confirmada.
+    vanished = await _vanished(session, account.id, start, today, set(ids))
     active = await imports._active_hashes(session, account.workspace_id, hashes)
     # O mesmo lançamento já pode existir vindo do extrato (ou lançado à mão) com 1–3 dias de
     # diferença: o extrato usa a data da compra; o Open Finance, às vezes, a do lançamento.
@@ -481,7 +506,19 @@ async def _sync_account(session: AsyncSession, ctx: WorkspaceContext, pluggy: Pl
 
     items: list[ImportItem] = []
     for tx, h in zip(txs, hashes, strict=True):
-        if h in active or (tx.external_id and tx.external_id in seen):
+        same = next((known[i] for i in (tx.alt_ids or (tx.external_id,)) if i in known), None)
+        if same is not None:
+            if same.deleted_at is None:
+                _refresh(same, tx)  # pendente que foi confirmado: valor/data podem mudar
+            if tx.external_id and same.external_id != tx.external_id:
+                same.external_id = tx.external_id  # passa a guardar o id do banco, que não muda
+            continue
+        if h in active:
+            continue
+        restated = _take(vanished, tx.amount, tx.date, tx.installment_no, tx.installment_total)
+        if restated is not None:
+            restated.external_id = tx.external_id
+            _refresh(restated, tx)
             continue
         twin = _take(pool, tx.amount, tx.date, tx.installment_no, tx.installment_total)
         if twin is not None:
