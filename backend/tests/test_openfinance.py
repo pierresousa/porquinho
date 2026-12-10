@@ -283,6 +283,60 @@ async def test_sync_removes_open_finance_twin_already_imported(client, auth, fak
 
 
 
+async def _resync() -> None:
+    async with SessionLocal() as session:
+        conn = await session.scalar(select(PluggyConnection))
+        conn.last_sync_at = None
+        conn.last_sync_day = None
+        await session.commit()
+
+
+async def test_card_open_bill_pending_then_posted(client, auth, fake):
+    """Fatura aberta: compras PENDING entram; quando a fatura fecha o banco recria (outro id) e não duplica."""
+    data = await _setup(client, auth)
+    link = next(a for a in data["connection"]["accounts"] if a["name"] == "Nubank Ultravioleta")
+    r = await client.put(f"/api/v1/openfinance/accounts/{link['id']}", headers=auth, json={"create": True})
+    card_id = next(a for a in r.json()["connection"]["accounts"] if a["name"] == "Nubank Ultravioleta")["account"]["id"]
+    yesterday = TODAY - dt.timedelta(days=1)
+    fake.card_txs += [
+        {"id": "c2", "providerId": "nb-9", "date": DAY, "amount": 120, "type": "DEBIT", "status": "PENDING",
+         "description": "MERCADO BOM PRECO"},
+        {"id": "c4", "date": DAY, "amount": 55, "type": "DEBIT", "status": "PENDING", "description": "PADARIA"},
+    ]
+    r = await client.post("/api/v1/openfinance/sync", headers=auth)
+    assert r.json()["imported"] == 3, r.text
+    items = await _bank_items(client, auth, card_id)
+    assert sorted(float(t["amount"]) for t in items) == [-300, -120, -55]
+
+    # A fatura fecha: o Pluggy apaga os pendentes e cria de novo, com id novo (e às vezes outra data).
+    fake.card_txs = [fake.card_txs[0],
+                     {"id": "c3", "providerId": "nb-9", "date": DAY, "amount": 120, "type": "DEBIT",
+                      "status": "POSTED", "description": "MERCADO BOM PRECO"},
+                     {"id": "c5", "date": yesterday.isoformat() + "T00:00:00.000Z", "amount": 55, "type": "DEBIT",
+                      "status": "POSTED", "description": "PADARIA"}]
+    await _resync()
+    r = await client.post("/api/v1/openfinance/sync", headers=auth)
+    assert r.json()["imported"] == 0, r.text
+    items = await _bank_items(client, auth, card_id)
+    assert len(items) == 3
+    padaria = next(t for t in items if t["description"].upper().startswith("PADARIA"))
+    assert padaria["date"] == yesterday.isoformat()
+
+    # Uma sincronização a mais não muda nada.
+    await _resync()
+    r = await client.post("/api/v1/openfinance/sync", headers=auth)
+    assert r.json()["imported"] == 0
+    assert len(await _bank_items(client, auth, card_id)) == 3
+
+
+def test_convert_keeps_card_pending_only():
+    raw = [{"id": "a", "date": DAY, "amount": 10, "type": "DEBIT", "status": "PENDING", "description": "X"}]
+    assert len(convert.transactions("CREDIT", raw)) == 1
+    assert convert.transactions("BANK", raw) == []
+    tx = convert.transactions("CREDIT", [dict(raw[0], providerId="p1")])[0]
+    assert tx.external_id == "p:p1" and tx.alt_ids == ("p:p1", "a")
+
+
 async def test_notices_before_things_expire(client, auth, fake):
     # Sem a data do painel: estimamos 180 dias a partir de hoje, sem aviso por enquanto.
     data = await _setup(client, auth)

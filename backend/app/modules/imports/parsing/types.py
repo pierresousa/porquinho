@@ -26,6 +26,7 @@ class ParsedTransaction:
     external_id: str | None = None
     category_hint: str | None = None  # slug de categoria padrão (seed.py)
     notes: str | None = None
+    alt_ids: tuple[str, ...] = ()  # outros ids do mesmo lançamento na origem (Open Finance)
 
 
 @dataclass
