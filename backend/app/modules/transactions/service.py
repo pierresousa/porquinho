@@ -9,6 +9,7 @@ from sqlalchemy.orm import selectinload
 
 from app.modules.accounts.service import get_account
 from app.modules.accounts.visibility import in_scope
+from app.modules.categorization import installments
 from app.modules.categorization import service as categorization
 from app.modules.categories.service import get_visible_category
 from app.modules.envelopes import service as envelopes
@@ -227,6 +228,9 @@ async def create_transaction(
             transaction_id=transaction.id,
         )
     await session.flush()
+    if transaction.category_id is None:
+        await installments.fill_uncategorized(session, transaction.account_id, [transaction])
+        await session.flush()
     await envelopes.apply(session, transaction.workspace_id, [transaction])
     return await get_transaction(session, workspace_id, transaction.id)
 
@@ -309,8 +313,13 @@ async def update_transaction(
                 transaction_id=transaction.id,
             )
 
+    # Mudou a categoria de uma parcela: as outras parcelas da mesma compra acompanham.
+    siblings: list[Transaction] = []
+    if "category_id" in changes and changes["category_id"] != previous_category:
+        await session.flush()
+        siblings = await installments.propagate(session, transaction, previous_category)
     await session.flush()
-    await envelopes.apply(session, transaction.workspace_id, [transaction])
+    await envelopes.apply(session, transaction.workspace_id, [transaction, *siblings])
     return await get_transaction(session, workspace_id, transaction.id)
 
 

@@ -24,6 +24,7 @@ from app.modules.accounts.models import AccountBalance, FinancialAccount
 from app.modules.accounts.service import get_account
 from app.modules.auth.models import User
 from app.modules.categories.models import Category
+from app.modules.categorization import installments
 from app.modules.categorization import service as categorization
 from app.modules.imports.models import ImportBatch
 from app.modules.imports.parsing import (
@@ -207,8 +208,12 @@ async def preview(
 
     book = await categorization.load_book(session, ctx.workspace.id)
     items: list[PreviewItem] = []
-    for tx, dedup_hash in zip(txs, hashes, strict=True):
+    # Parcela de uma compra já categorizada: mantém a categoria das parcelas anteriores.
+    series = await installments.categories_for(session, account.id, txs)
+    for tx, dedup_hash, same_purchase in zip(txs, hashes, series, strict=True):
         suggestion = categorization.suggest(book, tx.description, tx.kind, tx.category_hint)
+        if same_purchase is not None:
+            suggestion = categorization.Suggestion(same_purchase, installments.SOURCE, 1.0)
         if dedup_hash in existing:
             status = "duplicate"
         elif take_manual(tx.date, tx.amount):
@@ -351,6 +356,10 @@ async def commit(
     except IntegrityError:
         await session.rollback()
         raise Conflict("Estes lançamentos acabaram de ser importados. Atualize a página.") from None
+
+    # Parcelas que ficaram sem categoria herdam a da mesma compra (inclusive deste lote).
+    if await installments.fill_uncategorized(session, account.id, [t for t, _ in created]):
+        await session.flush()
 
     # Gastos de categorias de caixinhas saem delas (e não do mês).
     from app.modules.envelopes import service as envelopes

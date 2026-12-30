@@ -197,6 +197,9 @@ export function ReviewStep({
                   {isLearned(row.suggestion_source) && row.category_id === row.suggested_category_id && (
                     <span className="text-brand-700">✨ aprendido · </span>
                   )}
+                  {row.suggestion_source === "installment" && row.category_id === row.suggested_category_id && (
+                    <span className="text-brand-700">mesma categoria das parcelas anteriores · </span>
+                  )}
                   {row.status !== "new" ? (
                     <span className={row.status === "duplicate" ? "" : "font-medium text-amber-700"}>
                       {STATUS_LABEL[row.status]}
