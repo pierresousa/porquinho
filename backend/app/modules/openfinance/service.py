@@ -23,6 +23,7 @@ from app.modules.accounts.models import AccountBalance, FinancialAccount
 from app.modules.accounts.schemas import AccountIn
 from app.modules.accounts.service import create_account, get_account
 from app.modules.auth.models import User
+from app.modules.categorization import installments
 from app.modules.categorization import service as categorization
 from app.modules.categorization.engine import RuleBook
 from app.modules.imports import service as imports
@@ -504,6 +505,9 @@ async def _sync_account(session: AsyncSession, ctx: WorkspaceContext, pluggy: Pl
         if h in by_hash:
             pool.remove(by_hash[h])
 
+    # Parcela de compra já categorizada: mantém a categoria das parcelas anteriores.
+    same_purchase = {id(t): c for t, c in zip(txs, await installments.categories_for(session, account.id, txs),
+                                               strict=True)}
     items: list[ImportItem] = []
     for tx, h in zip(txs, hashes, strict=True):
         same = next((known[i] for i in (tx.alt_ids or (tx.external_id,)) if i in known), None)
@@ -527,6 +531,8 @@ async def _sync_account(session: AsyncSession, ctx: WorkspaceContext, pluggy: Pl
             continue
         suggestion = categorization.suggest(book, tx.description, tx.kind, tx.category_hint) \
             if tx.kind in CATEGORIZED else None
+        if same_purchase.get(id(tx)) is not None:
+            suggestion = categorization.Suggestion(same_purchase[id(tx)], installments.SOURCE, 1.0)
         items.append(ImportItem(
             dedup_hash=h, date=tx.date, description=tx.description or "Lançamento", amount=tx.amount, kind=tx.kind,
             category_id=suggestion.category_id if suggestion else None,
