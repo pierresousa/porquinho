@@ -183,3 +183,17 @@ async def test_apply_to_uncategorized_and_delete_rule(client, auth):
     assert (await client.delete(f"{API}/categorization/rules/{rule_id}", headers=auth)).status_code == 204
     s = await _suggest(client, auth, "PADARIA PAO QUENTE")
     assert s["source"] != "rule_exact"
+
+
+async def test_import_flags_split_manual_entry_by_its_total(client, auth):
+    """Lançamento manual dividido em categorias: o extrato o reconhece pelo total, não pelas partes."""
+    acc, cat = await _setup(client, auth)
+    manual = await _tx(client, auth, acc, "Uber", amount="-12.55")
+    r = await client.put(f"{API}/transactions/{manual['id']}/split", headers=auth, json={"parts": [
+        {"category_id": cat["Transporte"], "amount": "10.00"}, {"category_id": cat["Lazer"], "amount": "2.55"}]})
+    assert r.status_code == 200, r.text
+    headers = {**auth, "Content-Type": "application/octet-stream"}
+    preview = (await client.post(f"{API}/imports/preview", params={"account_id": acc},
+                                 content=NUBANK_CARD_CSV.encode(), headers=headers)).json()
+    statuses = sorted(i["status"] for i in preview["items"] if i["amount"] == "-12.55")
+    assert statuses == ["new", "possible_duplicate"]

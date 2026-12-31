@@ -365,3 +365,53 @@ async def test_notices_before_things_expire(client, auth, fake):
     fake.consent = (TODAY - dt.timedelta(days=1)).isoformat() + "T12:00:00.000Z"
     r = await client.post("/api/v1/openfinance/items", headers=auth, json={"item_id": ITEM})
     assert r.json()["connection"]["notices"][0]["level"] == "expired"
+
+
+async def _split(client, auth, tx_id, parts):
+    r = await client.put(f"/api/v1/transactions/{tx_id}/split", headers=auth,
+                         json={"parts": [{"category_id": c, "amount": a} for c, a in parts]})
+    assert r.status_code == 200, r.text
+
+
+async def test_resync_keeps_split_parts(client, auth, fake):
+    """Despesa e ganho divididos em categorias: a próxima sincronização não volta o valor cheio."""
+    account_id = await _linked_bank(client, auth)
+    assert (await client.post("/api/v1/openfinance/sync", headers=auth)).json()["imported"] == 2
+    cats = {c["name"]: c["id"] for c in (await client.get("/api/v1/categories", headers=auth)).json()}
+    items = await _bank_items(client, auth, account_id)
+    salary = next(t for t in items if t["kind"] == "income")
+    food = next(t for t in items if t["kind"] == "expense")
+    await _split(client, auth, salary["id"], [(cats["Salário"], "2000.00"), (cats["Outros ganhos"], "500.00")])
+    await _split(client, auth, food["id"], [(cats["Restaurantes e delivery"], "30.00"), (cats["Lazer"], "12.90")])
+
+    for _ in range(2):
+        await _resync()
+        assert (await client.post("/api/v1/openfinance/sync", headers=auth)).json()["imported"] == 0
+    items = await _bank_items(client, auth, account_id)
+    assert sorted(float(t["amount"]) for t in items) == [-30, -12.9, 500, 2000]
+
+
+async def test_resync_adjusts_first_part_when_bank_total_changes(client, auth, fake):
+    account_id = await _linked_bank(client, auth)
+    await client.post("/api/v1/openfinance/sync", headers=auth)
+    cats = {c["name"]: c["id"] for c in (await client.get("/api/v1/categories", headers=auth)).json()}
+    food = next(t for t in await _bank_items(client, auth, account_id) if t["kind"] == "expense")
+    await _split(client, auth, food["id"], [(cats["Restaurantes e delivery"], "30.00"), (cats["Lazer"], "12.90")])
+    fake.bank_txs[1]["amount"] = 45.9  # o banco corrigiu o total
+    await _resync()
+    await client.post("/api/v1/openfinance/sync", headers=auth)
+    amounts = sorted(float(t["amount"]) for t in await _bank_items(client, auth, account_id) if t["kind"] == "expense")
+    assert amounts == [-33, -12.9]
+
+
+async def test_split_statement_entry_is_not_duplicated(client, auth, fake):
+    """Lançamento do extrato já dividido: o Open Finance casa pelo total da divisão e não duplica."""
+    account_id = await _linked_bank(client, auth)
+    cats = {c["name"]: c["id"] for c in (await client.get("/api/v1/categories", headers=auth)).json()}
+    r = await client.post("/api/v1/transactions", headers=auth, json={
+        "account_id": account_id, "date": TODAY.isoformat(), "description": "IFOOD RESTAURANTE",
+        "amount": "-42.90", "kind": "expense"})
+    await _split(client, auth, r.json()["id"], [(cats["Restaurantes e delivery"], "30.00"), (cats["Lazer"], "12.90")])
+    assert (await client.post("/api/v1/openfinance/sync", headers=auth)).json()["imported"] == 1  # só o salário
+    amounts = sorted(float(t["amount"]) for t in await _bank_items(client, auth, account_id) if t["kind"] == "expense")
+    assert amounts == [-30, -12.9]

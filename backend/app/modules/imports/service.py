@@ -13,7 +13,7 @@ from collections.abc import Sequence
 from decimal import Decimal
 
 from fastapi import Request
-from sqlalchemy import delete, or_, select, update
+from sqlalchemy import delete, func, or_, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.concurrency import run_in_threadpool
@@ -184,11 +184,21 @@ async def preview(
     # valor e até 2 dias de diferença: possível duplicata (o banco às vezes registra no dia seguinte).
     manual: list[tuple[dt.date, Decimal]] = []
     if txs:
+        # Lançamento dividido em categorias conta pelo total da divisão; as partes não contam sozinhas.
+        parts = (
+            select(Transaction.split_parent_id.label("pid"), func.sum(Transaction.amount).label("amount"))
+            .where(Transaction.account_id == account.id, Transaction.split_parent_id.is_not(None),
+                   Transaction.deleted_at.is_(None))
+            .group_by(Transaction.split_parent_id).subquery()
+        )
         rows = await session.execute(
-            select(Transaction.date, Transaction.amount).where(
+            select(Transaction.date, Transaction.amount + func.coalesce(parts.c.amount, 0))
+            .outerjoin(parts, parts.c.pid == Transaction.id)
+            .where(
                 Transaction.account_id == account.id,
                 Transaction.deleted_at.is_(None),
                 Transaction.dedup_hash.is_(None),
+                Transaction.split_parent_id.is_(None),
                 Transaction.date >= min(t.date for t in txs) - dt.timedelta(days=MANUAL_DAYS),
                 Transaction.date <= max(t.date for t in txs) + dt.timedelta(days=MANUAL_DAYS),
             )
