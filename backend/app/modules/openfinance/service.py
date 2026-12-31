@@ -14,7 +14,7 @@ import hashlib
 import uuid
 from decimal import Decimal, InvalidOperation
 
-from sqlalchemy import delete, or_, select
+from sqlalchemy import delete, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.accounts.visibility import account_filter, is_visible
@@ -375,9 +375,27 @@ def _decimal(value: object) -> Decimal | None:
         return None
 
 
+def _full_amount(t: Transaction) -> Decimal:
+    """Valor como o banco vê: num lançamento dividido em categorias, a soma das partes."""
+    return getattr(t, "_split_total", None) or t.amount
+
+
+async def _with_split_totals(session: AsyncSession, rows: list[Transaction]) -> list[Transaction]:
+    """Marca em cada lançamento dividido o total da divisão (para casar com o valor do banco)."""
+    if rows:
+        sums = dict((await session.execute(
+            select(Transaction.split_parent_id, func.sum(Transaction.amount))
+            .where(Transaction.split_parent_id.in_([t.id for t in rows]), Transaction.deleted_at.is_(None))
+            .group_by(Transaction.split_parent_id))).all())
+        for t in rows:
+            if t.id in sums:
+                t._split_total = t.amount + sums[t.id]  # type: ignore[attr-defined]
+    return rows
+
+
 def _same(a_amount: Decimal, a_date: dt.date, a_no: int | None, a_total: int | None, b: Transaction) -> int | None:
     """Distância em dias se ``b`` parece o mesmo lançamento; None se não parece."""
-    if b.amount != a_amount:
+    if _full_amount(b) != a_amount:
         return None
     gap = abs((b.date - a_date).days)
     if a_total and b.installment_total:
@@ -408,14 +426,14 @@ def _not_pluggy():
 
 
 async def _others(session: AsyncSession, account_id: uuid.UUID, start: dt.date, end: dt.date) -> list[Transaction]:
-    return list(await session.scalars(
+    return await _with_split_totals(session, list(await session.scalars(
         select(Transaction).where(
             Transaction.account_id == account_id, Transaction.deleted_at.is_(None),
             Transaction.split_parent_id.is_(None), _not_pluggy(),
             Transaction.date >= start - dt.timedelta(days=INSTALLMENT_MATCH_DAYS),
             Transaction.date <= end + dt.timedelta(days=INSTALLMENT_MATCH_DAYS),
         ).order_by(Transaction.date)
-    ))
+    )))
 
 
 async def reconcile(session: AsyncSession, account_id: uuid.UUID) -> int:
@@ -453,12 +471,28 @@ async def reconcile(session: AsyncSession, account_id: uuid.UUID) -> int:
     return removed
 
 
-def _refresh(row: Transaction, tx) -> None:
-    """Atualiza data e valor de um lançamento que o banco confirmou (a categoria da pessoa fica)."""
+async def _refresh(session: AsyncSession, row: Transaction, tx) -> None:
+    """Atualiza data e valor de um lançamento que o banco confirmou (a categoria da pessoa fica).
+
+    Lançamento dividido em categorias: o valor do banco é o total da divisão. O lançamento principal
+    guarda só a 1ª parte, então compara com a soma das partes e, se o banco mudou o total, só a 1ª
+    parte absorve a diferença (as outras ficam como a pessoa dividiu).
+    """
+    parts = list(await session.scalars(select(Transaction).where(
+        Transaction.split_parent_id == row.id, Transaction.deleted_at.is_(None))))
     if row.date != tx.date:
         row.date = tx.date
-    if row.amount != tx.amount and row.kind == tx.kind:
-        row.amount = tx.amount
+        for part in parts:
+            part.date = tx.date
+    if row.kind != tx.kind:
+        return
+    total = row.amount + sum((p.amount for p in parts), Decimal(0))
+    if total == tx.amount:
+        return
+    first = tx.amount - sum((p.amount for p in parts), Decimal(0))
+    if parts and (first == 0 or (first > 0) != (tx.amount > 0)):
+        return  # o novo total não cabe na divisão: deixa como a pessoa fez
+    row.amount = first
 
 
 async def _vanished(session: AsyncSession, account_id: uuid.UUID, start: dt.date, end: dt.date,
@@ -470,7 +504,7 @@ async def _vanished(session: AsyncSession, account_id: uuid.UUID, start: dt.date
         # Só dentro da janela buscada: o que ficou antes dela não veio porque não foi pedido.
         Transaction.date >= start, Transaction.date <= end,
     ).order_by(Transaction.date))
-    return [t for t in rows if t.external_id not in current_ids]
+    return await _with_split_totals(session, [t for t in rows if t.external_id not in current_ids])
 
 
 async def _sync_account(session: AsyncSession, ctx: WorkspaceContext, pluggy: Pluggy, link: PluggyAccount,
@@ -513,7 +547,7 @@ async def _sync_account(session: AsyncSession, ctx: WorkspaceContext, pluggy: Pl
         same = next((known[i] for i in (tx.alt_ids or (tx.external_id,)) if i in known), None)
         if same is not None:
             if same.deleted_at is None:
-                _refresh(same, tx)  # pendente que foi confirmado: valor/data podem mudar
+                await _refresh(session, same, tx)  # pendente que foi confirmado: valor/data podem mudar
             if tx.external_id and same.external_id != tx.external_id:
                 same.external_id = tx.external_id  # passa a guardar o id do banco, que não muda
             continue
@@ -522,7 +556,7 @@ async def _sync_account(session: AsyncSession, ctx: WorkspaceContext, pluggy: Pl
         restated = _take(vanished, tx.amount, tx.date, tx.installment_no, tx.installment_total)
         if restated is not None:
             restated.external_id = tx.external_id
-            _refresh(restated, tx)
+            await _refresh(session, restated, tx)
             continue
         twin = _take(pool, tx.amount, tx.date, tx.installment_no, tx.installment_total)
         if twin is not None:
