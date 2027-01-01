@@ -405,59 +405,98 @@ function FgtsHolders() {
       : api<FgtsHolder[]>("/fgts", { method: "POST", json: body.data }),
   );
   const remove = useFgtsAction((id: string) => api<void>(`/fgts/${id}`, { method: "DELETE" }));
-  const [adding, setAdding] = useState(false);
+  // null = formulário fechado; "new" = adicionando; id = editando essa pessoa.
+  const [editing, setEditing] = useState<string | null>(null);
   const [name, setName] = useState("");
   const [gross, setGross] = useState("");
   const [balance, setBalance] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const current = (fgts.data ?? []).find((h) => h.id === editing);
+
+  function open(h?: FgtsHolder) {
+    setError(null);
+    setEditing(h ? h.id : "new");
+    setName(h?.name ?? "");
+    setGross(h ? formatAmountInput(Number(h.gross_salary)) : "");
+    setBalance(h ? formatAmountInput(Number(h.balance)) : "");
+  }
+
+  function close() {
+    setEditing(null);
+    setError(null);
+  }
+
+  const form = (
+    <form
+      className="mt-2 grid gap-2 sm:grid-cols-4 sm:items-end"
+      onSubmit={async (e) => {
+        e.preventDefault();
+        setError(null);
+        const g = parseAmount(gross);
+        if (!name.trim() || !g) return setError("Informe o nome e o salário bruto.");
+        const b = parseAmount(balance) ?? 0;
+        // A data do saldo só muda quando o saldo muda (é a partir dela que os depósitos são somados).
+        const sameBalance = current && Number(current.balance) === b;
+        try {
+          await save.mutateAsync({
+            id: current?.id,
+            data: {
+              name: name.trim(), gross_salary: g.toFixed(2), balance: b.toFixed(2),
+              balance_date: sameBalance ? current.balance_date : todayISO(),
+            },
+          });
+          close();
+        } catch (err) {
+          setError(err instanceof ApiError ? err.message : "Não foi possível salvar.");
+        }
+      }}
+    >
+      <Field id="fg-name" label="Nome" value={name} maxLength={80} onChange={(e) => setName(e.target.value)} />
+      <Field id="fg-gross" label="Salário bruto (R$)" inputMode="decimal" value={gross} onChange={(e) => setGross(e.target.value)} />
+      <Field id="fg-balance" label="Saldo do FGTS hoje (R$)" inputMode="decimal" value={balance} onChange={(e) => setBalance(e.target.value)} />
+      <div className="flex gap-2">
+        <Button type="submit" loading={save.isPending}>Salvar</Button>
+        <SecondaryButton type="button" onClick={close}>Cancelar</SecondaryButton>
+      </div>
+    </form>
+  );
 
   return (
     <div className="mt-5 border-t border-zinc-100 pt-4">
       <h3 className="text-sm font-semibold">FGTS de quem é CLT</h3>
       <ul className="mt-2 space-y-1.5 text-sm">
-        {(fgts.data ?? []).map((h) => (
-          <li key={h.id} className="flex flex-wrap items-baseline justify-between gap-2">
-            <span>
-              <span className="font-medium">{h.name}</span>{" "}
-              <span className="text-xs text-zinc-500">
-                salário bruto {formatBRL(h.gross_salary)} · saldo {formatBRL(h.balance)} · deposita ~{formatBRL(h.monthly_deposit)}/mês
+        {(fgts.data ?? []).map((h) =>
+          editing === h.id ? (
+            <li key={h.id}>{form}</li>
+          ) : (
+            <li key={h.id} className="flex flex-wrap items-baseline justify-between gap-2">
+              <span>
+                <span className="font-medium">{h.name}</span>{" "}
+                <span className="text-xs text-zinc-500">
+                  salário bruto {formatBRL(h.gross_salary)} · saldo {formatBRL(h.balance)}
+                  {h.balance_date ? ` em ${h.balance_date.split("-").reverse().join("/")}` : ""} · deposita ~
+                  {formatBRL(h.monthly_deposit)}/mês
+                </span>
               </span>
-            </span>
-            <button type="button" className="text-xs text-zinc-400 hover:text-red-600" onClick={() => remove.mutate(h.id)}>Remover</button>
-          </li>
-        ))}
+              <span className="flex gap-3">
+                <button type="button" className="text-xs font-medium text-brand-600" onClick={() => open(h)}>Editar</button>
+                <button type="button" className="text-xs text-zinc-400 hover:text-red-600" onClick={() => remove.mutate(h.id)}>Remover</button>
+              </span>
+            </li>
+          ),
+        )}
       </ul>
-      {adding ? (
-        <form
-          className="mt-2 grid gap-2 sm:grid-cols-4 sm:items-end"
-          onSubmit={async (e) => {
-            e.preventDefault();
-            setError(null);
-            const g = parseAmount(gross);
-            if (!name.trim() || !g) return setError("Informe o nome e o salário bruto.");
-            try {
-              await save.mutateAsync({ data: { name: name.trim(), gross_salary: g.toFixed(2), balance: (parseAmount(balance) ?? 0).toFixed(2) } });
-              setAdding(false);
-              setName("");
-              setGross("");
-              setBalance("");
-            } catch (err) {
-              setError(err instanceof ApiError ? err.message : "Não foi possível salvar.");
-            }
-          }}
-        >
-          <Field id="fg-name" label="Nome" value={name} maxLength={80} onChange={(e) => setName(e.target.value)} />
-          <Field id="fg-gross" label="Salário bruto (R$)" inputMode="decimal" value={gross} onChange={(e) => setGross(e.target.value)} />
-          <Field id="fg-balance" label="Saldo do FGTS hoje (R$)" inputMode="decimal" value={balance} onChange={(e) => setBalance(e.target.value)} />
-          <Button type="submit" loading={save.isPending}>Salvar</Button>
-        </form>
+      {editing === "new" ? (
+        form
       ) : (
-        <button type="button" className="mt-2 text-sm font-medium text-brand-600" onClick={() => setAdding(true)}>
+        <button type="button" className="mt-2 text-sm font-medium text-brand-600" onClick={() => open()}>
           Adicionar pessoa
         </button>
       )}
       {error && <div className="mt-2"><Alert>{error}</Alert></div>}
-      <p className="mt-2 text-xs text-zinc-500">O saldo aparece no app do FGTS. Ele não é lido automaticamente.</p>
+      <p className="mt-2 text-xs text-zinc-500">
+        O saldo aparece no app do FGTS. Ele não é lido automaticamente: atualize aqui de vez em quando.
+      </p>
     </div>
   );
 }
